@@ -13,7 +13,9 @@ route_paths (route_id FK, seq, lat, lng, PK(route_id, seq))          -- 서울�
 stations    (station_id PK, name, line, line_color, lat, lng, synced_at)
 holidays    (date PK, name)
 master_data_loads (id, dataset, checksum, row_count, loaded_at)
+toilets     (id BIGSERIAL PK, name, kind, region SEOUL|GG, address, open_hours, lat, lng)   -- V4. 정류장 300m 안 공중·개방화장실
 ```
+`toilets` 는 `db/data/toilets.csv`(`tools/data-collector/build_toilets.py` 결과)가 바뀌면 `MasterDataLoader` 가 통째로 지우고 다시 넣는다 (다른 테이블이 참조하지 않음).
 
 ## 사용자
 ```sql
@@ -54,6 +56,23 @@ routine_daily (                       -- 오늘 상태: 사용자 수동 대상 
 )
 ```
 `route_paths` 는 서울 노선 형상(API) 용으로 남아 있지만 루틴 지도는 스냅샷의 카카오 형상을 쓴다.
+
+## 스케줄러 일정 (V5) — 계정별, 특정 날짜 한 번
+```sql
+schedules (
+  id BIGSERIAL PK, user_id FK CASCADE NOT NULL, title VARCHAR(60) NOT NULL, color VARCHAR(9), alarm_on BOOLEAN DEFAULT true,
+  date DATE NOT NULL, depart_time VARCHAR(5) NOT NULL,          -- 출발 시각 HH:mm
+  from_json TEXT, to_json TEXT, itinerary_json TEXT,            -- 화면이 고른 장소·경로 스냅샷 JSON 그대로
+  route_source VARCHAR(10), pre_min INT, lead_min INT DEFAULT 5,
+  src VARCHAR(10) DEFAULT '직접',                               -- 직접 | google | kakao (어디서 온 일정인지)
+  gcal_id VARCHAR(300), gcal_loc VARCHAR(500),                  -- 구글 캘린더 일정 id · 가져온 캘린더의 장소 원문
+  kcal_id VARCHAR(300),                                         -- V6. 카카오 톡캘린더 일정 id
+  created_at, updated_at, INDEX(user_id, date)
+)
+```
+`gcal_id`/`kcal_id`: 그 캘린더에서 가져온 일정이면 원본 id(중복 가져오기 방지), 아니면 우리가 등록한 일정의 id(수정·삭제용).
+톡캘린더는 남의 서비스가 만든 일정의 id 를 주지 않아, 가져온 일정의 `kcal_id` 는 `t_<시작 시각>` 모양이다.
+예전에는 브라우저 localStorage(`tdy.schedules`)에만 있었다. 프론트가 처음 불러올 때 남은 것을 로그인한 계정으로 옮긴다.
 
 ## 이례상황
 ```sql

@@ -1,7 +1,7 @@
 <!-- 일정 추가/수정 — 프로토타입(일정 스케줄러)의 설정 행(그룹) 폼을 따른다.
      ① 제목 + 색  ② 출발·도착 장소(루틴과 같은 PlacePickerSheet) · 날짜 · 출발 시각  ③ 경로 찾기 → 하나 선택
      ④ 미리 알림 · 출발 알림(나갈 시각보다 n분 먼저) · 알림 받기
-     저장 구조는 기존 그대로(출발·도착·출발 시각·경로 스냅샷). 브라우저 저장(stores/schedule.js), 경로는 선택 시점 스냅샷을 지도에 그린다 (FR-02 재사용) -->
+     저장 구조는 기존 그대로(출발·도착·출발 시각·경로 스냅샷). 계정별 서버 저장(stores/schedule.js, /api/schedules), 경로는 선택 시점 스냅샷을 지도에 그린다 (FR-02 재사용) -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -16,6 +16,7 @@ import { useToast } from '@/composables/useToast'
 import { findTransitRoutes } from '@/api/transit'
 import { isoToHHMM, todayISO } from '@/utils/time'
 import { legColor } from '@/composables/useItineraryDraw'
+import { links, syncScheduleAll, removeFromCalendars } from '@/composables/calendars'
 
 const router = useRouter()
 const route = useRoute()
@@ -101,29 +102,54 @@ const alarmPreview = computed(() => {
 
 /* ---------- 저장 ---------- */
 const canSave = computed(() => !!(f.value.date && f.value.time && f.value.from && f.value.to))
-function save() {
+/* ---------- 외부 캘린더(구글·톡캘린더)에도 등록 — 연결한 적이 있는 캘린더만. 그 캘린더에서 가져온 일정은 원본을 건드리지 않으므로 뺀다 ---------- */
+const calOn = ref(Object.fromEntries(links.map((l) => [l.key, l.connected.value]))) // 새 일정은 켠 채로 시작. 수정은 onMounted 에서 "이미 등록했는지"로 맞춘다
+const calLinks = computed(() => links.filter((l) => l.connected.value && l.writable(f.value)))
+
+const saving = ref(false)
+async function save() {
   if (!canSave.value) return toast('날짜·시각·출발·도착을 채워 주세요')
   if (!f.value.itinerary) return toast('경로를 하나 골라 주세요')
+  if (saving.value) return
   const title = f.value.title.trim() || `${f.value.to.name} 가기`
-  const saved = schedules.save({ ...f.value, title, lead: Number(f.value.lead) || 0, id: editId.value || undefined })
-  toast(edit.value ? '일정을 수정했어요' : '일정을 추가했어요')
-  router.replace(`/schedules/${saved.id}/map`)
+  saving.value = true
+  try {
+    const saved = await schedules.save({ ...f.value, title, lead: Number(f.value.lead) || 0, id: editId.value || undefined })
+    const done = edit.value ? '일정을 수정했어요' : '일정을 추가했어요'
+    const next = `/schedules/${saved.id}/map`
+    // 외부 캘린더 반영: 로그인이 끊겨 있으면 그 로그인에 다녀온 뒤(캘린더 연동 화면이 처리) next 로 돌아온다
+    const wants = Object.fromEntries(calLinks.value.map((l) => [l.key, !!calOn.value[l.key]]))
+    const g = await syncScheduleAll(saved, wants, next)
+    toast(done + g.note)
+    if (!g.redirect) router.replace(next)
+  } catch (e) {
+    toast(e?.message || '일정을 저장하지 못했어요')
+  } finally {
+    saving.value = false
+  }
 }
-function remove() {
+async function remove() {
   if (!edit.value) return
   const s = schedules.get(editId.value)
   if (!s) return
-  schedules.remove(editId.value)
-  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요`, { actionLabel: '되돌리기', onAction: () => schedules.restore(s) })
+  try {
+    await schedules.remove(editId.value)
+  } catch (e) {
+    return toast(e?.message || '일정을 삭제하지 못했어요')
+  }
+  const g = await removeFromCalendars(s) // 우리가 구글·톡캘린더에 등록했던 일정이면 거기서도 지운다
+  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요${g.note}`, { actionLabel: '되돌리기', onAction: () => g.undo().catch(() => toast('되돌리지 못했어요')) })
   router.replace(`/schedules?date=${s.date}`)
 }
 function cancel() { router.push(`/schedules?date=${f.value.date || today}`) }
 
-onMounted(() => {
+onMounted(async () => {
   if (!edit.value) return
+  try { await schedules.ensureLoaded() } catch (e) { /* 아래에서 "찾을 수 없어요" */ }
   const s = schedules.get(editId.value)
   if (!s) { toast('일정을 찾을 수 없어요'); return router.replace('/schedules') }
   f.value = { ...f.value, ...s, title: s.title || '' }
+  calOn.value = Object.fromEntries(links.map((l) => [l.key, l.writable(s) && !!s[l.idField]]))
   if (s.itinerary) { candidates.value = [s.itinerary]; candKey.value = placeKey.value }
 })
 </script>
@@ -134,7 +160,7 @@ onMounted(() => {
     <div class="row topbar">
       <button type="button" class="tb" @click="cancel">취소</button>
       <span style="font-size:16px;font-weight:800">{{ edit ? '일정 수정' : '새 일정' }}</span>
-      <button type="button" class="tb save" :disabled="!canSave || !f.itinerary" @click="save">저장</button>
+      <button type="button" class="tb save" :disabled="!canSave || !f.itinerary || saving" @click="save">저장</button>
     </div>
 
     <form class="scroll col" style="gap:12px;padding:2px 16px 24px" @submit.prevent="save">
@@ -143,7 +169,7 @@ onMounted(() => {
         <input v-model="f.title" class="title" placeholder="제목 (비우면 도착지 이름)" maxlength="40" aria-label="일정 제목" />
         <div class="row" style="gap:10px">
           <button v-for="c in SCHEDULE_COLORS" :key="c" type="button" class="cdot" :aria-pressed="f.color === c" aria-label="색상" :style="`background:${c};box-shadow:${f.color === c ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : 'none'}`" @click="f.color = c"></button>
-          <Pill v-if="f.src === 'google'" bg="#DCE3F0" color="#4472B8" pill-style="margin-left:auto;padding:3px 8px">Google 캘린더</Pill>
+          <Pill v-if="f.src === 'google' || f.src === 'kakao'" bg="#DCE3F0" color="#4472B8" pill-style="margin-left:auto;padding:3px 8px">{{ f.src === 'google' ? 'Google 캘린더' : '톡캘린더' }}</Pill>
         </div>
       </div>
 
@@ -159,6 +185,8 @@ onMounted(() => {
           <span class="sv" :class="{ set: f.to }">{{ f.to?.name || '선택' }}</span><Icon name="chev" color="#B8C5DA" :size="16" />
         </button>
         <div v-if="pickPlace === 'to'" class="pickwrap"><PlacePickerSheet which="to" :current="f.to" @select="onPickPlace" /></div>
+        <!-- 구글 캘린더에 적혀 있던 장소 원문 — 도착지를 못 찾았거나 다르게 잡혔을 때 보고 고를 수 있게 -->
+        <div v-if="f.gcalLoc" class="srw sub" style="font-size:12px;color:var(--sub)">캘린더 장소 · {{ f.gcalLoc }}</div>
         <div v-if="f.from && f.to" class="srw sub"><button type="button" class="link" @click="swapPlaces"><Icon name="swap" color="#4472B8" :size="14" /> 출발·도착 바꾸기</button></div>
         <label class="srw">
           <Icon name="cal" color="#5A6B86" :size="16" /><span class="sl">날짜</span>
@@ -220,7 +248,15 @@ onMounted(() => {
           <TdyToggle :model-value="f.on !== false" label="알림 받기" style="margin-left:auto" @update:model-value="setOn" />
         </div>
       </div>
-      <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">시연용이라 일정은 이 브라우저에만 저장돼요. 미리 알림·출발 알림은 설정값만 저장되고, 실제 발송은 루틴 알림과 같은 방식으로 붙일 예정이에요.</p>
+      <!-- ⑤ 구글 캘린더·톡캘린더에도 등록 — 연결한 적이 있는 캘린더만. 그 캘린더에서 가져온 일정은 원본을 건드리지 않으므로 없다 -->
+      <div v-if="calLinks.length" class="sgrp">
+        <div v-for="l in calLinks" :key="l.key" class="srw">
+          <Icon name="cal" color="#5A6B86" :size="16" />
+          <span class="col" style="gap:1px;min-width:0"><span class="sl">{{ l.label }}에도 등록</span><span style="font-size:11px;color:var(--cap)">저장하면 {{ l.label }}에 반영 · 일정을 지우면 거기서도 삭제</span></span>
+          <TdyToggle :model-value="!!calOn[l.key]" :label="`${l.label}에도 등록`" style="margin-left:auto" @update:model-value="(v) => (calOn[l.key] = v)" />
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">일정은 내 계정에 저장돼요. 미리 알림·출발 알림은 설정값만 저장되고, 실제 발송은 루틴 알림과 같은 방식으로 붙일 예정이에요.</p>
 
       <button v-if="edit" type="button" class="sgrp delbtn" @click="remove">일정 삭제</button>
     </form>
