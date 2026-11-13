@@ -1,8 +1,0 @@
-{
-  // VS Code 가 이 폴더를 열면 "권장 확장 설치" 알림을 띄운다. 한 번만 [모두 설치] 누르면 됨.
-  "recommendations": [
-    "vscjava.vscode-java-pack",      // Java 실행·디버그·Maven·JUnit 테스트 (Eclipse 의 역할. Maven 이 내장되어 있어 따로 설치 불필요)
-    "vmware.vscode-boot-dev-pack",   // Spring Boot 대시보드, application.yml 자동완성
-    "Vue.volar"                      // Vue 3 (.vue 파일)
-  ]
-}
