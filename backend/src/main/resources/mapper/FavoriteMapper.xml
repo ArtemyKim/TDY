@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- favorites (FR-09) -->
+<mapper namespace="com.tdy.domain.favorite.mapper.FavoriteMapper">
+
+  <sql id="favCols">id, user_id, target_type, target_id, name, address, lat, lng, sort_order</sql>
+
+  <select id="findByUser" resultType="com.tdy.domain.favorite.dto.Favorite">
+    SELECT <include refid="favCols"/> FROM favorites WHERE user_id = #{userId} ORDER BY sort_order, id
+  </select>
+
+  <select id="findById" resultType="com.tdy.domain.favorite.dto.Favorite">
+    SELECT <include refid="favCols"/> FROM favorites WHERE id = #{id}
+  </select>
+
+  <select id="findByTarget" resultType="com.tdy.domain.favorite.dto.Favorite">
+    SELECT <include refid="favCols"/> FROM favorites
+    WHERE user_id = #{userId} AND target_type = #{targetType} AND target_id = #{targetId}
+  </select>
+
+  <select id="maxSortOrder" resultType="java.lang.Integer">
+    SELECT MAX(sort_order) FROM favorites WHERE user_id = #{userId}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO favorites (user_id, target_type, target_id, name, address, lat, lng, sort_order)
+    VALUES (#{userId}, #{targetType}, #{targetId}, #{name}, #{address}, #{lat}, #{lng}, #{sortOrder})
+  </insert>
+
+  <delete id="delete">
+    DELETE FROM favorites WHERE id = #{id} AND user_id = #{userId}
+  </delete>
+
+  <update id="updateSortOrder">
+    UPDATE favorites SET sort_order = #{sortOrder} WHERE id = #{id} AND user_id = #{userId}
+  </update>
+</mapper>

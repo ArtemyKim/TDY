@@ -1,0 +1,66 @@
+{
+  // 실행 및 디버그(Ctrl+Shift+D) 화면 위쪽 목록에서 고르고 F5.
+  // ★ 평소에는 "★ 백엔드 + 프론트엔드 같이 실행" 하나만 쓰면 된다.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "백엔드 (Spring Boot :8080)",
+      "type": "java",
+      "request": "launch",
+      "projectName": "tdy-backend",
+      "mainClass": "com.tdy.TdyApplication",
+      // backend 폴더에서 실행해야 backend/application-local.yml 을 읽는다 (Eclipse 와 같은 조건)
+      "cwd": "${workspaceFolder}/backend",
+      // 디버그 콘솔에서 한글 로그가 깨지지 않게
+      "vmArgs": "-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8",
+      "console": "internalConsole"
+    },
+    {
+      "name": "백엔드 (dev 프로필)",
+      "type": "java",
+      "request": "launch",
+      "projectName": "tdy-backend",
+      "mainClass": "com.tdy.TdyApplication",
+      "cwd": "${workspaceFolder}/backend",
+      "vmArgs": "-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8",
+      "args": "--spring.profiles.active=dev",
+      "console": "internalConsole"
+    },
+    {
+      "name": "프론트엔드 (Vite :5173)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/frontend",
+      // npm run dev 와 같다. PowerShell 의 '스크립트 실행 금지(npm.ps1)' 오류를 피하려고 터미널을 거치지 않고 바로 실행
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "console": "internalConsole",
+      "outputCapture": "std",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "브라우저 열기 (Edge, Vue 디버깅)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend/src"
+    },
+    {
+      "name": "VAPID 푸시 키 만들기",
+      "type": "java",
+      "request": "launch",
+      "projectName": "tdy-backend",
+      "mainClass": "com.tdy.infra.push.VapidKeyGenerator",
+      "cwd": "${workspaceFolder}/backend",
+      "vmArgs": "-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8",
+      "console": "internalConsole"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "★ 백엔드 + 프론트엔드 같이 실행",
+      "configurations": ["백엔드 (Spring Boot :8080)", "프론트엔드 (Vite :5173)"],
+      "stopAll": true
+    }
+  ]
+}

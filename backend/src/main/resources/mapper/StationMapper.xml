@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- stations (EI-10) -->
+<mapper namespace="com.tdy.domain.stop.mapper.StationMapper">
+
+  <sql id="stationCols">station_id, name, line, line_color, lat, lng, synced_at</sql>
+
+  <select id="findById" resultType="com.tdy.domain.stop.dto.Station">
+    SELECT <include refid="stationCols"/> FROM stations WHERE station_id = #{stationId}
+  </select>
+
+  <select id="findByName" resultType="com.tdy.domain.stop.dto.Station">
+    SELECT <include refid="stationCols"/>
+    FROM stations
+    WHERE name ILIKE '%' || #{q} || '%'
+    ORDER BY CASE WHEN name = #{q} THEN 0 ELSE 1 END, name, line
+    LIMIT #{limit}
+  </select>
+
+  <select id="findInBox" resultType="com.tdy.domain.stop.dto.Station">
+    SELECT <include refid="stationCols"/>
+    FROM stations
+    WHERE lat BETWEEN #{minLat} AND #{maxLat} AND lng BETWEEN #{minLng} AND #{maxLng}
+    LIMIT 100
+  </select>
+
+  <select id="findByLine" resultType="com.tdy.domain.stop.dto.Station">
+    SELECT <include refid="stationCols"/> FROM stations WHERE line = #{line} ORDER BY station_id
+  </select>
+
+  <insert id="upsert">
+    INSERT INTO stations (station_id, name, line, line_color, lat, lng, synced_at)
+    VALUES (#{stationId}, #{name}, #{line}, #{lineColor}, #{lat}, #{lng}, #{syncedAt})
+    ON CONFLICT (station_id) DO UPDATE SET
+      name = EXCLUDED.name, line = EXCLUDED.line, line_color = COALESCE(EXCLUDED.line_color, stations.line_color),
+      lat = EXCLUDED.lat, lng = EXCLUDED.lng, synced_at = EXCLUDED.synced_at
+  </insert>
+</mapper>

@@ -1,0 +1,12 @@
+{
+  "appId": "app.tdy.routine",
+  "appName": "탈때야",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

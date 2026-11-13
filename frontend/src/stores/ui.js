@@ -1,0 +1,78 @@
+// UI 스토어 — 드로어 열림 상태, 지도 핀/연하게 토글, 메인 시트 펼침, 서버 공개 설정(/config/public: TMAP 키·메신저 반경), 서버 상태(/health) (NFR-02, NFR-03)
+import { defineStore } from 'pinia'
+import { getPublicConfig, getHealth } from '@/api/config'
+
+export const useUiStore = defineStore('ui', {
+  state: () => ({
+    drawerOpen: false,
+    // 서버가 꺼져 있을 때를 대비한 기본값. chatRadiusM 은 API.md 기준 100m
+    config: { tmapAppKey: '', chatRadiusM: 100, chatTtlHours: 24 },
+    configLoaded: false,
+    health: null, // { status, dataSource, push, transit, ... }
+    // 지도에 정류장 핀 표시 여부 — 내 위치 버튼 아래 토글. 브라우저에 기억
+    showStops: (() => { try { return localStorage.getItem('tdy.showStops') !== '0' } catch (e) { return true } })(),
+    // 지도 타일 연하게 (라벨은 타일에 구워져 있어 숨길 수 없으므로 채도만 낮춘다). 브라우저에 기억
+    dimMap: (() => { try { return localStorage.getItem('tdy.dimMap') === '1' } catch (e) { return false } })(),
+    /** 지도 메인에 "항상 표시" 루틴 경로를 그릴지 (전체 on/off, 브라우저에 기억) */
+    showRoutines: (() => { try { return localStorage.getItem('tdy.showRoutines') !== '0' } catch (e) { return true } })(),
+    /** 지도 이례상황을 종류별 색(집회·시위/행사·통제/사고/공사)으로 구분해 그릴지. 끄면 전부 빨강. 브라우저에 기억 */
+    incidentColors: (() => { try { return localStorage.getItem('tdy.incidentColors') === '1' } catch (e) { return false } })(),
+    /** 지도 이례상황 시간대 필터 (utils/incidents INCIDENT_TIMES 의 key). 'all' = 전체. 브라우저에 기억 */
+    incidentTime: (() => { try { return localStorage.getItem('tdy.incidentTime') || 'all' } catch (e) { return 'all' } })(),
+    /** 시간대 필터 칩 패널 열림 (세션 동안만) */
+    incidentTimeOpen: false,
+    // 지도 메인 하단 시트 펼침 여부 (세션 동안만 유지, 저장 안 함)
+    sheetExpanded: false,
+  }),
+  actions: {
+    openDrawer() {
+      this.drawerOpen = true
+    },
+    toggleStops() {
+      this.showStops = !this.showStops
+      try { localStorage.setItem('tdy.showStops', this.showStops ? '1' : '0') } catch (e) { /* ignore */ }
+    },
+    toggleRoutines() {
+      this.showRoutines = !this.showRoutines
+      try { localStorage.setItem('tdy.showRoutines', this.showRoutines ? '1' : '0') } catch (e) { /* ignore */ }
+    },
+    toggleDimMap() {
+      this.dimMap = !this.dimMap
+      try { localStorage.setItem('tdy.dimMap', this.dimMap ? '1' : '0') } catch (e) { /* ignore */ }
+    },
+    toggleIncidentColors() {
+      this.incidentColors = !this.incidentColors
+      try { localStorage.setItem('tdy.incidentColors', this.incidentColors ? '1' : '0') } catch (e) { /* ignore */ }
+    },
+    setIncidentTime(key) {
+      this.incidentTime = key || 'all'
+      try { localStorage.setItem('tdy.incidentTime', this.incidentTime) } catch (e) { /* ignore */ }
+    },
+    toggleIncidentTimeOpen() {
+      this.incidentTimeOpen = !this.incidentTimeOpen
+    },
+    setSheetExpanded(v) {
+      this.sheetExpanded = !!v
+    },
+    closeDrawer() {
+      this.drawerOpen = false
+    },
+    async loadPublicConfig() {
+      try {
+        const c = await getPublicConfig()
+        this.config = { ...this.config, ...c }
+      } catch (e) {
+        /* 서버 미기동: 기본값 유지 */
+      } finally {
+        this.configLoaded = true
+      }
+    },
+    async loadHealth() {
+      try {
+        this.health = await getHealth()
+      } catch (e) {
+        this.health = null
+      }
+    },
+  },
+})

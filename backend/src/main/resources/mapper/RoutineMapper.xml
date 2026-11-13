@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- routines / routine_itineraries / routine_daily (FR-06, FR-07) -->
+<mapper namespace="com.tdy.domain.routine.mapper.RoutineMapper">
+
+  <!-- days 컬럼은 daysCsv 프로퍼티로 매핑 (API 에서는 배열로 변환). 선택 경로 목록은 서비스가 채운다 -->
+  <sql id="routineSelect">
+    SELECT r.id, r.user_id, r.name, r.from_name, r.from_lat, r.from_lng, r.to_name, r.to_lat, r.to_lng,
+           r.board_time, r.walk_adjust_min, r.notify_min, r.days AS days_csv, r.widget_start_time,
+           r.depart_alarm, r.boarding_check, r.failover_transit, r.alight_alarm, r.show_on_map, r.enabled, r.created_at, r.updated_at
+    FROM routines r
+  </sql>
+
+  <select id="findByUser" resultType="com.tdy.domain.routine.dto.Routine">
+    <include refid="routineSelect"/>
+    WHERE r.user_id = #{userId}
+    ORDER BY r.board_time, r.id
+  </select>
+
+  <select id="findById" resultType="com.tdy.domain.routine.dto.Routine">
+    <include refid="routineSelect"/>
+    WHERE r.id = #{id}
+  </select>
+
+  <select id="findAllEnabled" resultType="com.tdy.domain.routine.dto.Routine">
+    <include refid="routineSelect"/>
+    WHERE r.enabled = true
+    ORDER BY r.id
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO routines (user_id, name, from_name, from_lat, from_lng, to_name, to_lat, to_lng, board_time, walk_adjust_min, notify_min,
+                          days, widget_start_time, depart_alarm, boarding_check, failover_transit, alight_alarm, show_on_map, enabled)
+    VALUES (#{userId}, #{name}, #{fromName}, #{fromLat}, #{fromLng}, #{toName}, #{toLat}, #{toLng}, #{boardTime}, #{walkAdjustMin}, #{notifyMin},
+            #{daysCsv}, #{widgetStartTime}, #{departAlarm}, #{boardingCheck}, #{failoverTransit}, #{alightAlarm}, #{showOnMap}, #{enabled})
+  </insert>
+
+  <update id="update">
+    UPDATE routines SET
+      name = #{name}, from_name = #{fromName}, from_lat = #{fromLat}, from_lng = #{fromLng},
+      to_name = #{toName}, to_lat = #{toLat}, to_lng = #{toLng},
+      board_time = #{boardTime}, walk_adjust_min = #{walkAdjustMin}, notify_min = #{notifyMin}, days = #{daysCsv},
+      widget_start_time = #{widgetStartTime}, depart_alarm = #{departAlarm}, boarding_check = #{boardingCheck},
+      failover_transit = #{failoverTransit}, alight_alarm = #{alightAlarm}, show_on_map = #{showOnMap}, enabled = #{enabled}, updated_at = now()
+    WHERE id = #{id}
+  </update>
+
+  <update id="updateShowOnMap">
+    UPDATE routines SET show_on_map = #{showOnMap}, updated_at = now() WHERE id = #{id}
+  </update>
+
+  <update id="updateEnabled">
+    UPDATE routines SET enabled = #{enabled}, updated_at = now() WHERE id = #{id}
+  </update>
+
+  <delete id="delete">
+    DELETE FROM routines WHERE id = #{id} AND user_id = #{userId}
+  </delete>
+
+  <!-- ===== 선택 경로 (스냅샷) ===== -->
+  <select id="findItineraries" resultType="com.tdy.domain.routine.dto.RoutineItinerary">
+    SELECT id, routine_id, priority, first_mode, summary, total_min, transfers, fare, walk_to_first_min, walk_from_last_min,
+           first_stop_id, last_stop_id, last_lat, last_lng, itinerary_json, selected_json
+    FROM routine_itineraries WHERE routine_id = #{routineId} ORDER BY priority, id
+  </select>
+
+  <delete id="deleteItineraries">
+    DELETE FROM routine_itineraries WHERE routine_id = #{routineId}
+  </delete>
+
+  <insert id="insertItinerary" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO routine_itineraries (routine_id, priority, first_mode, summary, total_min, transfers, fare, walk_to_first_min, walk_from_last_min,
+                                     first_stop_id, last_stop_id, last_lat, last_lng, itinerary_json, selected_json)
+    VALUES (#{routineId}, #{priority}, #{firstMode}, #{summary}, #{totalMin}, #{transfers}, #{fare}, #{walkToFirstMin}, #{walkFromLastMin},
+            #{firstStopId}, #{lastStopId}, #{lastLat}, #{lastLng}, #{itineraryJson}, #{selectedJson})
+  </insert>
+
+  <!-- ===== 오늘 상태 ===== -->
+  <select id="findDaily" resultType="com.tdy.domain.routine.dto.RoutineDaily">
+    SELECT id, routine_id, date, target_itinerary_id, target_route_id, target_overridden, depart_sent_at, departed_at, boarding_check_sent_at,
+           boarding_result, target_vehicle_id, target_arrival_at, current_seat, predicted_seat
+    FROM routine_daily WHERE routine_id = #{routineId} AND date = #{date}
+  </select>
+
+  <insert id="insertDailyIfAbsent">
+    INSERT INTO routine_daily (routine_id, date) VALUES (#{routineId}, #{date})
+    ON CONFLICT (routine_id, date) DO NOTHING
+  </insert>
+
+  <update id="updateDaily">
+    UPDATE routine_daily SET
+      target_itinerary_id = #{targetItineraryId}, target_route_id = #{targetRouteId}, target_overridden = #{targetOverridden},
+      depart_sent_at = #{departSentAt}, departed_at = #{departedAt}, boarding_check_sent_at = #{boardingCheckSentAt},
+      boarding_result = #{boardingResult}, target_vehicle_id = #{targetVehicleId}, target_arrival_at = #{targetArrivalAt},
+      current_seat = #{currentSeat}, predicted_seat = #{predictedSeat}
+    WHERE id = #{id}
+  </update>
+</mapper>

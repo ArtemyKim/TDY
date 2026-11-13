@@ -1,0 +1,23 @@
+# 탈때야(TDY) 개발용 PostgreSQL
+# 실행: docker compose up -d   /   중지: docker compose down   /   초기화: docker compose down -v
+services:
+  postgres:
+    image: postgres:16
+    container_name: tdy3-postgres
+    environment:
+      POSTGRES_DB: tdy3
+      POSTGRES_USER: tdy
+      POSTGRES_PASSWORD: tdy1234
+      TZ: Asia/Seoul
+    ports:
+      - "5432:5432"
+    volumes:
+      - tdy3-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tdy -d tdy3"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  tdy3-pgdata:

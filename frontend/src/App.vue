@@ -1,0 +1,60 @@
+<!-- 루트 컴포넌트 — 데스크톱(PC 브라우저) 레이아웃: [좌측 내비 레일] [420px 패널] [지도 스테이지]
+     · 지도(MapView)는 항상 떠 있고(스테이지), 홈·검색·경로·정류장·루틴·스케줄러·설정 등은 왼쪽 패널 안에서 열린다
+     · 자체 지도를 가진 화면(경로 지도·이례상황 지도·노선 지도·일정 지도·장소 선택, 라우트 meta.stage)은 패널을 접고 스테이지 위에 겹쳐 뜬다
+     · /map 은 패널을 접고 지도만 (NFR-04, DESIGN.md §1) -->
+<script setup>
+import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import NavRail from '@/components/common/NavRail.vue'
+import SideDrawer from '@/components/common/SideDrawer.vue'
+import Toast from '@/components/common/Toast.vue'
+import MapView from '@/views/MapView.vue'
+import { useAlarmHotkey } from '@/composables/useAlarmHotkey'
+
+const route = useRoute()
+useAlarmHotkey() // 비상 알림 단축키: A·S·D 동시에 누르면 루틴 출발 알림이 지금 울림
+/** 자체 지도 화면: 패널 대신 스테이지 전체에 */
+const isStage = computed(() => !!route.meta.stage && route.path !== '/map')
+/** 사용자가 패널 오른쪽 탭으로 접었는지 (네이버 지도의 "패널 접기") */
+const collapsed = ref(false)
+/** 패널을 접는 경우: 지도만 보기(/map), 스테이지 화면, 또는 사용자가 접음 */
+const panelHidden = computed(() => route.path === '/map' || isStage.value || collapsed.value)
+</script>
+
+<template>
+  <div class="desk" :class="{ 'panel-hidden': panelHidden }">
+    <NavRail />
+    <aside v-show="!panelHidden" class="panel">
+      <router-view v-if="!isStage && route.path !== '/map'" v-slot="{ Component }">
+        <component :is="Component" />
+      </router-view>
+    </aside>
+    <!-- 패널 접기/펼치기 탭 (스테이지 화면에서는 숨김) -->
+    <button v-if="!isStage && route.path !== '/map'" type="button" class="fold" :class="{ closed: collapsed }" :aria-label="collapsed ? '패널 펼치기' : '패널 접기'" @click="collapsed = !collapsed">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5A6B86" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="collapsed ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'" /></svg>
+    </button>
+    <main class="stage">
+      <!-- 항상 떠 있는 지도. 패널 화면들은 이 위에 정보를 겹쳐 보여 준다 -->
+      <MapView class="stage-map" />
+      <!-- 자체 지도를 가진 화면은 스테이지 전체를 덮는다 -->
+      <div v-if="isStage" class="stage-view">
+        <router-view v-slot="{ Component }">
+          <component :is="Component" />
+        </router-view>
+      </div>
+    </main>
+    <SideDrawer />
+    <Toast />
+  </div>
+</template>
+
+<style scoped>
+.desk { position: relative; display: flex; width: 100%; height: 100vh; min-width: 960px; overflow: hidden; background: var(--surf2); color: var(--navy); }
+.panel { position: relative; width: var(--panel-w); flex-shrink: 0; height: 100%; background: #fff; border-right: 1px solid var(--line2); box-shadow: 8px 0 30px rgba(16,41,78,.08); z-index: 10; overflow: hidden; }
+.stage { position: relative; flex: 1; min-width: 0; height: 100%; }
+.stage-view { position: absolute; inset: 0; z-index: 6; }
+/* 네이버 지도식 패널 접기 탭: 패널 오른쪽 가장자리 가운데 */
+.fold { position: absolute; top: 50%; left: calc(var(--rail-w) + var(--panel-w)); transform: translateY(-50%); z-index: 15; width: 22px; height: 52px; border-radius: 0 8px 8px 0; background: #fff; border: 1px solid var(--line2); border-left: 0; box-shadow: 4px 0 10px rgba(16,41,78,.08); display: flex; align-items: center; justify-content: center; }
+.fold.closed { left: var(--rail-w); }
+.fold:hover { background: var(--surf); }
+</style>

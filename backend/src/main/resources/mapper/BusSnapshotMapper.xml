@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- bus_snapshots (예측 학습용 이력) -->
+<mapper namespace="com.tdy.domain.bus.mapper.BusSnapshotMapper">
+
+  <insert id="insertAll">
+    INSERT INTO bus_snapshots (route_id, vehicle_id, stop_seq, stop_id, remain_seat, congestion, lat, lng, collected_at)
+    VALUES
+    <foreach collection="list" item="s" separator=",">
+      (#{s.routeId}, #{s.vehicleId}, #{s.stopSeq}, #{s.stopId}, #{s.remainSeat}, #{s.congestion}, #{s.lat}, #{s.lng}, #{s.collectedAt})
+    </foreach>
+  </insert>
+</mapper>

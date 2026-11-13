@@ -1,0 +1,552 @@
+<!-- 지도 메인 — 프로토타입 V.main: TMAP 전체화면, 메뉴·검색바, 내 위치/정류장 핀/지도 연하게 버튼, 하단 2단 시트(접힘: 정류장 이름·번호·노선 유형 칩 / 펼침: 대표 버스 카드 + 정류장 상세 보기), 루틴 노선 형상·실시간 버스, 이례상황 (FR-01, FR-04, FR-05, FR-11) -->
+<script setup>
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import TmapContainer from '@/components/map/TmapContainer.vue'
+import MapMarkers from '@/components/map/MapMarkers.vue'
+import IncidentLayer from '@/components/map/IncidentLayer.vue'
+import FloatButton from '@/components/common/FloatButton.vue'
+import Icon from '@/components/common/Icon.vue'
+import Pill from '@/components/common/Pill.vue'
+import RouteBadge from '@/components/common/RouteBadge.vue'
+import IncidentChip from '@/components/incident/IncidentChip.vue'
+import IncidentPopup from '@/components/incident/IncidentPopup.vue'
+import { getIncident } from '@/api/incident'
+import { useMapStore } from '@/stores/map'
+import { useUiStore } from '@/stores/ui'
+import { useAuthStore } from '@/stores/auth'
+import { useRoutineStore, itineraryUsing } from '@/stores/routine'
+import { drawableLegs, itineraryPins, itineraryEndPins } from '@/composables/useItineraryDraw'
+import { useGeolocation } from '@/composables/useGeolocation'
+import { useSse } from '@/composables/useSse'
+import { useToast } from '@/composables/useToast'
+import * as stopApi from '@/api/stop'
+import * as routeApi from '@/api/route'
+import { etaText, whereText, typeLabel, crowdStyle, routeColor, arrivingOnly } from '@/utils/format'
+import { distanceM } from '@/utils/geo'
+import { INCIDENT_GROUPS, INCIDENT_TIMES, incidentColor, inIncidentTime, incidentTimeLabel } from '@/utils/incidents'
+
+const router = useRouter()
+const route = useRoute()
+const map = useMapStore()
+const ui = useUiStore()
+const auth = useAuthStore()
+const routines = useRoutineStore()
+const geo = useGeolocation()
+const { toast } = useToast()
+
+const mapRef = ref(null)
+const tmap = ref(null) // Tmapv2.Map
+const mapEl = ref(null)
+const arrivals = ref([]) // 선택 정류장 도착 정보 (노선당 1건, NO_BUS 포함)
+/** 접근 중인 버스만 (status NO_BUS 제외) — 시트의 대표 버스는 여기서 고른다 */
+const arriving = computed(() => arrivingOnly(arrivals.value))
+const path = ref([]) // 대표 노선 형상 (루틴에 없는 노선일 때: 노선 전체)
+const pathEnds = ref([]) // 루틴 경로의 출발·탑승·하차·도착 핀 [{lat,lng,html}]
+const routineLegs = ref([]) // 루틴 경로 전체(도보 점선·버스·지하철) — 카카오 형상 스냅샷
+const buses = ref([]) // 대표 노선 실시간 버스
+const loadingArrivals = ref(false)
+
+/* ---------- 대표 노선 선택 (프로토타입 mapRoute) ----------
+   선택 정류장을 지나는(도착 정보가 있는) 노선 중: override → 내 루틴 노선(출발 정류장이 선택 정류장인 루틴 우선) → null
+   루틴 노선은 **지도에 표시 중인 루틴**(showOnMap, 지도 루틴 버튼 켜짐)에서만 고른다 — 숨긴 루틴의 노선이 대표 노선으로 뽑혀
+   노선 전체 형상·버스 마커로 다시 나타나는 일이 없게 */
+const hereRouteIds = computed(() => arriving.value.map((a) => String(a.routeId)))
+const mapRouteId = computed(() => {
+  const here = hereRouteIds.value
+  if (map.mapRouteOverride && here.includes(String(map.mapRouteOverride))) return String(map.mapRouteOverride)
+  if (!ui.showRoutines) return null
+  const sel = map.selected
+  const visible = routines.shownOnMap
+  const startsHere = (r) => sel && (r.itineraries || []).some((it) => String(it.firstStopId) === String(sel.stopId))
+  const ordered = [...visible.filter(startsHere), ...visible.filter((r) => !startsHere(r))].flatMap((r) => [...routines.routeIds].filter((id) => itineraryUsing([r], id)))
+  return ordered.find((id) => here.includes(id)) || null
+})
+/** 시트에 보여줄 버스: 대표 노선 → 좌석 있는 첫 버스 → 첫 ARRIVING 버스 */
+const shown = computed(() => {
+  const all = arriving.value
+  const mr = mapRouteId.value
+  return (mr && all.find((a) => String(a.routeId) === mr)) || all.find((a) => a.remainSeat != null) || all[0] || null
+})
+/** 내 루틴 노선 칩 (2개 이상일 때만 표시) */
+const myRoutes = computed(() => arriving.value.filter((a) => routines.routeIds.has(String(a.routeId))))
+const shownRouteObj = computed(() => shown.value)
+const pathColor = computed(() => (shown.value ? routeColor(shown.value) : '#4472B8'))
+const routeLabel = computed(() => {
+  if (!mapRouteId.value || !shown.value) return null
+  const busLeg = routineLegs.value.find((l) => l.mode === 'BUS' && String(l.routeId) === String(mapRouteId.value))
+  const pts = busLeg ? busLeg.points : path.value
+  if (!pts.length) return null
+  const mid = pts[Math.floor(pts.length / 2)]
+  return { lat: mid.lat, lng: mid.lng, text: `${shown.value.number} 노선 · ${shown.value.destination} 방면` }
+})
+/** 표시 중인 노선에 걸린 이례상황 (시트 칩) */
+/* ---------- 이례상황: 끝난 것은 실시간으로 지도에서 뺀다 ----------
+   1) 화면 시계: 15초마다 now 를 갱신 → 종료 시각(endsAt)이 지난 것은 서버를 기다리지 않고 바로 숨김
+   2) 서버 확인: 1분마다 목록을 다시 받아 조기 해제(TOPIS 에서 사라진 돌발 → 서버가 종료 처리)·새 돌발을 반영
+   3) 앱/탭으로 돌아오면 바로 한 번 확인 */
+const nowMs = ref(Date.now())
+const liveIncidents = computed(() =>
+  map.incidents.filter((i) => {
+    const end = i.endsAt ? new Date(i.endsAt).getTime() : NaN
+    return (Number.isNaN(end) || end > nowMs.value) && inIncidentTime(i, ui.incidentTime, nowMs.value)
+  }),
+)
+/* 시간대 필터: 칩마다 그 시간대에 걸리는 건수를 같이 보여 준다 (끝난 것은 제외) */
+const incidentTimeCounts = computed(() => {
+  const alive = map.incidents.filter((i) => { const e = i.endsAt ? new Date(i.endsAt).getTime() : NaN; return Number.isNaN(e) || e > nowMs.value })
+  const out = {}
+  for (const t of INCIDENT_TIMES) out[t.key] = alive.filter((i) => inIncidentTime(i, t.key, nowMs.value)).length
+  return out
+})
+const incidentTimeActive = computed(() => ui.incidentTime !== 'all')
+let clockTimer = null
+let incidentTimer = null
+function refreshIncidentsNow() {
+  nowMs.value = Date.now()
+  const c = mapRef.value?.getCenter?.() || map.center
+  if (c?.lat != null) map.refreshIncidents(c.lat, c.lng)
+}
+function onVisible() {
+  if (document.visibilityState === 'visible') refreshIncidentsNow()
+}
+
+/** 이례상황 종류별 색 (토글이 켜져 있을 때만). 범위(IncidentLayer)와 마커(MapMarkers)가 같은 함수를 쓴다 */
+const incidentColorFn = computed(() => (ui.incidentColors ? (inc) => incidentColor(inc.kind, true) : null))
+/** 범례: 지금 화면에 있는 종류만 */
+const legendGroups = computed(() => {
+  if (!ui.incidentColors) return []
+  const present = new Set(liveIncidents.value.map((i) => incidentColor(i.kind, true)))
+  return INCIDENT_GROUPS.filter((g) => present.has(g.color))
+})
+
+const shownIncident = computed(() => {
+  if (!shown.value) return null
+  return liveIncidents.value.find((i) => (i.affectedRouteIds || []).map(String).includes(String(shown.value.routeId))) || null
+})
+const crowd = computed(() => crowdStyle(shown.value?.congestion))
+/** 접힌 헤더의 ETA 문구 없이 — 펼친 카드에서만 "n분 후 도착" */
+const shownEta = computed(() => {
+  const t = etaText(shown.value?.arrivalSec)
+  return t === '곧 도착' ? '곧 도착' : t === '정보 없음' ? '도착정보 없음' : `${t} 후 도착`
+})
+
+/* ---------- 하단 시트 접힘/펼침 (ui.sheetExpanded, 저장 안 함) ----------
+   헤더 클릭으로 토글. 터치/마우스 드래그는 pointerdown→pointerup 세로 이동 30px 이상이면 방향대로 열고 닫는다 */
+let dragY = null
+let swiped = false
+function onSheetDown(e) {
+  dragY = e.clientY
+  swiped = false
+}
+function onSheetUp(e) {
+  if (dragY == null) return
+  const dy = e.clientY - dragY
+  dragY = null
+  if (Math.abs(dy) > 30) {
+    ui.setSheetExpanded(dy < 0) // 위로 끌면 펼침, 아래로 끌면 접힘
+    swiped = true // 뒤따라오는 click 은 무시
+  }
+}
+function onSheetCancel() {
+  dragY = null
+}
+function onSheetClick() {
+  if (swiped) {
+    swiped = false
+    return
+  }
+  ui.setSheetExpanded(!ui.sheetExpanded)
+}
+
+/* ---------- 실시간 버스 (SSE, 실패 시 30초 폴링) ---------- */
+let sse = null
+function applyBuses(data) {
+  const color = pathColor.value
+  buses.value = (data?.buses || []).map((b) => ({ ...b, number: shown.value?.number, typeGroup: shown.value?.typeGroup, color }))
+}
+function startBusStream(routeId) {
+  stopBusStream()
+  if (!routeId) return
+  sse = useSse({
+    url: routeApi.busStreamUrl(routeId),
+    eventName: 'buses',
+    onData: applyBuses,
+    poll: () => routeApi.getBuses(routeId).then(applyBuses).catch(() => {}),
+  })
+  sse.start()
+}
+function stopBusStream() {
+  if (sse) sse.stop()
+  sse = null
+  buses.value = []
+}
+
+/**
+ * 지도에 그릴 루틴 경로:
+ *  - "항상 표시" 루틴(routine.showOnMap, 지도의 루틴 경로 버튼 ui.showRoutines 가 켜져 있을 때)의 선택 경로 전부 + 출발·도착 핀(루틴 이름)
+ *  - 선택 정류장의 대표 노선이 어떤 루틴 경로에 있으면 그 경로(탑승·하차 핀까지) — 위에 이미 있으면 핀만 보강
+ * 루틴 경로는 카카오 형상 스냅샷이라 서버 호출이 없다. 대표 노선이 루틴에 없으면 노선 전체 형상(/routes/{id}/path)을 그린다.
+ * 숨긴 루틴(showOnMap=false)이나 지도 루틴 버튼이 꺼진 상태에서는 대표 노선 규칙으로도 루틴 경로를 그리지 않는다 —
+ * 그래야 "지도에서 숨기기"를 눌렀을 때 선이 실제로 사라진다 (대신 노선 전체 형상을 그린다).
+ */
+const alwaysShown = computed(() => (ui.showRoutines && auth.isLoggedIn ? routines.shownOnMap : []))
+const activeHit = computed(() => (mapRouteId.value && ui.showRoutines ? itineraryUsing(routines.shownOnMap, mapRouteId.value) : null))
+watch(
+  [alwaysShown, activeHit],
+  ([always, hit]) => {
+    const legs = []
+    const pins = []
+    const seen = new Set()
+    for (const r of always) {
+      for (const it of r.itineraries || []) {
+        if (!it.itinerary?.legs || seen.has(it.id)) continue
+        seen.add(it.id)
+        legs.push(...drawableLegs(it.itinerary.legs))
+        pins.push(...itineraryEndPins(it.itinerary.legs, `${r.name} 출발`, `${r.name} 도착`))
+      }
+    }
+    if (hit?.it?.itinerary?.legs) {
+      if (!seen.has(hit.it.id)) legs.push(...drawableLegs(hit.it.itinerary.legs))
+      pins.push(...itineraryPins(hit.it.itinerary.legs).filter((p) => !seen.has(hit.it.id) || !/출발|도착/.test(p.html)))
+    }
+    routineLegs.value = legs
+    pathEnds.value = pins
+  },
+  { immediate: true, deep: true },
+)
+/* 대표 노선이 바뀌거나, 루틴을 숨겨서 그 노선의 루틴 경로가 빠지면(hit 가 사라지면) 노선 전체 형상으로 바꿔 그린다 */
+watch(
+  [mapRouteId, () => activeHit.value?.it?.id || null],
+  async ([id, hitId], [prevId] = []) => {
+    path.value = []
+    if (id !== prevId) startBusStream(id)
+    if (!id || hitId) return
+    try {
+      const res = await routeApi.getPath(id)
+      if (mapRouteId.value === id) path.value = res.points || []
+    } catch (e) {
+      path.value = []
+    }
+  },
+)
+
+/* ---------- 선택 정류장 → 도착 정보 ---------- */
+let arrivalTimer = null
+async function loadArrivals() {
+  const sel = map.selected
+  if (!sel) {
+    arrivals.value = []
+    return
+  }
+  loadingArrivals.value = true
+  try {
+    const res = await stopApi.getArrivals(sel.stopId, 'ALL')
+    arrivals.value = res.arrivals || []
+  } catch (e) {
+    arrivals.value = []
+  } finally {
+    loadingArrivals.value = false
+  }
+}
+watch(() => map.selectedStopId, loadArrivals)
+
+/* ---------- 지도 준비·이동 ---------- */
+function onReady(m) {
+  tmap.value = m
+  mapEl.value = mapRef.value?.el || null
+}
+let lastLoadCenter = null
+let lastRadius = 500
+const MIN_ZOOM_FOR_STOPS = 13 // 이보다 축소하면 정류장이 너무 많아 숨긴다 (TMAP 줌 13 ≈ 반경 3km)
+const zoomedOut = ref(false)
+let zoomHintShown = false
+
+/** 화면 범위에 맞춘 조회 반경: 모서리까지 거리의 70%, 300m~3000m 로 제한 */
+function radiusFor(c) {
+  const r = c.viewRadius ? Math.round(c.viewRadius * 0.7) : 500
+  return Math.min(3000, Math.max(300, r))
+}
+
+async function onMoveEnd(c) {
+  map.setCenter(c)
+  const zoom = c.zoom ?? 15
+  // 너무 축소하면 정류장 조회를 멈추고 핀을 숨긴다 (확대하면 다시 표시)
+  zoomedOut.value = zoom < MIN_ZOOM_FOR_STOPS
+  if (zoomedOut.value) {
+    if (!zoomHintShown) { toast('지도를 확대하면 정류장이 표시돼요'); zoomHintShown = true }
+    return
+  }
+  const radius = radiusFor(c)
+  // 반경의 1/3 이상 움직였거나 반경이 크게 바뀌었을 때만 다시 불러온다 (선택 정류장은 유지)
+  const moved = !lastLoadCenter || distanceM(lastLoadCenter, c) >= radius / 3
+  const rescaled = Math.abs(radius - lastRadius) > lastRadius * 0.4
+  if (!moved && !rescaled) return
+  lastLoadCenter = c
+  lastRadius = radius
+  await map.loadAround(c.lat, c.lng, { radius, selectNearest: !map.selected })
+}
+
+/** 핀 탭: 처음이면 선택, 이미 선택된 핀이면 상세로 */
+function onStopClick(s) {
+  // PC 웹: 지도 아래 시트 대신 왼쪽 패널에 정류장 상세를 연다 (네이버 지도 PC 처럼)
+  map.selectStop(s)
+  router.push(`/stops/${s.stopId}`)
+}
+function onStationClick(st) {
+  router.push(`/stations/${st.stationId}`)
+}
+/* ---------- 이례상황 팝업 ----------
+   마커(또는 "이례상황 있음" 칩)를 누르면 다른 화면으로 가지 않고 지도 위 아래쪽에 팝업을 띄운다 (지도 줌·위치 그대로).
+   상세(영향 노선)는 따로 불러와 도착하면 채운다. 지도 빈 곳을 누르면 닫힌다. */
+const popupInc = ref(null)
+const popupDetail = ref(null)
+const popupLoading = ref(false)
+let popupOpenedAt = 0
+let popupReq = 0
+async function onIncidentClick(inc) {
+  if (!inc) return
+  popupOpenedAt = Date.now()
+  if (popupInc.value && String(popupInc.value.id) === String(inc.id)) return
+  popupInc.value = inc
+  popupDetail.value = null
+  popupLoading.value = true
+  const req = ++popupReq
+  try {
+    const d = await getIncident(inc.id)
+    if (req === popupReq) popupDetail.value = d
+  } catch (e) {
+    /* 상세를 못 받아도 목록 정보로 팝업은 유지 */
+  } finally {
+    if (req === popupReq) popupLoading.value = false
+  }
+}
+function closePopup() {
+  popupReq++
+  popupInc.value = null
+  popupDetail.value = null
+  popupLoading.value = false
+}
+/** 지도 빈 곳 클릭 → 팝업 닫기. 마커를 누를 때도 지도 click 이 같이 올 수 있어 방금 연 직후(350ms)는 무시 */
+function onMapClick() {
+  if (popupInc.value && Date.now() - popupOpenedAt > 350) closePopup()
+}
+function onPopupRoute(im) {
+  if (im?.routeId) router.push(`/routes/${im.routeId}`)
+}
+/* 목록이 갱신돼 팝업의 이례상황이 사라지면(해제) 닫는다 */
+watch(liveIncidents, (list) => {
+  if (popupInc.value && !(list || []).some((i) => String(i.id) === String(popupInc.value.id))) closePopup()
+})
+function goStop() {
+  if (map.selected) router.push(`/stops/${map.selected.stopId}`)
+}
+function pickRoute(a) {
+  map.mapRouteOverride = String(a.routeId)
+}
+
+/** 내 위치로 이동 (GPS → 중심 이동 → 주변 재조회 → 가장 가까운 정류장 선택) */
+async function locate(selectNearest = true) {
+  const p = await geo.locate()
+  if (!p.fallback) map.setMe({ lat: p.lat, lng: p.lng })
+  map.setCenter(p)
+  mapRef.value?.setCenter(p.lat, p.lng, 15)
+  lastLoadCenter = { lat: p.lat, lng: p.lng }
+  await map.loadAround(p.lat, p.lng, { radius: 500, selectNearest })
+  if (p.fallback && geo.error.value) toast(geo.error.value)
+  else if (!selectNearest) toast('내 위치로 이동했어요')
+}
+
+/** 검색·장소 화면이 넘겨준 focus 지점으로 이동. PC 에서는 지도가 항상 떠 있어 마운트 뒤에도(watch) 불린다 */
+async function applyFocus(f) {
+  map.setFocus(null)
+  map.setCenter(f)
+  mapRef.value?.setCenter(f.lat, f.lng, 16)
+  lastLoadCenter = { lat: f.lat, lng: f.lng }
+  await map.loadAround(f.lat, f.lng, { radius: 500, selectNearest: !f.stopId })
+  if (f.stopId) {
+    const s = map.stops.find((x) => String(x.stopId) === String(f.stopId))
+    if (s) map.selectStop(s)
+  }
+  // 내 위치 마커는 백그라운드로 갱신
+  geo.locate().then((p) => !p.fallback && map.setMe({ lat: p.lat, lng: p.lng }))
+}
+watch(() => map.focus, (f) => { if (f && tmap.value) applyFocus(f) })
+
+onMounted(async () => {
+  if (auth.isLoggedIn && !routines.loaded) routines.load().catch(() => {})
+  // 검색에서 돌아오는 경우: focus 지점으로 이동
+  const f = map.focus || (route.query.lat && route.query.lng ? { lat: Number(route.query.lat), lng: Number(route.query.lng), stopId: route.query.stopId } : null)
+  if (f) {
+    await applyFocus(f)
+  } else if (map.selected && map.stops.length) {
+    // 다른 화면에서 돌아옴: 이전 상태 유지
+    lastLoadCenter = { ...map.center }
+    mapRef.value?.setCenter(map.center.lat, map.center.lng)
+  } else {
+    await locate(true)
+  }
+  await loadArrivals()
+  arrivalTimer = setInterval(loadArrivals, 30000) // NFR-01: 30초 주기 갱신
+  clockTimer = setInterval(() => { nowMs.value = Date.now() }, 15000)
+  incidentTimer = setInterval(refreshIncidentsNow, 60000)
+  document.addEventListener('visibilitychange', onVisible)
+})
+onBeforeUnmount(() => {
+  clearInterval(arrivalTimer)
+  clearInterval(clockTimer)
+  clearInterval(incidentTimer)
+  document.removeEventListener('visibilitychange', onVisible)
+  stopBusStream()
+})
+</script>
+
+<template>
+  <div class="scr map" style="padding:0">
+    <TmapContainer ref="mapRef" :center="map.center" :zoom="15" @ready="onReady" @moveend="onMoveEnd" @click="onMapClick">
+      <MapMarkers
+        :map="tmap"
+        :container="mapEl"
+        :stops="ui.showStops && !zoomedOut ? map.stops : []"
+        :stations="map.stations"
+        :selected-stop-id="map.selectedStopId"
+        :buses="buses"
+        :me="map.me"
+        :path="path"
+        :path-color="pathColor"
+        :legs="routineLegs"
+        :pin-point="pathEnds"
+        :route-label="routeLabel"
+        :incidents="liveIncidents"
+        :selected-incident-id="popupInc?.id ?? null"
+        :incident-color-fn="incidentColorFn"
+        @stop-click="onStopClick"
+        @station-click="onStationClick"
+        @incident-click="onIncidentClick"
+      />
+      <IncidentLayer :map="tmap" :container="mapEl" :incidents="liveIncidents" :color-fn="incidentColorFn" />
+    </TmapContainer>
+
+    <!-- 상단: 메뉴 + 검색바 -->
+    <div class="topbar">
+      <FloatButton class="menu-fab" label="메뉴 열기" @click="ui.openDrawer()"><Icon name="menu" /></FloatButton>
+      <button type="button" class="searchbar" @click="router.push('/search')">
+        <Icon name="search" /><span class="ellipsis">노선 번호 · 정류장 · 장소 검색</span>
+      </button>
+    </div>
+    <FloatButton label="내 위치로 이동" btn-style="position:absolute;right:16px;bottom:238px" @click="locate(false)"><Icon name="locate" /></FloatButton>
+    <!-- 정류장 핀 표시/숨김 (내 위치 버튼 아래). 꺼져 있으면 흐리게 -->
+    <FloatButton :label="ui.showStops ? '정류장 숨기기' : '정류장 표시'" :btn-style="'position:absolute;right:16px;bottom:182px;' + (ui.showStops ? '' : 'opacity:.55')" @click="ui.toggleStops()"><Icon :name="ui.showStops ? 'pinOn' : 'pinOff'" /></FloatButton>
+
+    <!-- 지도 타일 연하게 (라벨은 타일에 구워져 있어 숨길 수 없으므로 채도만 낮춤). 켜져 있으면 primary 테두리 -->
+    <!-- 루틴 경로 표시/숨기기 (전체) — 루틴별 on/off 는 내 루틴 화면 -->
+    <FloatButton v-if="auth.isLoggedIn && routines.list.length" :label="ui.showRoutines ? '루틴 경로 숨기기' : '루틴 경로 표시'" :btn-style="'position:absolute;right:16px;bottom:294px;' + (ui.showRoutines ? '' : 'opacity:.55')" @click="ui.toggleRoutines()"><Icon name="routeMap" /></FloatButton>
+    <!-- 이례상황 종류별로 보기: 켜면 집회·시위/행사·통제/사고/공사 를 다른 색으로, 왼쪽에 범례 -->
+    <FloatButton :label="ui.incidentColors ? '이례상황 한 색으로 보기' : '이례상황 종류별로 보기'" :btn-style="'position:absolute;right:16px;bottom:350px;' + (ui.incidentColors ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentColors()">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="9" r="5" fill="#C8464E" opacity=".85"/><circle cx="15" cy="9" r="5" fill="#E8892B" opacity=".85"/><circle cx="11.5" cy="15" r="5" fill="#7B4FBF" opacity=".85"/></svg>
+    </FloatButton>
+    <div v-if="legendGroups.length" class="inc-legend" aria-label="이례상황 종류별 색">
+      <span v-for="g in legendGroups" :key="g.key" class="row" style="gap:6px"><span class="dot8" :style="`background:${g.color}`"></span>{{ g.label }}</span>
+    </div>
+    <!-- 이례상황 시간대 필터: 버튼을 누르면 왼쪽에 칩(전체/지금/오전/오후/저녁·밤). 전체가 아니면 버튼에 primary 테두리 + 현재 필터 글자 -->
+    <FloatButton :label="'이례상황 시간대 필터' + (incidentTimeActive ? ' · ' + incidentTimeLabel(ui.incidentTime) : '')" :btn-style="'position:absolute;right:16px;bottom:406px;' + (incidentTimeActive || ui.incidentTimeOpen ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentTimeOpen()">
+      <Icon name="clock" :color="incidentTimeActive ? '#4472B8' : '#10294E'" />
+    </FloatButton>
+    <span v-if="incidentTimeActive && !ui.incidentTimeOpen" class="inc-time-tag num">{{ incidentTimeLabel(ui.incidentTime) }}</span>
+    <div v-if="ui.incidentTimeOpen" class="inc-time" role="group" aria-label="이례상황 시간대">
+      <span class="inc-time-title">이례상황 시간대</span>
+      <button v-for="t in INCIDENT_TIMES" :key="t.key" type="button" class="inc-time-chip" :aria-pressed="ui.incidentTime === t.key" @click="ui.setIncidentTime(t.key); ui.toggleIncidentTimeOpen()">
+        <span>{{ t.label }}<small v-if="t.hint"> {{ t.hint }}</small></span><b class="num">{{ incidentTimeCounts[t.key] }}</b>
+      </button>
+    </div>
+    <FloatButton :label="ui.dimMap ? '지도 원래대로' : '지도 연하게'" :btn-style="'position:absolute;right:16px;bottom:126px;' + (ui.dimMap ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleDimMap()"><Icon name="mapDim" /></FloatButton>
+
+    <!-- 하단 시트: 접힘 = 정류장 이름·번호·노선 유형 칩 / 펼침 = 대표 버스 카드 + 정류장 상세 보기 -->
+    <div class="mainsheet" :class="{ open: ui.sheetExpanded }">
+      <div v-if="!map.selected" class="card plain" style="margin-top:6px"><span style="font-size:14px;color:var(--sub)">{{ map.loading ? '주변 정류장을 찾는 중…' : '주변에 정류장이 없어요. 지도를 움직여 보세요' }}</span></div>
+      <template v-else>
+        <button type="button" class="sheethead" :aria-expanded="ui.sheetExpanded" aria-label="정류장 정보 펼치기/접기" @pointerdown="onSheetDown" @pointerup="onSheetUp" @pointercancel="onSheetCancel" @click="onSheetClick">
+          <span class="handle"></span>
+          <div class="row" style="gap:10px;width:100%">
+            <span class="col" style="gap:6px;flex:1;min-width:0">
+              <span class="row" style="gap:6px;min-width:0">
+                <span class="ellipsis" style="font-size:16px;font-weight:700;letter-spacing:-.3px">{{ map.selected.name }}</span>
+                <Pill v-if="map.selected.stopNumber" pill-style="flex-shrink:0;font-size:11px">{{ map.selected.stopNumber }}</Pill>
+              </span>
+              <span class="row typechips" style="gap:5px;flex-wrap:wrap">
+                <Pill v-for="c in map.selectedTypeChips" :key="c.label" :bg="c.color" :color="c.cls === 'yellow' ? '#10294E' : '#fff'" pill-style="padding:3px 8px">{{ c.label }}</Pill>
+                <span v-if="!map.selectedTypeChips.length" style="font-size:11px;color:var(--cap)">{{ map.selectedDetail ? '경유 노선 정보 없음' : '노선 정보 불러오는 중…' }}</span>
+              </span>
+            </span>
+            <span class="chev" :class="{ open: ui.sheetExpanded }"><Icon name="up" color="#66769A" /></span>
+          </div>
+        </button>
+        <div class="sheetbody">
+          <div class="col" style="gap:10px;padding-top:10px">
+            <div v-if="!shown" class="card plain"><span style="font-size:14px;color:var(--sub)">{{ loadingArrivals ? '도착 정보를 불러오는 중…' : '접근 중인 버스가 없어요' }}</span></div>
+            <button v-else type="button" class="card plain" @click="goStop">
+              <div v-if="myRoutes.length > 1" class="row" style="gap:6px;flex-wrap:wrap">
+                <span style="font-size:11px;color:var(--cap)">내 루틴 노선</span>
+                <RouteBadge v-for="a in myRoutes" :key="a.routeId" :route="a" :dim="String(a.routeId) !== String(shown.routeId)" badge-style="font-size:11px;padding:3px 8px;cursor:pointer" @click.stop="pickRoute(a)" />
+              </div>
+              <div class="row" style="justify-content:space-between">
+                <span class="col" style="gap:2px;min-width:0">
+                  <span class="ellipsis" style="font-size:12px;color:var(--sub)">{{ whereText(shown) }}{{ mapRouteId ? '' : ' · 루틴에 없는 노선이라 지도엔 표시 안 함' }}</span>
+                  <span style="font-size:18px;font-weight:700;letter-spacing:-.3px">{{ shown.number }}번 · {{ shownEta }}</span>
+                </span>
+                <span class="row" style="gap:8px;flex-shrink:0">
+                  <Pill bg="#DCE3F0" color="#4472B8" pill-style="font-size:12px;padding:6px 10px">{{ typeLabel(shownRouteObj) }}</Pill>
+                  <Icon name="chev" color="#66769A" :size="18" />
+                </span>
+              </div>
+              <div v-if="shown.remainSeat != null" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <span class="tile" style="background:#F7F7F7"><span style="font-size:11px;color:var(--sub)">현재 잔여 좌석</span><span class="num big">{{ shown.remainSeat }}<span class="cap">/{{ shown.capacity || 45 }}</span><small>석</small></span></span>
+                <span class="tile" style="background:#FFDEB3"><span style="font-size:11px">AI 예측 · 도착 시</span><span class="num big">{{ shown.predictedSeat ?? '-' }}<small>석</small></span></span>
+              </div>
+              <div v-else class="row" style="justify-content:space-between;padding:10px 14px;border-radius:14px;background:#F7F7F7">
+                <span style="font-size:12px;color:var(--sub)">일반버스 · 혼잡도</span>
+                <Pill :bg="crowd[0]" :dot="crowd[1]">{{ shown.congestion || '보통' }}</Pill>
+              </div>
+              <IncidentChip v-if="shownIncident" :incident="shownIncident" @click.stop="onIncidentClick(shownIncident)" />
+            </button>
+            <button type="button" class="detailbtn" @click="goStop">정류장 상세 보기<Icon name="chev" color="#4472B8" :size="14" /></button>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- 이례상황 팝업 (지도 유지, 하단 시트 위에 덮음) -->
+    <IncidentPopup :incident="popupInc" :detail="popupDetail" :loading="popupLoading" @close="closePopup" @route-click="onPopupRoute" />
+  </div>
+</template>
+
+<style scoped>
+.topbar { position: absolute; left: 0; right: 0; top: 0; padding: var(--safe-top) 16px 0; display: flex; align-items: center; gap: 8px; z-index: 5; }
+.searchbar { flex: 1; display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 16px; padding: 0 16px; height: 56px; min-width: 0; box-shadow: 0 6px 24px rgba(16,41,78,.14); color: var(--sub); font-size: 15px; text-align: left; }
+.mainsheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; padding: 0 16px calc(18px + var(--safe-bottom)); background: #fff; border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); display: flex; flex-direction: column; }
+/* 접힌 헤더: 핸들 + 72px 정도의 한 줄(이름·번호·유형 칩). 전체가 토글 버튼 */
+.sheethead { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 0 6px; min-height: 72px; text-align: left; width: 100%; touch-action: pan-x; }
+.sheethead .handle { align-self: center; }
+.chev { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surf); flex-shrink: 0; transition: transform .25s ease; }
+.chev.open { transform: rotate(180deg); }
+/* 펼침 영역: max-height 애니메이션 (접힘 0 → 펼침 최대 420px) */
+.sheetbody { max-height: 0; overflow: hidden; transition: max-height .28s ease, opacity .2s ease; opacity: 0; }
+.mainsheet.open .sheetbody { max-height: 420px; opacity: 1; }
+.detailbtn { display: flex; align-items: center; justify-content: center; gap: 4px; height: 36px; font-size: 13px; font-weight: 700; color: var(--primary); }
+@media (prefers-reduced-motion: reduce) { .sheetbody, .chev { transition: none } }
+.card.plain { border-radius: 20px; padding: 16px 18px; box-shadow: none; border: 1px solid var(--line2); }
+.tile { border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.big { font-size: 26px; font-weight: 800; line-height: 1.1; }
+.big small { font-size: 13px; font-weight: 500; margin-left: 2px; }
+.big .cap { font-size: 18px; font-weight: 600; color: var(--sub); }
+.inc-time { position: absolute; right: 72px; bottom: 408px; width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
+.inc-time-title { font-size: 11px; font-weight: 700; color: var(--cap); padding: 2px 6px 4px; }
+.inc-time-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--navy); text-align: left; }
+.inc-time-chip small { font-size: 10px; font-weight: 500; color: var(--cap); }
+.inc-time-chip b { font-size: 12px; font-weight: 700; color: var(--sub); }
+.inc-time-chip:hover { background: var(--surf); }
+.inc-time-chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
+.inc-time-chip[aria-pressed="true"] small, .inc-time-chip[aria-pressed="true"] b { color: rgba(255,255,255,.85); }
+.inc-time-tag { position: absolute; right: 72px; bottom: 420px; padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
+.inc-legend { position: absolute; right: 72px; bottom: 352px; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); font-size: 12px; font-weight: 700; color: var(--navy); }
+</style>

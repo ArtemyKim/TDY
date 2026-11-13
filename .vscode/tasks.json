@@ -1,0 +1,51 @@
+{
+  // 터미널 → 작업 실행(Run Task...) 에서 고른다.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "프론트: npm install (처음 한 번)",
+      "type": "shell",
+      "command": "npm",
+      "windows": { "command": "npm.cmd" },
+      "args": ["install", "--no-audit", "--no-fund"],
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      // 이미 설치되어 있으면 금방 끝난다 (몇 초)
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "프론트: npm run build (오류 검사)",
+      "type": "shell",
+      "command": "npm",
+      "windows": { "command": "npm.cmd" },
+      "args": ["run", "build"],
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "problemMatcher": [],
+      "group": "build"
+    },
+    {
+      "label": "DB: PostgreSQL 켜기 (Docker)",
+      "type": "shell",
+      "command": "docker",
+      "args": ["compose", "up", "-d"],
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": []
+    },
+    {
+      "label": "DB: PostgreSQL 끄기 (Docker)",
+      "type": "shell",
+      "command": "docker",
+      "args": ["compose", "down"],
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": []
+    },
+    {
+      "label": "백엔드: 서버 상태 확인 (/api/health)",
+      "type": "shell",
+      "command": "curl",
+      "windows": { "command": "curl.exe" },
+      "args": ["-s", "http://localhost:8080/api/health"],
+      "problemMatcher": []
+    }
+  ]
+}
