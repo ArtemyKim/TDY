@@ -1,0 +1,8 @@
+{
+  "modelVersion": "dummy-0.1",
+  "type": "rule-based-dummy",
+  "trainedAt": null,
+  "trainingRows": 0,
+  "notes": "학습 모델이 준비되기 전까지 쓰는 규칙 기반 더미. ONNX 모델로 교체 시 OnnxSeatPredictor 참고.",
+  "defaultConfidence": 0.5
+}

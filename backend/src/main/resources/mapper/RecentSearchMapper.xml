@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- recent_searches (FR-10) -->
+<mapper namespace="com.tdy.domain.search.mapper.RecentSearchMapper">
+
+  <select id="findRecent" resultType="com.tdy.domain.search.dto.RecentSearch">
+    SELECT id, user_id, target_type, target_id, name, sub, lat, lng, searched_at
+    FROM recent_searches WHERE user_id = #{userId} ORDER BY searched_at DESC, id DESC LIMIT #{limit}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO recent_searches (user_id, target_type, target_id, name, sub, lat, lng)
+    VALUES (#{userId}, #{targetType}, #{targetId}, #{name}, #{sub}, #{lat}, #{lng})
+  </insert>
+
+  <delete id="deleteSameTarget">
+    DELETE FROM recent_searches WHERE user_id = #{userId} AND target_type = #{targetType} AND target_id = #{targetId}
+  </delete>
+
+  <delete id="deleteSamePlace">
+    DELETE FROM recent_searches WHERE user_id = #{userId} AND target_type = 'PLACE' AND name = #{name}
+  </delete>
+
+  <delete id="deleteOverflow">
+    DELETE FROM recent_searches
+    WHERE user_id = #{userId} AND id NOT IN (
+      SELECT id FROM recent_searches WHERE user_id = #{userId} ORDER BY searched_at DESC, id DESC LIMIT #{keep}
+    )
+  </delete>
+
+  <delete id="delete">
+    DELETE FROM recent_searches WHERE id = #{id} AND user_id = #{userId}
+  </delete>
+
+  <delete id="deleteAll">
+    DELETE FROM recent_searches WHERE user_id = #{userId}
+  </delete>
+</mapper>

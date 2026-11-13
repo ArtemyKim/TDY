@@ -1,0 +1,78 @@
+package com.tdy.domain.chat.controller;
+
+import java.security.Principal;
+import java.util.List;
+
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.tdy.domain.chat.dto.ActiveChatStop;
+import com.tdy.domain.chat.dto.ChatMessage;
+import com.tdy.domain.chat.dto.ChatSendRequest;
+import com.tdy.domain.chat.service.ChatService;
+import com.tdy.global.exception.BusinessException;
+import com.tdy.global.exception.ErrorCode;
+import com.tdy.global.exception.ErrorResponse;
+import com.tdy.global.security.UserPrincipal;
+
+/**
+ * 익명 메신저 (API.md §12, 정류장별)
+ * - REST:  GET /api/chat/messages?stopId= | ?all=true (최근 24h, ≤100, 비회원 읽기 가능, mine 은 JWT 있을 때 계산)
+ *          GET /api/chat/stops/active → [{ stopId, name, count }]
+ * - STOMP: SEND /app/chat { stopId, content, lat, lng } 🔒 → /topic/chat/stop/{stopId} 와 /topic/chat/all 로 브로드캐스트
+ *          오류(CHAT_TOO_FAR 등)는 /user/queue/errors 로 { code, message }
+ */
+@RestController
+public class ChatController {
+
+    private final ChatService chatService;
+    private final SimpMessagingTemplate messaging;
+
+    public ChatController(ChatService chatService, SimpMessagingTemplate messaging) {
+        this.chatService = chatService;
+        this.messaging = messaging;
+    }
+
+    @GetMapping("/api/chat/messages")
+    public List<ChatMessage> messages(@RequestParam(required = false) String stopId,
+                                      @RequestParam(required = false, defaultValue = "false") boolean all,
+                                      @AuthenticationPrincipal UserPrincipal me) {
+        if (!all && (stopId == null || stopId.isBlank())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "stopId 또는 all=true 가 필요합니다.");
+        }
+        return chatService.recent(all ? null : stopId, me == null ? null : me.id());
+    }
+
+    @GetMapping("/api/chat/stops/active")
+    public List<ActiveChatStop> activeStops() {
+        return chatService.activeStops();
+    }
+
+    @MessageMapping("/chat")
+    public void send(@Payload ChatSendRequest req, Principal principal) {
+        UserPrincipal user = toUser(principal);
+        if (user == null) {
+            // 익명 사용자는 구독만 가능 (StompAuthInterceptor 에서도 막지만 이중 방어)
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        try {
+            ChatMessage saved = chatService.send(user.id(), req);
+            messaging.convertAndSend("/topic/chat/stop/" + saved.getStopId(), saved);
+            messaging.convertAndSend("/topic/chat/all", saved);
+        } catch (BusinessException e) {
+            messaging.convertAndSendToUser(principal.getName(), "/queue/errors",
+                    new ErrorResponse(e.getErrorCode().name(), e.getMessage()));
+        }
+    }
+
+    private static UserPrincipal toUser(Principal principal) {
+        if (principal instanceof Authentication auth && auth.getPrincipal() instanceof UserPrincipal up) return up;
+        return null;
+    }
+}

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tdy.domain.incident.topis.TopisAccMapper">
+
+  <insert id="upsert">
+    INSERT INTO topis_accidents (acc_id, acc_type, acc_type_nm, acc_dtype, acc_dtype_nm, occr_at, exp_clr_at,
+                                 link_id, acc_road_code, tm_x, tm_y, lat, lng, acc_info, first_seen_at, last_seen_at, cleared_at)
+    VALUES (#{accId}, #{accType}, #{accTypeNm}, #{accDtype}, #{accDtypeNm}, #{occrAt}, #{expClrAt},
+            #{linkId}, #{accRoadCode}, #{tmX}, #{tmY}, #{lat}, #{lng}, #{accInfo}, now(), now(), NULL)
+    ON CONFLICT (acc_id) DO UPDATE SET
+      acc_type = EXCLUDED.acc_type, acc_type_nm = EXCLUDED.acc_type_nm,
+      acc_dtype = EXCLUDED.acc_dtype, acc_dtype_nm = EXCLUDED.acc_dtype_nm,
+      occr_at = EXCLUDED.occr_at, exp_clr_at = EXCLUDED.exp_clr_at,
+      link_id = EXCLUDED.link_id, acc_road_code = EXCLUDED.acc_road_code,
+      tm_x = EXCLUDED.tm_x, tm_y = EXCLUDED.tm_y, lat = EXCLUDED.lat, lng = EXCLUDED.lng,
+      acc_info = EXCLUDED.acc_info, last_seen_at = now(), cleared_at = NULL
+  </insert>
+
+  <update id="markCleared">
+    UPDATE topis_accidents SET cleared_at = #{now}
+    WHERE cleared_at IS NULL
+    <if test="ids != null and !ids.isEmpty()">
+      AND acc_id NOT IN
+      <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </if>
+  </update>
+
+  <select id="countOpen" resultType="int">
+    SELECT count(*) FROM topis_accidents WHERE cleared_at IS NULL
+  </select>
+</mapper>

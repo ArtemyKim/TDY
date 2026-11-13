@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- stops (FR-01, FR-02) -->
+<mapper namespace="com.tdy.domain.stop.mapper.StopMapper">
+
+  <sql id="stopCols">stop_id, name, stop_number, region, lat, lng, synced_at</sql>
+
+  <select id="findById" resultType="com.tdy.domain.stop.dto.Stop">
+    SELECT <include refid="stopCols"/> FROM stops WHERE stop_id = #{stopId}
+  </select>
+
+  <select id="findByName" resultType="com.tdy.domain.stop.dto.Stop">
+    SELECT <include refid="stopCols"/>
+    FROM stops
+    WHERE name ILIKE '%' || #{q} || '%' OR stop_number = #{q}
+    ORDER BY CASE WHEN name = #{q} THEN 0 WHEN name ILIKE #{q} || '%' THEN 1 ELSE 2 END, name
+    LIMIT #{limit}
+  </select>
+
+  <select id="findInBox" resultType="com.tdy.domain.stop.dto.Stop">
+    SELECT <include refid="stopCols"/>
+    FROM stops
+    WHERE lat BETWEEN #{minLat} AND #{maxLat} AND lng BETWEEN #{minLng} AND #{maxLng}
+    LIMIT 600
+  </select>
+
+  <!-- 정류장을 지나는 노선 번호 (중복 제거). 서비스에서 정류장당 6개로 자른다 -->
+  <select id="findRouteNumbersByStops" resultType="com.tdy.domain.stop.dto.StopRouteNumber">
+    SELECT DISTINCT rs.stop_id, r.number
+    FROM route_stops rs JOIN routes r ON r.route_id = rs.route_id
+    WHERE rs.stop_id IN
+    <foreach collection="stopIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    ORDER BY rs.stop_id, r.number
+  </select>
+
+  <select id="countAll" resultType="int">SELECT COUNT(*) FROM stops</select>
+
+  <insert id="upsert">
+    INSERT INTO stops (stop_id, name, stop_number, region, lat, lng, synced_at)
+    VALUES (#{stopId}, #{name}, #{stopNumber}, #{region}, #{lat}, #{lng}, #{syncedAt})
+    ON CONFLICT (stop_id) DO UPDATE SET
+      name = EXCLUDED.name, stop_number = EXCLUDED.stop_number, region = EXCLUDED.region,
+      lat = EXCLUDED.lat, lng = EXCLUDED.lng, synced_at = EXCLUDED.synced_at
+  </insert>
+</mapper>

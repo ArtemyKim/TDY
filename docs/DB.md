@@ -1,0 +1,108 @@
+# 탈때야(TDY) v3 DB 스키마 (PostgreSQL 16, Flyway)
+
+DB 이름 `tdy3` (v1 `tdy`, v2 `tdy2` 와 분리 — v2 와 루틴 구조가 달라 마이그레이션하지 않고 새로 만든다). 마이그레이션 `backend/src/main/resources/db/migration/`.
+- `V1__init.sql` 스키마 전체, `V2__seed.sql` 공휴일·지하철역·데모 계정·더미 이례상황
+- 노선·정류장·정류장 순서는 `MasterDataLoader` 가 `resources/db/data/*.csv` 로 적재 (v1 과 동일 방식, `master_data_loads` 로 중복 방지)
+
+## 마스터 (CSV 적재, v1 과 동일)
+```sql
+routes      (route_id PK, number, region GG|SEOUL, type, origin, destination, is_express, headway_min, first_bus, last_bus, synced_at)
+stops       (stop_id PK, name, stop_number, region, lat, lng, synced_at)
+route_stops (route_id FK, seq, stop_id FK, direction, dist_m, PK(route_id, seq))
+route_paths (route_id FK, seq, lat, lng, PK(route_id, seq))          -- 서울은 API 형상, 경기는 비움(정류장 직선)
+stations    (station_id PK, name, line, line_color, lat, lng, synced_at)
+holidays    (date PK, name)
+master_data_loads (id, dataset, checksum, row_count, loaded_at)
+```
+
+## 사용자
+```sql
+users (
+  id BIGSERIAL PK, login_id VARCHAR(16) UNIQUE NOT NULL, password_hash VARCHAR(100) NOT NULL,
+  email VARCHAR(120) NOT NULL, nickname VARCHAR(10) NOT NULL, role VARCHAR(20) DEFAULT 'ROLE_USER',
+  agree_location BOOLEAN DEFAULT false,
+  set_push BOOLEAN DEFAULT true, set_depart_alarm BOOLEAN DEFAULT true, set_boarding_check BOOLEAN DEFAULT true, set_alight_alarm BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT now()
+)
+password_reset_tokens (id, user_id FK CASCADE, token VARCHAR(64) UNIQUE, expires_at, used)
+push_subscriptions    (id, user_id FK CASCADE, endpoint TEXT UNIQUE, p256dh, auth, created_at)
+```
+
+## 루틴 (장소 → 장소 + 경로 스냅샷)
+```sql
+routines (
+  id BIGSERIAL PK, user_id FK CASCADE, name VARCHAR(30) NOT NULL,
+  from_name VARCHAR(100), from_lat, from_lng, to_name VARCHAR(100), to_lat, to_lng,   -- 장소 (정류장이 아님)
+  board_time VARCHAR(5) NOT NULL, walk_adjust_min INT DEFAULT 0, notify_min INT DEFAULT 10, days VARCHAR(30) NOT NULL,
+  widget_start_time VARCHAR(5), depart_alarm, boarding_check, failover_transit, alight_alarm, show_on_map, enabled BOOLEAN DEFAULT true,
+  created_at, updated_at
+)
+routine_itineraries (                 -- 선택한 경로 (카카오 응답 스냅샷). 매일 외부 API 를 다시 부르지 않는다
+  id BIGSERIAL PK, routine_id FK CASCADE, priority INT, first_mode BUS|SUBWAY, summary VARCHAR(200),
+  total_min, transfers, fare, walk_to_first_min, walk_from_last_min,
+  first_stop_id, last_stop_id, last_lat, last_lng,        -- 매칭된 승·하차 정류장 / 하차 알림 좌표
+  itinerary_json TEXT,                                     -- Itinerary 전체 (구간·형상·매칭 노선)
+  selected_json TEXT                                       -- {"legIdx":["routeId",...]} 구간별 고른 노선
+)
+routine_daily (                       -- 오늘 상태: 사용자 수동 대상 변경·출발 확인·탑승 결과
+  id BIGSERIAL PK, routine_id FK CASCADE, date DATE NOT NULL,
+  target_itinerary_id BIGINT, target_route_id VARCHAR(20), target_overridden BOOLEAN DEFAULT false,
+  depart_sent_at TIMESTAMPTZ, departed_at TIMESTAMPTZ, boarding_check_sent_at TIMESTAMPTZ,
+  boarding_result VARCHAR(10),        -- BOARDED | MISSED | SKIPPED
+  target_vehicle_id VARCHAR(30), target_arrival_at TIMESTAMPTZ, current_seat INT, predicted_seat INT,
+  UNIQUE(routine_id, date)
+)
+```
+`route_paths` 는 서울 노선 형상(API) 용으로 남아 있지만 루틴 지도는 스냅샷의 카카오 형상을 쓴다.
+
+## 이례상황
+```sql
+incidents (
+  id BIGSERIAL PK, kind VARCHAR(20) NOT NULL,          -- PROTEST | ACCIDENT | CONSTRUCTION | EVENT | CONTROL
+  title VARCHAR(200) NOT NULL, place_text VARCHAR(300),
+  starts_at TIMESTAMPTZ NOT NULL, ends_at TIMESTAMPTZ NOT NULL,
+  source VARCHAR(20) NOT NULL,                         -- SPATIC | TOPIS | ITS | MANUAL
+  source_ref VARCHAR(200),                             -- 원문 URL / ITS 이벤트 ID
+  confidence VARCHAR(10) DEFAULT 'MEDIUM',
+  geom_type VARCHAR(10) NOT NULL,                      -- POINT | LINE | POLYGON
+  geom_json TEXT NOT NULL,                             -- [{"lat":..,"lng":..}, ...]
+  radius_m INT,                                        -- POINT/LINE 의 영향 반경
+  detour_text VARCHAR(300),
+  created_at TIMESTAMPTZ DEFAULT now(), UNIQUE(source, source_ref)
+)
+incident_routes (incident_id FK CASCADE, route_id FK routes, from_seq INT, to_seq INT, PK(incident_id, route_id))
+  -- IncidentImpactService 가 geometry 와 route_stops/route_paths 를 겹쳐 계산 (수집 시 + 매시)
+```
+
+## 기타
+```sql
+favorites (id, user_id FK CASCADE, target_type STOP|ROUTE|PLACE, target_id VARCHAR(20), name, address, lat, lng, sort_order, created_at,
+           UNIQUE(user_id, target_type, target_id))   -- PLACE 는 target_id = NULL, name+lat+lng
+recent_searches (id, user_id FK CASCADE, target_type, target_id, name, sub, lat, lng, searched_at)   -- 10건 유지
+chat_messages (id, stop_id FK stops, user_id FK SET NULL, nickname VARCHAR(20), avatar_color VARCHAR(9), content VARCHAR(300), created_at)
+chat_nicknames (user_id, stop_id, date, nickname, avatar_color, PK(user_id, stop_id, date))   -- 하루·정류장 단위 랜덤 닉네임 유지
+bus_snapshots (id, route_id, vehicle_id, stop_seq, stop_id, remain_seat, congestion, lat, lng, collected_at)  -- 예측 학습용
+```
+
+## V2 시드
+- 공휴일 2026, 지하철역(김포골드라인·5호선·2호선·9호선 주요 역, line_color 포함)
+- 데모 계정 `demo / demo1234!` (닉네임 데모, 이메일 demo@tdy.app)
+- 데모 루틴(DemoDataInitializer): 출근 — 집(고촌) → 회사(충정로), `resources/demo/kakao_gochon_to_chungjeongno.json`(실제 카카오 응답)에서 1004·G6005 경로 2개를 선택, 09:00 / 퇴근 — 회사 → 집 18:30, 경로 API(카카오 또는 MOCK) 첫 경로
+- 이례상황 시드 없음 (더미 2건은 제거됨 — SPATIC·TOPIS 실데이터 수집)
+- 데모 메신저 글 몇 건 (데모 계정 소유, 정류장 232000356·112000430)
+
+
+## topis_accidents (V3) — 서울시 실시간 돌발정보 원본
+열린데이터광장 OA-13315 `AccInfo` 를 `TopisAccCollectJob` 이 기동 직후 + 5분마다 upsert. 앱 표시·영향 노선은 `incidents`(source `TOPIS`, source_ref `acc-<acc_id>`)를 쓰고, 이 테이블은 원본 보관·분석용.
+
+| 열 | 내용 |
+| --- | --- |
+| acc_id (PK) | 돌발 아이디 |
+| acc_type / acc_type_nm | 대분류 (A01 교통사고, A02 차량고장, A03 보행사고, A04 공사, A05 낙하물 …) — 이름은 AccMainCode 코드표에서 |
+| acc_dtype / acc_dtype_nm | 세부 (01B01 추돌사고 …) — AccSubCode 코드표에서 |
+| occr_at / exp_clr_at | 발생 / 해제 예정 일시 |
+| link_id, acc_road_code | 서울시 표준링크 ID, 도로 코드 |
+| tm_x, tm_y | 원본 좌표 (EPSG:5181, m) — `ST_SetSRID(ST_MakePoint(tm_x, tm_y), 5181)` 로 버퍼 분석 |
+| lat, lng | WGS84 변환값 (`TmProjection`) |
+| acc_info | 원문 |
+| first_seen_at / last_seen_at / cleared_at | 처음·마지막 수집 시각, 목록에서 사라진 시각(해제 추정, 다시 나오면 NULL) |

@@ -1,0 +1,11 @@
+target/
+.classpath
+.project
+.settings/
+.idea/
+*.iml
+*.log
+.env
+
+# 비밀값 파일 (키·비밀번호) — 절대 커밋 금지
+application-local.yml

@@ -1,0 +1,12 @@
+{
+  "description": "SeatPredictor 입력 피처 정의. Python 학습 코드와 서버가 같은 순서/의미를 쓴다.",
+  "features": [
+    { "name": "currentSeat",    "type": "int",  "desc": "현재 잔여 좌석 수 (API 값)" },
+    { "name": "stopsRemaining", "type": "int",  "desc": "목표 정류장까지 남은 정류장 수 (targetSeq - currentSeq)" },
+    { "name": "hour",           "type": "int",  "desc": "도착 예상 시각의 시(0-23)" },
+    { "name": "weekday",        "type": "int",  "desc": "요일 1=월 ... 7=일" },
+    { "name": "holiday",        "type": "bool", "desc": "공휴일 여부 (holidays 테이블)" },
+    { "name": "routeNumber",    "type": "str",  "desc": "노선 번호 (범주형, ONNX 전환 시 인코딩 필요)" }
+  ],
+  "target": { "name": "seatAtTarget", "type": "int", "desc": "목표 정류장 도착 시 잔여 좌석" }
+}

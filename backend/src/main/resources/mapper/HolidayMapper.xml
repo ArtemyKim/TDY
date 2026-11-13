@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- holidays -->
+<mapper namespace="com.tdy.domain.holiday.mapper.HolidayMapper">
+
+  <select id="findByDate" resultType="com.tdy.domain.holiday.dto.Holiday">
+    SELECT date, name FROM holidays WHERE date = #{date}
+  </select>
+
+  <select id="findByYear" resultType="com.tdy.domain.holiday.dto.Holiday">
+    SELECT date, name FROM holidays WHERE EXTRACT(YEAR FROM date) = #{year} ORDER BY date
+  </select>
+
+  <insert id="upsert">
+    INSERT INTO holidays (date, name) VALUES (#{date}, #{name})
+    ON CONFLICT (date) DO UPDATE SET name = EXCLUDED.name
+  </insert>
+</mapper>

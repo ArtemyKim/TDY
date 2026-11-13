@@ -1,0 +1,215 @@
+<!-- 지도 마커 레이어 — 정류장 핀(.pin/.sel), 지하철역(.stn), 버스(.busmk), 내 위치(.meloc), 노선 형상, 이례상황 범위를 TMAP iconHTML 로 올린다 (FR-01, FR-03, FR-11) -->
+<script setup>
+import { watch, onBeforeUnmount } from 'vue'
+import { createHtmlMarker, createPolyline, remove, fontsReady, latLng } from '@/composables/useTmap'
+import { icon } from '@/utils/icons'
+
+const props = defineProps({
+  map: { type: Object, default: null }, // Tmapv2.Map
+  container: { type: Object, default: null }, // 지도 DOM (클릭 위임용)
+  stops: { type: Array, default: () => [] }, // Stop[]
+  stations: { type: Array, default: () => [] }, // Station[]
+  selectedStopId: { type: [String, Number], default: null },
+  buses: { type: Array, default: () => [] }, // Bus[] + number/color/typeGroup 보강
+  me: { type: Object, default: null }, // { lat, lng }
+  path: { type: Array, default: () => [] }, // 노선 형상 [{lat,lng}]
+  pathColor: { type: String, default: '#4472B8' }, // 배지 색 (60% 불투명, 두께 6)
+  routeLabel: { type: Object, default: null }, // { lat, lng, text } "1004 노선 · 광화문 방면"
+  incidents: { type: Array, default: () => [] }, // Incident[] (아이콘 마커. 범위는 IncidentLayer)
+  selectedIncidentId: { type: [String, Number], default: null }, // 팝업으로 보고 있는 이례상황 (마커 강조)
+  incidentColorFn: { type: Function, default: null }, // 종류별 마커 색 (없으면 CSS 기본 빨강)
+  legs: { type: Array, default: () => [] }, // 경로 구간 [{ mode, color, points, arrows?, weight?, opacity? }] (경로 지도·노선 지도)
+  pinPoint: { type: Array, default: () => [] }, // 출발/도착 등 단순 점 마커 [{lat,lng,html}]
+})
+const emit = defineEmits(['stop-click', 'station-click', 'incident-click'])
+
+// TMAP 객체 보관소 — 그룹별로 전부 지우고 다시 그린다 (개수가 적어 단순한 쪽이 안전)
+const layers = { me: [], path: [], label: [], incidents: [], legs: [] }
+function clear(key) {
+  layers[key].forEach(remove)
+  layers[key] = []
+}
+
+/*
+ * 정류장·지하철역·버스는 개수가 많고 자주 갱신되므로 "키별로 재사용" 한다.
+ * 예전처럼 매번 전부 지우고 새로 만들면, 지도를 움직일 때마다(주변 정류장 다시 조회) 모든 핀이 한 번 깜빡였다.
+ *  - 같은 키 + 같은 HTML → 그대로 둠 (좌표만 바뀌었으면 setPosition — 버스가 순간이동 대신 자리만 옮김)
+ *  - HTML 이 바뀜(선택 상태·좌석 수 등) → 그 마커만 다시 만듦
+ *  - 목록에서 빠짐 → 제거
+ */
+const keyed = { stops: new Map(), stations: new Map(), buses: new Map() }
+function sync(group, items) {
+  const old = keyed[group]
+  const next = new Map()
+  for (const it of items) {
+    if (it.lat == null || it.lng == null || next.has(it.key)) continue
+    const prev = old.get(it.key)
+    if (prev && prev.html === it.html) {
+      if (prev.lat !== it.lat || prev.lng !== it.lng) {
+        try { prev.marker.setPosition(latLng(it.lat, it.lng)) } catch (e) { /* ignore */ }
+        prev.lat = it.lat
+        prev.lng = it.lng
+      }
+      next.set(it.key, prev)
+      old.delete(it.key)
+      continue
+    }
+    if (prev) {
+      remove(prev.marker)
+      old.delete(it.key)
+    }
+    const marker = createHtmlMarker(props.map, { lat: it.lat, lng: it.lng, html: it.html, title: it.title, zIndex: it.zIndex })
+    if (marker) next.set(it.key, { marker, html: it.html, lat: it.lat, lng: it.lng })
+  }
+  for (const v of old.values()) remove(v.marker)
+  keyed[group] = next
+}
+function clearKeyed(group) {
+  for (const v of keyed[group].values()) remove(v.marker)
+  keyed[group] = new Map()
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+function drawStops() {
+  if (!props.map) return clearKeyed('stops')
+  sync('stops', props.stops.map((s) => {
+    const sel = String(s.stopId) === String(props.selectedStopId)
+    const html = `<div class="mk-anchor-bottom"><button type="button" class="pin ${sel ? 'sel' : ''}" data-stop-id="${esc(s.stopId)}" aria-label="${esc(s.name)} 정류장 상세 보기"><span class="lbl">${esc(s.name)}</span><span class="dot" data-anchor></span></button></div>`
+    return { key: String(s.stopId), lat: s.lat, lng: s.lng, html, title: s.name, zIndex: sel ? 120 : undefined }
+  }))
+}
+function drawStations() {
+  if (!props.map) return clearKeyed('stations')
+  sync('stations', props.stations.map((st) => {
+    const short = (st.line || '').replace(/호선.*/, '').slice(0, 2) || 'M'
+    const html = `<div class="mk-anchor-center"><button type="button" class="stn" data-station-id="${esc(st.stationId)}" aria-label="${esc(st.name)} 지하철역"><span class="sq" data-anchor style="background:${esc(st.lineColor || '#5A6B86')}">${esc(/^\d+$/.test(short) ? short : 'M')}</span><span class="lbl">${esc(st.name)}</span></button></div>`
+    return { key: String(st.stationId), lat: st.lat, lng: st.lng, html, title: st.name }
+  }))
+}
+function drawBuses() {
+  if (!props.map) return clearKeyed('buses')
+  sync('buses', props.buses.map((b, idx) => {
+    const seat = b.remainSeat != null && b.typeGroup !== 'LOCAL' ? `<span class="seat">${esc(b.remainSeat)}석</span>` : ''
+    const html = `<div class="mk-anchor-center"><div class="busmk" style="background:${esc(b.color || '#4472B8')}">${icon('bus')}<span>${esc(b.number || '')}</span>${seat}</div></div>`
+    return { key: String(b.vehicleId ?? b.plateNo ?? `${b.number}-${idx}`), lat: b.lat, lng: b.lng, html, title: b.plateNo || '', zIndex: 130 }
+  }))
+}
+function drawMe() {
+  clear('me')
+  if (!props.map || !props.me) return
+  const html = `<div class="mk-anchor-center"><div class="meloc"><span class="ring" data-anchor></span><span class="tag">내 위치</span></div></div>`
+  const m = createHtmlMarker(props.map, { lat: props.me.lat, lng: props.me.lng, html, title: '내 위치' })
+  if (m) layers.me.push(m)
+}
+function drawPath() {
+  clear('path')
+  clear('label')
+  if (!props.map) return
+  if (props.path.length) {
+    const p = createPolyline(props.map, props.path, { color: props.pathColor, weight: 6, opacity: 0.6 })
+    if (p) layers.path.push(p)
+  }
+  if (props.routeLabel) {
+    const html = `<div class="mk-anchor-center"><span class="route-lbl">${esc(props.routeLabel.text)}</span></div>`
+    const m = createHtmlMarker(props.map, { lat: props.routeLabel.lat, lng: props.routeLabel.lng, html })
+    if (m) layers.label.push(m)
+  }
+}
+/** 이례상황: POINT → 원, LINE → 빨간 점선, POLYGON → 반투명 다각형 + kind 아이콘 마커 */
+function drawIncidents() {
+  clear('incidents')
+  if (!props.map) return
+  for (const inc of props.incidents) {
+    const g = inc.geometry
+    if (!g || !g.points?.length) continue
+    const first = g.points[0]
+    // 영향 범위(원·버퍼)는 IncidentLayer(캔버스 한 장)가 그린다 — 여기서는 아이콘 마커만
+    const sel = props.selectedIncidentId != null && String(inc.id) === String(props.selectedIncidentId)
+    const c = props.incidentColorFn ? props.incidentColorFn(inc) : null
+    const style = c ? ` style="background:${esc(c)};box-shadow:0 2px 8px ${esc(c)}66"` : ''
+    const html = `<div class="mk-anchor-center"><button type="button" class="inc-mk${sel ? ' sel' : ''}"${style} data-anchor data-incident-id="${esc(inc.id)}" aria-label="${esc(inc.title)}" title="${esc(inc.kindLabel || '')}">${icon('warn', '#fff')}</button></div>`
+    const m = createHtmlMarker(props.map, { lat: first.lat, lng: first.lng, html, zIndex: sel ? 160 : 150 }) // 정류장 핀보다 위
+    if (m) layers.incidents.push(m)
+  }
+}
+/** 경로 지도: 도보는 회색 점선, 버스·지하철은 구간 색 */
+function drawLegs() {
+  clear('legs')
+  if (!props.map) return
+  for (const leg of props.legs) {
+    if (!leg.points?.length) continue
+    const walk = leg.mode === 'WALK'
+    const l = createPolyline(props.map, leg.points, { color: walk ? '#66769A' : leg.color || '#4472B8', weight: walk ? 4 : leg.weight || 8, opacity: walk ? 0.9 : leg.opacity ?? 1, dash: walk, arrows: !!leg.arrows })
+    if (l) layers.legs.push(l)
+  }
+  for (const p of props.pinPoint || []) {
+    const m = createHtmlMarker(props.map, { lat: p.lat, lng: p.lng, html: `<div class="mk-anchor-center">${p.html}</div>` })
+    if (m) layers.legs.push(m)
+  }
+}
+
+// 지도 DOM 에 클릭 위임 — iconHTML 안의 버튼 클릭을 Vue 이벤트로 바꾼다
+function onContainerClick(e) {
+  const t = e.target.closest('[data-stop-id],[data-station-id],[data-incident-id]')
+  if (!t) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (t.dataset.stopId) {
+    const s = props.stops.find((x) => String(x.stopId) === t.dataset.stopId)
+    if (s) emit('stop-click', s)
+  } else if (t.dataset.stationId) {
+    const s = props.stations.find((x) => String(x.stationId) === t.dataset.stationId)
+    if (s) emit('station-click', s)
+  } else if (t.dataset.incidentId) {
+    const inc = props.incidents.find((x) => String(x.id) === t.dataset.incidentId)
+    if (inc) emit('incident-click', inc)
+  }
+}
+let boundEl = null
+function bindClicks() {
+  if (boundEl) boundEl.removeEventListener('click', onContainerClick)
+  boundEl = props.container || null
+  if (boundEl) boundEl.addEventListener('click', onContainerClick)
+}
+
+function drawAll() {
+  drawStops()
+  drawStations()
+  drawBuses()
+  drawMe()
+  drawPath()
+  drawIncidents()
+  drawLegs()
+}
+
+watch(() => props.map, () => {
+  ;['stops', 'stations', 'buses'].forEach(clearKeyed) // 지도가 바뀌면 예전 지도의 마커는 버린다
+  bindClicks()
+  drawAll()
+}, { immediate: true })
+watch(() => props.container, bindClicks)
+watch(() => [props.stops, props.selectedStopId], drawStops, { deep: true })
+watch(() => props.stations, drawStations, { deep: true })
+watch(() => props.buses, drawBuses, { deep: true })
+watch(() => props.me, drawMe, { deep: true })
+watch(() => [props.path, props.pathColor, props.routeLabel], drawPath, { deep: true })
+watch(() => [props.incidents, props.selectedIncidentId, props.incidentColorFn], drawIncidents, { deep: true })
+watch(() => [props.legs, props.pinPoint], drawLegs, { deep: true })
+// 웹폰트가 늦게 로드되면 라벨 폭이 바뀌어 기준점이 어긋나므로 한 번 다시 그린다
+watch(fontsReady, (v) => {
+  if (!v) return
+  ;['stops', 'stations', 'buses'].forEach(clearKeyed) // 폭이 바뀌었으니 재사용하지 말고 새로 측정
+  drawAll()
+})
+
+onBeforeUnmount(() => {
+  Object.keys(layers).forEach(clear)
+  Object.keys(keyed).forEach(clearKeyed)
+  if (boundEl) boundEl.removeEventListener('click', onContainerClick)
+})
+</script>
+
+<template>
+  <!-- 렌더링은 전부 TMAP 객체로 하므로 DOM 은 비워 둔다 -->
+  <span hidden></span>
+</template>

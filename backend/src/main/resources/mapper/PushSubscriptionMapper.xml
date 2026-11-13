@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- push_subscriptions (PWA 푸시) -->
+<mapper namespace="com.tdy.domain.notification.mapper.PushSubscriptionMapper">
+
+  <select id="findByUser" resultType="com.tdy.domain.notification.dto.PushSubscription">
+    SELECT id, user_id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = #{userId}
+  </select>
+
+  <insert id="upsert">
+    INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
+    VALUES (#{userId}, #{endpoint}, #{p256dh}, #{auth})
+    ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth
+  </insert>
+
+  <delete id="deleteByEndpoint">
+    DELETE FROM push_subscriptions WHERE endpoint = #{endpoint}
+  </delete>
+
+  <delete id="deleteByUserAndEndpoint">
+    DELETE FROM push_subscriptions WHERE user_id = #{userId} AND endpoint = #{endpoint}
+  </delete>
+</mapper>

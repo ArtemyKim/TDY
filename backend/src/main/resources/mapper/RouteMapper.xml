@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- routes / route_stops / route_paths (FR-02, FR-03, FR-06, FR-11) -->
+<mapper namespace="com.tdy.domain.route.mapper.RouteMapper">
+
+  <sql id="routeCols">
+    route_id, number, region, type, origin, destination, is_express, headway_min, first_bus, last_bus, synced_at
+  </sql>
+
+  <sql id="routeColsR">
+    r.route_id, r.number, r.region, r.type, r.origin, r.destination, r.is_express, r.headway_min, r.first_bus, r.last_bus, r.synced_at
+  </sql>
+
+  <select id="findById" resultType="com.tdy.domain.route.dto.Route">
+    SELECT <include refid="routeCols"/> FROM routes WHERE route_id = #{routeId}
+  </select>
+
+  <!-- 정확히 일치하는 번호를 먼저, 그 다음 부분 일치 -->
+  <select id="findByNumber" resultType="com.tdy.domain.route.dto.Route">
+    SELECT <include refid="routeCols"/>
+    FROM routes
+    WHERE number ILIKE '%' || #{number} || '%'
+    ORDER BY CASE WHEN number = #{number} THEN 0 ELSE 1 END, number
+    LIMIT #{limit}
+  </select>
+
+  <select id="findByExactNumber" resultType="com.tdy.domain.route.dto.Route">
+    SELECT <include refid="routeCols"/> FROM routes WHERE number = #{number} ORDER BY region, route_id
+  </select>
+
+  <select id="findAll" resultType="com.tdy.domain.route.dto.Route">
+    SELECT <include refid="routeCols"/> FROM routes ORDER BY number
+  </select>
+
+  <select id="findByIds" resultType="com.tdy.domain.route.dto.Route">
+    SELECT <include refid="routeCols"/> FROM routes
+    WHERE route_id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+  <select id="findByStopId" resultType="com.tdy.domain.route.dto.Route">
+    SELECT DISTINCT <include refid="routeColsR"/>
+    FROM routes r JOIN route_stops rs ON rs.route_id = r.route_id
+    WHERE rs.stop_id = #{stopId}
+    ORDER BY r.number
+  </select>
+
+  <select id="findStops" resultType="com.tdy.domain.route.dto.RouteStop">
+    SELECT s.stop_id, rs.seq, s.name, s.stop_number, s.lat, s.lng, rs.direction, rs.dist_m
+    FROM route_stops rs JOIN stops s ON s.stop_id = rs.stop_id
+    WHERE rs.route_id = #{routeId}
+    ORDER BY rs.seq
+  </select>
+
+  <!-- 같은 정류장을 두 번 지나는 노선이면 첫 번째 순번 -->
+  <select id="findStop" resultType="com.tdy.domain.route.dto.RouteStop">
+    SELECT s.stop_id, rs.seq, s.name, s.stop_number, s.lat, s.lng, rs.direction, rs.dist_m
+    FROM route_stops rs JOIN stops s ON s.stop_id = rs.stop_id
+    WHERE rs.route_id = #{routeId} AND rs.stop_id = #{stopId}
+    ORDER BY rs.seq
+    LIMIT 1
+  </select>
+
+  <select id="findLastStop" resultType="com.tdy.domain.route.dto.RouteStop">
+    SELECT s.stop_id, rs.seq, s.name, s.stop_number, s.lat, s.lng, rs.direction, rs.dist_m
+    FROM route_stops rs JOIN stops s ON s.stop_id = rs.stop_id
+    WHERE rs.route_id = #{routeId}
+    ORDER BY rs.seq DESC
+    LIMIT 1
+  </select>
+
+  <select id="findPath" resultType="com.tdy.domain.route.dto.PathPoint">
+    SELECT lat, lng FROM route_paths WHERE route_id = #{routeId} ORDER BY seq
+  </select>
+
+  <!-- 두 정류장을 모두 지나는 노선 (루틴 후보). ordered 면 출발 순번 < 도착 순번 -->
+  <select id="findThroughBoth" resultType="com.tdy.domain.route.dto.Route">
+    SELECT DISTINCT <include refid="routeColsR"/>
+    FROM routes r
+    JOIN route_stops a ON a.route_id = r.route_id AND a.stop_id = #{fromStopId}
+    JOIN route_stops b ON b.route_id = r.route_id AND b.stop_id = #{toStopId}
+    <where>
+      <if test="ordered">a.seq &lt; b.seq</if>
+    </where>
+    ORDER BY r.number
+  </select>
+
+  <!-- 사각형 범위 안에 정류장이 있는 노선 ID (이례상황 영향 1차 필터) -->
+  <select id="findRouteIdsInBox" resultType="string">
+    SELECT DISTINCT rs.route_id
+    FROM route_stops rs JOIN stops s ON s.stop_id = rs.stop_id
+    WHERE s.lat BETWEEN #{minLat} AND #{maxLat} AND s.lng BETWEEN #{minLng} AND #{maxLng}
+  </select>
+
+  <select id="countAll" resultType="int">SELECT COUNT(*) FROM routes</select>
+  <select id="countAllRouteStops" resultType="int">SELECT COUNT(*) FROM route_stops</select>
+
+  <!-- 정류장 순서가 하나도 없는 노선 (배치가 API 로 채울 대상) -->
+  <select id="findWithoutStops" resultType="com.tdy.domain.route.dto.Route">
+    SELECT <include refid="routeColsR"/> FROM routes r
+    WHERE NOT EXISTS (SELECT 1 FROM route_stops rs WHERE rs.route_id = r.route_id)
+    ORDER BY r.number LIMIT #{limit}
+  </select>
+
+  <select id="countStops" resultType="int">
+    SELECT COUNT(*) FROM route_stops WHERE route_id = #{routeId}
+  </select>
+
+  <!-- ===== 배치 ===== -->
+  <insert id="upsertRoute">
+    INSERT INTO routes (route_id, number, region, type, origin, destination, is_express, headway_min, first_bus, last_bus, synced_at)
+    VALUES (#{routeId}, #{number}, #{region}, #{type}, #{origin}, #{destination}, #{isExpress}, #{headwayMin}, #{firstBus}, #{lastBus}, #{syncedAt})
+    ON CONFLICT (route_id) DO UPDATE SET
+      number = EXCLUDED.number, region = EXCLUDED.region, type = EXCLUDED.type, origin = EXCLUDED.origin,
+      destination = EXCLUDED.destination, is_express = EXCLUDED.is_express, headway_min = EXCLUDED.headway_min,
+      first_bus = EXCLUDED.first_bus, last_bus = EXCLUDED.last_bus, synced_at = EXCLUDED.synced_at
+  </insert>
+
+  <delete id="deleteRouteStops">
+    DELETE FROM route_stops WHERE route_id = #{routeId}
+  </delete>
+
+  <insert id="insertRouteStop">
+    INSERT INTO route_stops (route_id, stop_id, seq, direction) VALUES (#{routeId}, #{stopId}, #{seq}, #{direction})
+    ON CONFLICT (route_id, seq) DO UPDATE SET stop_id = EXCLUDED.stop_id, direction = EXCLUDED.direction
+  </insert>
+
+  <delete id="deleteRoutePaths">
+    DELETE FROM route_paths WHERE route_id = #{routeId}
+  </delete>
+
+  <insert id="insertRoutePath">
+    INSERT INTO route_paths (route_id, seq, lat, lng) VALUES (#{routeId}, #{seq}, #{lat}, #{lng})
+    ON CONFLICT (route_id, seq) DO UPDATE SET lat = EXCLUDED.lat, lng = EXCLUDED.lng
+  </insert>
+</mapper>

@@ -1,0 +1,59 @@
+# Java / Maven / Eclipse / VS Code Java 확장이 만드는 파일
+backend/target/
+backend/.settings/
+backend/.classpath
+backend/.project
+backend/.factorypath
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/dev-dist/
+frontend/.env
+frontend/.env.local
+
+# Python
+ml/__pycache__/
+ml/**/__pycache__/
+ml/data/*.csv
+ml/.venv/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+# VS Code: 팀 공용 실행 설정(launch·tasks·extensions·settings)은 올리고, 개인 설정은 제외
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# 비밀값 파일 (키·비밀번호) — 절대 커밋 금지
+backend/application-local.yml
+
+# Capacitor 안드로이드 (npx cap add android 로 생성). 소스는 올리되 빌드 산출물은 제외
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/.idea/
+
+# setup.bat 이 내려받는 Maven (PC 마다 다시 받음)
+tools/maven/
+
+# 로그·임시 산출물
+*.log
+backend/*.log
+frontend/*.log
+npm-debug.log*
+
+# 시연용 임시 파일: 그날 SPATIC 글을 브라우저에서 저장해 두는 파일 (서버 폴더에 두면 자동으로 읽힘) — 개인 PC 전용
+backend/spatic_today.html
+
+# 로컬 환경별 파일
+frontend/.env.*.local
+tools/windows/env.local.bat
+
+# 압축본·패치 묶음은 저장소에 넣지 않는다 (코드는 git 으로 공유)
+*.zip

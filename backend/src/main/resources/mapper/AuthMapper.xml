@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- password_reset_tokens (FR-08 비밀번호 찾기) -->
+<mapper namespace="com.tdy.domain.auth.mapper.AuthMapper">
+
+  <insert id="insertResetToken" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO password_reset_tokens (user_id, token, expires_at, used)
+    VALUES (#{userId}, #{token}, #{expiresAt}, #{used})
+  </insert>
+
+  <select id="findResetToken" resultType="com.tdy.domain.auth.dto.PasswordResetToken">
+    SELECT id, user_id, token, expires_at, used FROM password_reset_tokens WHERE token = #{token}
+  </select>
+
+  <update id="markTokenUsed">
+    UPDATE password_reset_tokens SET used = true WHERE id = #{id}
+  </update>
+</mapper>

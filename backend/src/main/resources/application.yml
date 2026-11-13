@@ -1,0 +1,136 @@
+# 탈때야(TDY) 백엔드 설정
+#
+# ★ 키·비밀번호는 이 파일에 적지 않는다 ★
+#   모든 비밀값은 backend/application-local.yml 한 파일에서 관리한다 (git 제외 대상).
+#   처음이면 application-local.yml.example 을 복사해서 application-local.yml 을 만들고 값을 채울 것.
+#   그 파일이 없으면 아래 ${VAR:기본값} 의 기본값으로 동작한다 (공공데이터 키가 비면 MOCK 모드).
+#
+# 우선순위(높은 것이 이김): application-local.yml > OS 환경변수 > 이 파일의 기본값
+server:
+  port: 8080
+
+spring:
+  application:
+    name: tdy-backend
+  config:
+    # 비밀값 파일 불러오기. optional: 이라서 파일이 없어도 서버는 정상 기동한다.
+    # Eclipse·mvn spring-boot:run 은 backend 폴더에서, 저장소 루트에서 실행하면 ./backend/ 에서 찾는다.
+    import:
+      - optional:file:./application-local.yml
+      - optional:file:./backend/application-local.yml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/tdy3}
+    username: ${DB_USER:tdy}
+    password: ${DB_PASSWORD:tdy1234}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: Asia/Seoul
+    default-property-inclusion: always
+  task:
+    scheduling:
+      pool-size: 4
+
+# Actuator — /actuator/health 만 공개 (DB 연결 상태 포함). 다른 엔드포인트는 보안상 열지 않는다.
+# 서비스 상태(MOCK/LIVE, 모델 버전 등)는 /api/health 에서 확인
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.tdy
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: NULL
+
+tdy:
+  jwt:
+    secret: ${JWT_SECRET:change-me-to-a-long-random-secret-at-least-32-bytes!!}
+    expiry-days: 7
+  api:
+    gyeonggi-key: ${GG_API_KEY:}
+    seoul-key: ${SEOUL_API_KEY:}
+    seoul-subway-key: ${SEOUL_SUBWAY_KEY:}
+    tmap-key: ${TMAP_APP_KEY:}
+    kakao-rest-key: ${KAKAO_REST_KEY:}   # 카카오맵 REST API 키 — 대중교통·도보 경로 (비면 MOCK 경로)
+  transit:
+    provider: kakao          # kakao | tmap  — 대중교통 경로 제공자 (TransitProvider 구현체 선택)
+  subway:
+    headway-min: 5           # 임시: 첫 구간이 지하철인 루틴의 출발 시각 계산용 배차 간격 (HeadwaySubwayTimetable)
+  push:
+    vapid-public: ${VAPID_PUBLIC_KEY:}
+    vapid-private: ${VAPID_PRIVATE_KEY:}
+    subject: mailto:admin@tdy.app
+  realtime:
+    poll-seconds: 30
+    active-route-ttl-minutes: 5
+  master:
+    # 기동 시 resources/db/data/*.csv (정류장·노선·정류장순서) 를 DB 에 적재. 같은 파일이면 다시 넣지 않음
+    auto-load: true
+  sync:
+    startup-full: false     # 기동 시 전체 노선 API 재동기화 (마스터 CSV 가 있으니 보통 false)
+    daily-limit: 300        # 03:10 배치가 정류장 순서 없는 노선을 API 로 보완할 때 하루 상한
+    live-discovery: false   # 검색 시 공공데이터에서 새 노선/정류장 찾기 (마스터 적재 후엔 불필요)
+  chat:
+    radius-m: 100          # 정류장에서 이 거리(m) 안에서만 메신저 글쓰기 (API.md §12)
+    ttl-hours: 24          # 이 시간 지난 글은 숨기고 배치가 삭제
+  incident:
+    # 서울경찰청 교통정보센터(SPATIC) "MM월 dd일 행사 및 집회" 글 크롤링 → 집회 POINT/구간 LINE, 행진·행사 코스 LINE (SpaticProtestSource)
+    spatic-enabled: true
+    spatic-url: https://www.spatic.go.kr/spatic/main/assem.do             # 목록 (JS 로 채워져 보통 비어 있음 → 상세 "다음글" 링크로 탐색)
+    spatic-detail-url: https://www.spatic.go.kr/spatic/assem/getInfoView.do  # 상세 ?mgrSeq=N
+    spatic-seed-seq: 2318  # 처음 기동 때 탐색을 시작할 글 번호. DB 에 SPATIC 이례상황이 있으면 그 글 번호부터
+    spatic-fixed-seq: 0    # 0 이 아니면 탐색 없이 이 글 번호(mgrSeq)를 바로 읽는다 (시연·긴급용, application-local.yml 에서 덮어쓰기)
+    spatic-local-html: ""  # 브라우저에서 저장한 상세 페이지 HTML 파일 경로. 넣으면 사이트 대신 이 파일을 읽는다 (시연·오프라인용)
+    spatic-radius-m: 400   # 집회 지점·직선 구간 영향 반경 (임시)
+    spatic-route-radius-m: 150  # 카카오 도보경로로 도로를 따라 그린 행진/코스 선의 영향 반경
+    # spatic.go.kr 은 서버가 중간 인증서를 안 내려줘 Java 기본 설정으로는 "PKIX path building failed" 가 난다.
+    #  - spatic-insecure-tls: true  → spatic 연결에만 인증서 검증 생략 (기본, 바로 동작)
+    #  - spatic-ca-pem: classpath:spatic/ca.pem → 브라우저에서 내보낸 CA 인증서(PEM)를 신뢰 목록에 추가 (정석, 넣으면 위 옵션은 무시)
+    spatic-insecure-tls: true
+    spatic-ca-pem: ""
+    its-key: ${ITS_API_KEY:}   # 국가교통정보센터 돌발상황 키 — 비면 수집 안 함 (ItsEventSource)
+    default-radius-m: 400  # POINT/LINE 이례상황 영향 반경 기본값
+    # 서울시 실시간 돌발정보 (열린데이터광장 OA-13315, TOPIS). 키가 비면 수집 안 함 (TopisAccCollectJob)
+    topis-key: ${SEOUL_OPENDATA_KEY:}
+    topis-poll-minutes: 5  # 확인 간격(분). 기동 직후 1회 + 이후 이 간격
+    topis-radius-m: 300    # 사고·공사 등 돌발 지점 영향 반경 (임시)
+  cors:
+    # 5173 = Vite 개발서버, http://localhost = Capacitor 안드로이드 앱(WebView)의 origin
+    allowed-origins: http://localhost:5173, http://localhost
+
+logging:
+  level:
+    com.tdy: INFO
+    com.tdy.domain.bus: INFO
+
+---
+# 개발 프로필 (mvn spring-boot:run -Dspring-boot.run.profiles=dev)
+spring:
+  config:
+    activate:
+      on-profile: dev
+logging:
+  level:
+    com.tdy: DEBUG
+
+---
+# 운영 프로필
+spring:
+  config:
+    activate:
+      on-profile: prod
+logging:
+  level:
+    com.tdy: INFO

@@ -1,0 +1,211 @@
+package com.tdy.global.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * application.yml 의 tdy.* 설정을 담는 클래스.
+ * JWT 비밀키, 외부 API 키, 푸시(VAPID) 키, 실시간 폴링 주기 등을 한 곳에서 읽는다.
+ * (NFR-03: API 키는 서버에서만 보관한다)
+ */
+@ConfigurationProperties(prefix = "tdy")
+public class TdyProperties {
+
+    private Jwt jwt = new Jwt();
+    private Api api = new Api();
+    private Push push = new Push();
+    private Realtime realtime = new Realtime();
+    private Cors cors = new Cors();
+    private Master master = new Master();
+    private Sync sync = new Sync();
+    private Chat chat = new Chat();
+    private Incident incident = new Incident();
+    private Transit transit = new Transit();
+    private Subway subway = new Subway();
+
+    /** MOCK 모드 여부: 경기도/서울 버스 키가 둘 다 비어 있으면 true */
+    public boolean isMockMode() {
+        return isBlank(api.getGyeonggiKey()) && isBlank(api.getSeoulKey());
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    public Jwt getJwt() { return jwt; }
+    public void setJwt(Jwt jwt) { this.jwt = jwt; }
+    public Api getApi() { return api; }
+    public void setApi(Api api) { this.api = api; }
+    public Push getPush() { return push; }
+    public void setPush(Push push) { this.push = push; }
+    public Realtime getRealtime() { return realtime; }
+    public void setRealtime(Realtime realtime) { this.realtime = realtime; }
+    public Master getMaster() { return master; }
+    public void setMaster(Master master) { this.master = master; }
+    public Sync getSync() { return sync; }
+    public void setSync(Sync sync) { this.sync = sync; }
+    public Cors getCors() { return cors; }
+    public void setCors(Cors cors) { this.cors = cors; }
+    public Chat getChat() { return chat; }
+    public void setChat(Chat chat) { this.chat = chat; }
+    public Incident getIncident() { return incident; }
+    public void setIncident(Incident incident) { this.incident = incident; }
+    public Transit getTransit() { return transit; }
+    public void setTransit(Transit transit) { this.transit = transit; }
+    public Subway getSubway() { return subway; }
+    public void setSubway(Subway subway) { this.subway = subway; }
+
+    public static class Jwt {
+        private String secret;
+        private int expiryDays = 7;
+        public String getSecret() { return secret; }
+        public void setSecret(String secret) { this.secret = secret; }
+        public int getExpiryDays() { return expiryDays; }
+        public void setExpiryDays(int expiryDays) { this.expiryDays = expiryDays; }
+    }
+
+    public static class Api {
+        private String gyeonggiKey = "";
+        private String seoulKey = "";
+        private String seoulSubwayKey = "";
+        private String tmapKey = "";
+        private String kakaoRestKey = "";
+        public String getGyeonggiKey() { return gyeonggiKey; }
+        public void setGyeonggiKey(String gyeonggiKey) { this.gyeonggiKey = gyeonggiKey; }
+        public String getSeoulKey() { return seoulKey; }
+        public void setSeoulKey(String seoulKey) { this.seoulKey = seoulKey; }
+        public String getSeoulSubwayKey() { return seoulSubwayKey; }
+        public void setSeoulSubwayKey(String seoulSubwayKey) { this.seoulSubwayKey = seoulSubwayKey; }
+        public String getTmapKey() { return tmapKey; }
+        public void setTmapKey(String tmapKey) { this.tmapKey = tmapKey; }
+        public boolean hasTmapKey() { return !isBlank(tmapKey); }
+        public String getKakaoRestKey() { return kakaoRestKey; }
+        public void setKakaoRestKey(String kakaoRestKey) { this.kakaoRestKey = kakaoRestKey; }
+        public boolean hasKakaoRestKey() { return !isBlank(kakaoRestKey); }
+        public boolean hasSeoulSubwayKey() { return !isBlank(seoulSubwayKey); }
+    }
+
+    public static class Push {
+        private String vapidPublic = "";
+        private String vapidPrivate = "";
+        private String subject = "mailto:admin@tdy.app";
+        public String getVapidPublic() { return vapidPublic; }
+        public void setVapidPublic(String vapidPublic) { this.vapidPublic = vapidPublic; }
+        public String getVapidPrivate() { return vapidPrivate; }
+        public void setVapidPrivate(String vapidPrivate) { this.vapidPrivate = vapidPrivate; }
+        public String getSubject() { return subject; }
+        public void setSubject(String subject) { this.subject = subject; }
+        public boolean hasKeys() { return !isBlank(vapidPublic) && !isBlank(vapidPrivate); }
+    }
+
+    public static class Realtime {
+        private int pollSeconds = 30;
+        private int activeRouteTtlMinutes = 5;
+        public int getPollSeconds() { return pollSeconds; }
+        public void setPollSeconds(int pollSeconds) { this.pollSeconds = pollSeconds; }
+        public int getActiveRouteTtlMinutes() { return activeRouteTtlMinutes; }
+        public void setActiveRouteTtlMinutes(int activeRouteTtlMinutes) { this.activeRouteTtlMinutes = activeRouteTtlMinutes; }
+    }
+
+    public static class Cors {
+        private String allowedOrigins = "http://localhost:5173";
+        public String getAllowedOrigins() { return allowedOrigins; }
+        public void setAllowedOrigins(String allowedOrigins) { this.allowedOrigins = allowedOrigins; }
+        public String[] originsArray() { return allowedOrigins.split("\\s*,\\s*"); }
+    }
+
+    /** 마스터 데이터(CSV) 적재 */
+    public static class Master {
+        private boolean autoLoad = true;   // 기동 시 resources/db/data/*.csv 적재
+        public boolean isAutoLoad() { return autoLoad; }
+        public void setAutoLoad(boolean autoLoad) { this.autoLoad = autoLoad; }
+    }
+
+    /** 공공데이터 동기화 배치 */
+    public static class Sync {
+        private boolean startupFull = false; // 기동 시 전체 노선 동기화 (마스터 CSV 가 있으면 불필요 → 기본 false)
+        private int dailyLimit = 300;        // 하루에 API 로 보완할 노선 수 상한 (일일 호출 한도 보호)
+        private boolean liveDiscovery = false; // 검색 시 공공데이터에서 새 노선/정류장 찾아 등록 (마스터 적재 후엔 불필요)
+        public boolean isStartupFull() { return startupFull; }
+        public void setStartupFull(boolean v) { this.startupFull = v; }
+        public int getDailyLimit() { return dailyLimit; }
+        public void setDailyLimit(int v) { this.dailyLimit = v; }
+        public boolean isLiveDiscovery() { return liveDiscovery; }
+        public void setLiveDiscovery(boolean v) { this.liveDiscovery = v; }
+    }
+
+    /** 익명 메신저 (API.md §12): 글쓰기 허용 거리, 글 보관 시간 */
+    public static class Chat {
+        private int radiusM = 100;   // 정류장에서 몇 m 안에서만 글을 쓸 수 있는지
+        private int ttlHours = 24;   // 몇 시간 지난 글을 숨기고 삭제하는지
+        public int getRadiusM() { return radiusM; }
+        public void setRadiusM(int radiusM) { this.radiusM = radiusM; }
+        public int getTtlHours() { return ttlHours; }
+        public void setTtlHours(int ttlHours) { this.ttlHours = ttlHours; }
+    }
+
+    /** 이례상황 수집 (FR-11): 원천별 on/off 와 ITS 키 */
+    public static class Incident {
+        private boolean spaticEnabled = true;  // SpaticProtestSource (서울경찰청 교통정보센터 오늘의 집회 크롤링)
+        private String spaticUrl = "https://www.spatic.go.kr/spatic/main/assem.do";                // 집회·통제정보 목록 페이지 (JS 로 채워져 보통 비어 있음)
+        private String spaticDetailUrl = "https://www.spatic.go.kr/spatic/assem/getInfoView.do"; // 상세 페이지 (?mgrSeq=N)
+        private int spaticSeedSeq = 2318;      // 처음 기동 시 "다음글" 탐색을 시작할 글 번호 (2026-11-09 행사 및 집회). DB 에 저장된 글이 있으면 그쪽을 우선
+        private int spaticFixedSeq = 0;        // 0 이 아니면 탐색 없이 이 글 번호(mgrSeq)를 바로 읽는다 (시연·긴급용). 제목에 '행사 및 집회'만 있으면 날짜가 달라도 쓴다
+        private String spaticLocalHtml = "";   // 비어 있지 않으면 사이트 대신 이 HTML 파일(브라우저에서 저장한 상세 페이지)을 읽는다 (시연·오프라인용)
+        private int spaticRadiusM = 400;       // 집회 지점(POINT)·직선 구간 영향 반경 — 임시값
+        private int spaticRouteRadiusM = 150;  // 도보 경로 API 로 도로를 따라 그린 행진/코스 LINE 의 영향 반경 (선이 정확하므로 좁게)
+        private boolean spaticInsecureTls = true; // spatic.go.kr 인증서 체인 문제(PKIX) 우회 — spatic 연결에만 적용. spatic-ca-pem 이 있으면 무시
+        private String spaticCaPem = "";       // spatic CA 인증서 PEM (classpath:spatic/ca.pem 또는 파일 경로). 넣으면 정식 검증
+        private String itsKey = "";            // ItsEventSource — 비어 있으면 수집 안 함
+        private int defaultRadiusM = 1000;     // POINT/LINE 영향 반경 기본값 — 연구 전까지 임시 1km
+        private String topisKey = "";          // 서울 열린데이터광장 인증키 (실시간 돌발정보 AccInfo) — 비면 수집 안 함
+        private int topisPollMinutes = 5;      // TOPIS 돌발정보 확인 간격(분)
+        private int topisRadiusM = 300;        // TOPIS 돌발(사고·공사 등) 영향 반경 — 임시값
+        public String getTopisKey() { return topisKey; }
+        public void setTopisKey(String v) { this.topisKey = v; }
+        public boolean hasTopisKey() { return !isBlank(topisKey); }
+        public int getTopisPollMinutes() { return topisPollMinutes; }
+        public void setTopisPollMinutes(int v) { this.topisPollMinutes = v; }
+        public int getTopisRadiusM() { return topisRadiusM; }
+        public void setTopisRadiusM(int v) { this.topisRadiusM = v; }
+        public boolean isSpaticEnabled() { return spaticEnabled; }
+        public void setSpaticEnabled(boolean v) { this.spaticEnabled = v; }
+        public String getSpaticUrl() { return spaticUrl; }
+        public void setSpaticUrl(String v) { this.spaticUrl = v; }
+        public String getSpaticDetailUrl() { return spaticDetailUrl; }
+        public void setSpaticDetailUrl(String v) { this.spaticDetailUrl = v; }
+        public int getSpaticSeedSeq() { return spaticSeedSeq; }
+        public void setSpaticSeedSeq(int v) { this.spaticSeedSeq = v; }
+        public int getSpaticFixedSeq() { return spaticFixedSeq; }
+        public void setSpaticFixedSeq(int v) { this.spaticFixedSeq = v; }
+        public String getSpaticLocalHtml() { return spaticLocalHtml; }
+        public void setSpaticLocalHtml(String v) { this.spaticLocalHtml = v; }
+        public int getSpaticRadiusM() { return spaticRadiusM; }
+        public void setSpaticRadiusM(int v) { this.spaticRadiusM = v; }
+        public int getSpaticRouteRadiusM() { return spaticRouteRadiusM; }
+        public void setSpaticRouteRadiusM(int v) { this.spaticRouteRadiusM = v; }
+        public boolean isSpaticInsecureTls() { return spaticInsecureTls; }
+        public void setSpaticInsecureTls(boolean v) { this.spaticInsecureTls = v; }
+        public String getSpaticCaPem() { return spaticCaPem; }
+        public void setSpaticCaPem(String v) { this.spaticCaPem = v; }
+        public String getItsKey() { return itsKey; }
+        public void setItsKey(String itsKey) { this.itsKey = itsKey; }
+        public boolean hasItsKey() { return !isBlank(itsKey); }
+        public int getDefaultRadiusM() { return defaultRadiusM; }
+        public void setDefaultRadiusM(int v) { this.defaultRadiusM = v; }
+    }
+
+    /** 대중교통 경로 제공자 선택: kakao(기본) | tmap. 키가 없으면 MOCK 으로 떨어진다 (ExternalClientConfig) */
+    public static class Transit {
+        private String provider = "kakao";
+        public String getProvider() { return provider; }
+        public void setProvider(String provider) { this.provider = provider; }
+        public boolean isKakao() { return !"tmap".equalsIgnoreCase(provider); }
+    }
+
+    /** 지하철 시간표 (임시): 첫 구간이 지하철인 루틴은 실시간 없이 "희망 승차 시각 − 배차 간격" 으로 출발 시각을 잡는다 (HeadwaySubwayTimetable) */
+    public static class Subway {
+        private int headwayMin = 5;
+        public int getHeadwayMin() { return headwayMin; }
+        public void setHeadwayMin(int headwayMin) { this.headwayMin = headwayMin; }
+    }
+}
