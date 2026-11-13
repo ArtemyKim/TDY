@@ -48,6 +48,17 @@ tdy:
     #   https://data.seoul.go.kr → 로그인 → 마이페이지 → 인증키 신청(일반 인증키)
     #   넣으면 서버 기동 직후 + 5분마다 수집해서 topis_accidents(원본) + incidents(앱 표시) 에 저장. 비우면 수집 안 함
     topis-key: ""
+    # 서울시 실시간 도시데이터(인파). 열린데이터광장 키 — 비우면 위 topis-key 를 같이 씀
+    # citydata-key: "열린데이터광장_인증키"
+    # 기본은 장소 코드(POI001~)로 121곳 전체를 30분마다 조회 (하루 약 5,800번 호출)
+    # 키에 하루 호출 한도가 있으면 간격을 늘리고 상한을 둔다. 예) 한도 1,000건 → 3시간마다, 상한 950
+    # citydata-poll-minutes: 180
+    # citydata-daily-max-calls: 950
+    # 특정 장소만 보려면 이름 목록 (넣으면 전체 조회 대신 이 목록만)
+    # citydata-places:
+    #   - 잠실종합운동장
+    #   - 홍대 관광특구
+    #   - 강남역
     # (선택) 경찰청 교통정보센터(SPATIC) 집회 크롤링은 기본 on. ITS 돌발상황은 키를 넣어야 수집한다 (ItsEventSource 주석 참고)
     # spatic-enabled: true
     # 오늘 글을 자동으로 못 찾을 때 (시연·긴급용) — 둘 중 하나만 넣으면 된다

@@ -9,6 +9,7 @@ export const INCIDENT_GROUPS = [
   { key: 'event', label: '행사·통제', color: '#E8892B', kinds: ['EVENT', 'CONTROL'] },
   { key: 'accident', label: '사고', color: '#7B4FBF', kinds: ['ACCIDENT'] },
   { key: 'construction', label: '공사', color: '#5A6B86', kinds: ['CONSTRUCTION'] },
+  { key: 'crowd', label: '인파', color: '#D99A1E', kinds: ['CROWD'] }, // 서울시 실시간 도시데이터 "붐빔" — 승차 혼잡 안내
 ]
 export const DEFAULT_INCIDENT_COLOR = '#C8464E'
 
