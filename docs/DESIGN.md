@@ -26,6 +26,7 @@
 - 스테이지: `MapView` 가 항상 떠 있다. **지도 위 검색바와 아래 정류장 시트(앱용)는 숨김** — 지도에서 정류장을 누르면 패널에 정류장 상세가 열린다. 플로팅 버튼은 오른쪽, 이례상황 팝업은 왼쪽 아래 400px 카드. 자체 지도를 가진 화면(라우트 `meta.stage` — 장소 선택·경로 지도·이례상황 지도·노선 지도·일정 지도)은 패널을 접고 스테이지 위에 덮어 뜨며, 그 `.hdrbar`/`.sheet` 도 왼쪽 위/아래 440px 카드로. `/map` 은 패널을 접고 지도만.
 - 지도가 항상 떠 있으므로 검색/장소에서 넘긴 `map.focus` 는 `MapView` 가 watch 로 받아 이동한다. 패널 접힘/펼침으로 지도 폭이 바뀌면 `TmapContainer` 가 ResizeObserver 로 `map.resize()`.
 - 모바일(폰) 레이아웃은 더 이상 지원하지 않는다 (960px 미만은 안내 문구). PWA 메타·안드로이드 빌드 설정은 남아 있으나 PC 기준으로 유지한다.
+- **예외: 익명 메신저(`/chat`)** — 정류장에 서서 폰으로 쓰는 화면이라 좁은 폭을 지원한다. `App.vue` 가 `/chat` 에서 `body.chat-route` 를 붙이고, `styles/desktop.css` 의 `@media (max-width:959px)` 에서 안내 문구를 빼고 레일·스테이지를 숨겨 패널이 화면 전체를 쓴다(높이 `100dvh` 로 키보드가 입력창을 가리지 않게). 960px 이상 PC 에서는 평소대로 420px 패널 안에 들어간다.
 
 ## 2. 공통 컴포넌트 (프로토타입 클래스 → Vue 컴포넌트)
 | 프로토타입 | 컴포넌트 | 치수 |
@@ -71,7 +72,7 @@
 | station | `StationDetailView.vue` | `/stations/:id` | 호선 배지, 도착 목록, 주변 정류장 |
 | routemap2 | `RouteMapView.vue` | `/routes/:id/map` | 노선 한 개의 전체 경로: 노선색 선 하나 + 선 안 진행 방향 화살표(TMAP Polyline direction), 정류장 핀, 실시간 버스 마커(SSE), 기점·종점 핀. 노선 상세 헤더의 지도 아이콘으로 진입 |
 | routedetail | `RouteDetailView.vue` | `/routes/:id` | 배지+지역/유형/방면, 기점⇄종점·첫차·정류장 수·운행 대수, 탑승 정류장 요약(현재/예측), 정류장 타임라인(버스 위치·좌석), 정류장 탭 → 탑승 정류장 변경 |
-| messenger | `MessengerView.vue` | `/chat/:stopId` | 정류장 필터 칩, 24시간 안내, 말풍선, 입력(100m 밖/비회원 비활성) |
+| messenger | `MessengerView.vue` | `/chat` · `/chat/:stopId` | 두 모드 — `/chat` 내 주변(100m 안 정류장 칩 + "전체"), `/chat/:stopId` 그 정류장(검색·지도의 게시판 아이콘으로 진입, 100m 밖이면 읽기 전용). 거리 칩, 24시간 안내, 말풍선, **원탭 메시지**(`QuickMessages.vue`, 가로 스크롤, 이모지 없음 — 일반 정류장은 "정류장에 사람이 많아요/한산해요" 2개 즉시 전송, 광역버스(`typeGroup=EXPRESS`)가 서는 정류장은 "만석이에요/줄이 길어요" 2개가 더 붙고 그 정류장의 광역 노선 바텀시트에서 노선을 고르면 "{번호}번 {문구}" 로 바로 전송) + 입력(100m 밖/비회원 비활성). 레일에 "메신저" 항목 |
 | login/signup/reset | `LoginView` `SignupView` `ResetView` | `/login` `/signup` `/reset` | 프로토타입 문구 기준, 간소화: 비밀번호는 "비밀번호 입력"(공백 없이 비어 있지 않으면 OK) + 확인 일치만 검사(규칙 칩·약관 블록 없음, `agreeLocation:false` 전송), 중복 확인, 3단계 스텝 |
 | settings | `SettingsView.vue` | `/settings` | 계정(닉네임 변경 인라인, 아이디, 비밀번호 변경 폼), 알림 토글 3개, 위치 권한 상태, 예측 안내 링크, 로그아웃·회원탈퇴(확인) |
 | howpred | `HowPredictView.vue` | `/about/prediction` | 정적 설명 + `/predictions/about` |

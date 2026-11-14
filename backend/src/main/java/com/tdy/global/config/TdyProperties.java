@@ -133,14 +133,26 @@ public class TdyProperties {
         public void setLiveDiscovery(boolean v) { this.liveDiscovery = v; }
     }
 
-    /** 익명 메신저 (API.md §12): 글쓰기 허용 거리, 글 보관 시간 */
+    /** 익명 메신저 (API.md §12): 글쓰기 허용 거리, 글 보관 시간, 글자 수·도배 방지 */
     public static class Chat {
         private int radiusM = 100;   // 정류장에서 몇 m 안에서만 글을 쓸 수 있는지
         private int ttlHours = 24;   // 몇 시간 지난 글을 숨기고 삭제하는지
+        private int maxLength = 200; // 메시지 최대 글자 수 (프론트 maxlength 와 같은 값)
+        private int minIntervalSeconds = 3; // 같은 사용자의 연속 전송 최소 간격 (원탭 메시지 연타 방지)
+        private int maxPerMinute = 10;      // 같은 사용자의 분당 최대 전송 건수
+        private int sameContentSeconds = 60; // 같은 내용을 다시 보낼 수 있을 때까지의 시간
         public int getRadiusM() { return radiusM; }
         public void setRadiusM(int radiusM) { this.radiusM = radiusM; }
         public int getTtlHours() { return ttlHours; }
         public void setTtlHours(int ttlHours) { this.ttlHours = ttlHours; }
+        public int getMaxLength() { return maxLength; }
+        public void setMaxLength(int maxLength) { this.maxLength = maxLength; }
+        public int getMinIntervalSeconds() { return minIntervalSeconds; }
+        public void setMinIntervalSeconds(int v) { this.minIntervalSeconds = v; }
+        public int getMaxPerMinute() { return maxPerMinute; }
+        public void setMaxPerMinute(int v) { this.maxPerMinute = v; }
+        public int getSameContentSeconds() { return sameContentSeconds; }
+        public void setSameContentSeconds(int v) { this.sameContentSeconds = v; }
     }
 
     /** 이례상황 수집 (FR-11): 원천별 on/off 와 ITS 키 */

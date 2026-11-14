@@ -23,13 +23,17 @@ import com.tdy.global.security.UserPrincipal;
 
 /**
  * 익명 메신저 (API.md §12, 정류장별)
- * - REST:  GET /api/chat/messages?stopId= | ?all=true (최근 24h, ≤100, 비회원 읽기 가능, mine 은 JWT 있을 때 계산)
+ * - REST:  GET /api/chat/messages?stopId= | ?stopIds=a,b (주변 정류장 묶음 = "전체" 탭) | ?all=true
+ *          (최근 24h, ≤100, 비회원 읽기 가능, mine 은 JWT 있을 때 계산)
  *          GET /api/chat/stops/active → [{ stopId, name, count }]
  * - STOMP: SEND /app/chat { stopId, content, lat, lng } 🔒 → /topic/chat/stop/{stopId} 와 /topic/chat/all 로 브로드캐스트
  *          오류(CHAT_TOO_FAR 등)는 /user/queue/errors 로 { code, message }
  */
 @RestController
 public class ChatController {
+
+    /** "전체" 탭이 한 번에 묶어 볼 수 있는 정류장 수 상한 */
+    private static final int MAX_STOP_IDS = 50;
 
     private final ChatService chatService;
     private final SimpMessagingTemplate messaging;
@@ -41,12 +45,14 @@ public class ChatController {
 
     @GetMapping("/api/chat/messages")
     public List<ChatMessage> messages(@RequestParam(required = false) String stopId,
+                                      @RequestParam(required = false) List<String> stopIds,
                                       @RequestParam(required = false, defaultValue = "false") boolean all,
                                       @AuthenticationPrincipal UserPrincipal me) {
-        if (!all && (stopId == null || stopId.isBlank())) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "stopId 또는 all=true 가 필요합니다.");
+        if (!all && (stopId == null || stopId.isBlank()) && (stopIds == null || stopIds.isEmpty())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "stopId, stopIds 또는 all=true 가 필요합니다.");
         }
-        return chatService.recent(all ? null : stopId, me == null ? null : me.id());
+        if (stopIds != null && stopIds.size() > MAX_STOP_IDS) stopIds = stopIds.subList(0, MAX_STOP_IDS);
+        return chatService.recent(all ? null : stopId, all ? null : stopIds, me == null ? null : me.id());
     }
 
     @GetMapping("/api/chat/stops/active")

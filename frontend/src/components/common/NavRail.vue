@@ -20,6 +20,7 @@ const incidentRoutineCount = computed(() => (auth.isLoggedIn ? routines.list.fil
 const items = computed(() => [
   { to: '/', icon: 'search', label: '검색', match: ['/', '/stops', '/stations', '/place', '/routes'] },
   { to: '/directions', icon: 'route', label: '길찾기', match: ['/directions', '/transit'] },
+  { to: '/chat', icon: 'chat', label: '메신저', match: ['/chat'] }, // 내 주변 100m 정류장 익명 메신저
   { to: '/routines', icon: 'clock', label: '내 루틴', match: ['/routines', '/notification'], badge: incidentRoutineCount.value },
   { to: '/schedules', icon: 'routeMap', label: '스케줄러', match: ['/schedules'] },
   { to: '/favorites', icon: 'star', label: '즐겨찾기', match: ['/favorites'] },

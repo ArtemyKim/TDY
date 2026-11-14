@@ -206,14 +206,16 @@ FavPlace = { "id","name","address","lat","lng" }
 ```
 
 ## 12. 익명 메신저 (정류장별)
-- 읽기: `GET /chat/messages?stopId=` 또는 `?all=true` → `ChatMessage[]` 최근 24시간, 최대 100
-- `GET /chat/stops/active` → `[{ stopId, name, count }]` 24시간 내 글 있는 정류장 (필터 칩)
+- 읽기: `GET /chat/messages?stopId=` / `?stopIds=a,b`(주변 정류장 묶음 = 화면의 "전체" 탭, 최대 50개) / `?all=true` → `ChatMessage[]` 최근 24시간, 최대 100. 셋 중 하나는 있어야 함(없으면 `VALIDATION_ERROR`)
+- `GET /chat/stops/active` → `[{ stopId, name, count }]` 24시간 내 글 있는 정류장 (새 글 수 배지)
+- 화면의 필터 칩은 **내 위치 100m 안의 정류장** — 기존 `GET /stops?lat&lng&radius=100` 을 그대로 쓰고, 글 수는 `stops/active` 와 맞춘다
 - WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`; 전송 🔒 `/app/chat` `{ stopId, content, lat, lng }`
-- 규칙: 사용자 위치와 정류장 거리 ≤ **100m** 아니면 `CHAT_TOO_FAR`. 닉네임은 **(사용자, 정류장, 날짜)마다 랜덤 생성**(예: "파란우산")되어 같은 날 같은 정류장에서는 유지. 24시간 지난 글은 숨김(배치 삭제).
+- 규칙: 사용자 위치와 정류장 거리 ≤ **100m** 아니면 `CHAT_TOO_FAR`(전송 시점에 서버가 다시 계산, 좌표가 없으면 거부). 닉네임은 **(사용자, 정류장, 날짜)마다 랜덤 생성**(예: "파란우산")되어 같은 날 같은 정류장에서는 유지. 24시간 지난 글은 숨김(배치 삭제).
+- 입력 제한: 최대 **200자**(`tdy.chat.max-length`, 넘으면 `VALIDATION_ERROR`), 제어문자 제거 + `<` `>` 전각 변환. 도배 방지 — 연속 전송 최소 3초·분당 10건·같은 내용 60초(`tdy.chat.min-interval-seconds` / `max-per-minute` / `same-content-seconds`), 걸리면 `CHAT_TOO_FAST`
 
 ```json
 ChatMessage = { "id","stopId","stopName","nickname","avatarColor","content","createdAt","mine":false }
 ```
 
 ## 13. 오류 코드
-`UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `TOKEN_EXPIRED` `NOT_FOUND`
+`UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `CHAT_TOO_FAST`(도배 방지, 429) `TOKEN_EXPIRED` `NOT_FOUND`

@@ -8,6 +8,9 @@
     FROM chat_messages m LEFT JOIN stops s ON s.stop_id = m.stop_id
     WHERE m.created_at &gt;= #{since}
     <if test="stopId != null">AND m.stop_id = #{stopId}</if>
+    <if test="stopIds != null and stopIds.size() > 0">
+      AND m.stop_id IN <foreach item="s" collection="stopIds" open="(" separator="," close=")">#{s}</foreach>
+    </if>
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT #{limit}
   </select>

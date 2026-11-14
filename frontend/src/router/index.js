@@ -17,6 +17,8 @@ const routes = [
   { path: '/stations/:id', name: 'station', component: () => import('@/views/StationDetailView.vue') },
   { path: '/routes/:id', name: 'route', component: () => import('@/views/RouteDetailView.vue') },
   { path: '/routes/:id/map', name: 'routeMap', component: () => import('@/views/RouteMapView.vue'), meta: { stage: true } },
+  // 주변 모드(/chat): 100m 안의 정류장들, 정류장 모드(/chat/:stopId): 검색·지도의 게시판 아이콘으로 진입
+  { path: '/chat', name: 'chatNear', component: () => import('@/views/MessengerView.vue') },
   { path: '/chat/:stopId', name: 'chat', component: () => import('@/views/MessengerView.vue') },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
   { path: '/signup', name: 'signup', component: () => import('@/views/SignupView.vue') },
