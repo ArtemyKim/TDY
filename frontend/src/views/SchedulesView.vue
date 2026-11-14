@@ -1,7 +1,7 @@
 <!-- 스케줄러 — 프로토타입(TDY 프로토타입 · 일정 스케줄러) 화면 구성을 따른다.
      월간 달력(일정은 색 라벨로) → 날짜를 고르면 아래에 그날 일정 목록 → 오른쪽 아래 + 로 추가.
      일정 행/달력 칸을 우클릭(또는 꾹 누르기)하면 수정·삭제 메뉴, 삭제는 확인 시트 + 되돌리기 토스트.
-     그날 이례상황(/incidents?date=)이 일정 경로의 버스 노선에 걸리면 행에 칩을 단다. 시연용: 브라우저 저장(stores/schedule.js) -->
+     그날 이례상황(/incidents?date=)이 일정 경로의 버스 노선에 걸리면 행에 칩을 단다. 저장: 계정별 서버(stores/schedule.js → api/schedule.js, API.md §11-1) -->
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -91,6 +91,8 @@ function incidentsOf(s) {
 }
 watch(selected, loadIncidents)
 onMounted(loadIncidents)
+// 일정은 계정별 서버 저장 (API.md §11-1)
+onMounted(() => schedules.ensureLoaded())
 
 /* ---------- 표시 ---------- */
 function segs(it) {
@@ -147,12 +149,19 @@ const menuItems = computed(() => (menu.value ? menu.value.ids.map((id) => schedu
 function closeOverlays() { menu.value = null; delTarget.value = null }
 function editFromMenu(s) { closeOverlays(); router.push(`/schedules/${s.id}`) }
 function askDelete(s) { menu.value = null; delTarget.value = s }
-function confirmDelete() {
+async function confirmDelete() {
   const s = delTarget.value
   if (!s) return
   closeOverlays()
-  schedules.remove(s.id)
-  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요`, { actionLabel: '되돌리기', onAction: () => schedules.restore(s) })
+  try {
+    await schedules.remove(s.id)
+  } catch (e) {
+    return toast('일정을 삭제하지 못했어요')
+  }
+  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요`, {
+    actionLabel: '되돌리기',
+    onAction: () => schedules.restore(s).catch(() => toast('되돌리지 못했어요')),
+  })
 }
 function onKey(e) { if (e.key === 'Escape') closeOverlays() }
 onMounted(() => document.addEventListener('keydown', onKey))
@@ -220,19 +229,14 @@ const gcalConnected = computed(() => { try { return localStorage.getItem('tdy.gc
       </div>
       <div class="daylist">
         <template v-if="list.length">
-          <button
+          <div
             v-for="s in list"
             :key="s.id"
-            type="button"
             class="row srow"
             :class="{ dim: isPast(s) || !s.on }"
-            @click="openSchedule(s)"
             @contextmenu="onContext($event, [s], dayLabel(s.date))"
-            @pointerdown="pressStart($event, [s], dayLabel(s.date))"
-            @pointerup="pressEnd"
-            @pointercancel="pressEnd"
-            @pointerleave="pressEnd"
           >
+            <button type="button" class="row srow-main" @click="openSchedule(s)">
             <span class="bar" :style="`background:${s.color}`"></span>
             <span class="col when"><b class="num">{{ s.time }}</b><span>출발</span></span>
             <span class="col" style="flex:1;min-width:0;gap:3px">
@@ -245,9 +249,15 @@ const gcalConnected = computed(() => { try { return localStorage.getItem('tdy.gc
               <IncidentChip v-if="incidentsOf(s).length" :incident="incidentsOf(s)[0]" prefix="이 일정 경로에 이례상황 있음" :count="incidentsOf(s).length" @click.stop="router.push(`/transit/incident/${incidentsOf(s)[0].id}`)" />
             </span>
             <Icon name="chev" />
-          </button>
+            </button>
+            <!-- 수정·삭제는 눈에 보이는 버튼으로 (우클릭·꾹 누르기 메뉴도 그대로 둔다) -->
+            <span class="rowacts">
+              <button type="button" class="rowbtn" aria-label="일정 수정" title="수정" @click="router.push(`/schedules/${s.id}`)"><Icon name="pencil" /></button>
+              <button type="button" class="rowbtn del" aria-label="일정 삭제" title="삭제" @click="askDelete(s)"><Icon name="trash" /></button>
+            </span>
+          </div>
         </template>
-        <div v-else class="emptyrow">일정이 없어요 · 오른쪽 아래 + 로 추가하거나, 행을 우클릭하면 수정·삭제할 수 있어요</div>
+        <div v-else class="emptyrow">일정이 없어요 · 오른쪽 아래 + 로 추가해 보세요</div>
       </div>
       <template v-if="nextOne">
         <span style="padding:16px 16px 6px;font-size:12px;font-weight:700;color:var(--cap)">다음 일정 · {{ dayLabel(nextOne.date) }}</span>
@@ -263,7 +273,7 @@ const gcalConnected = computed(() => { try { return localStorage.getItem('tdy.gc
           </button>
         </div>
       </template>
-      <div style="margin:18px 16px 0;font-size:12px;color:var(--cap);text-align:center">시연용 · 일정은 이 브라우저에만 저장돼요</div>
+      <div style="margin:18px 16px 0;font-size:12px;color:var(--cap);text-align:center;line-height:1.5">일정은 내 계정에 저장돼요</div>
     </div>
 
     <!-- 추가 -->
@@ -333,6 +343,12 @@ const gcalConnected = computed(() => { try { return localStorage.getItem('tdy.gc
 /* 그날 일정 목록 */
 .daylist { background: #fff; display: flex; flex-direction: column; }
 .srow { flex-shrink: 0; height: auto; gap: 12px; min-height: 60px; padding: 10px 16px; border-top: 1px solid #F1F3F7; text-align: left; width: 100%; user-select: none; -webkit-user-select: none; }
+/* 행 본문(누르면 일정 열기) + 오른쪽 수정·삭제 버튼 */
+.srow-main { flex: 1; min-width: 0; gap: 12px; text-align: left; }
+.rowacts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.rowbtn { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--surf); }
+.rowbtn:hover { background: var(--surf2); }
+.rowbtn.del:hover { background: var(--warn-soft); }
 .srow:first-child { border-top: 0; }
 .srow:hover { background: #FAFBFD; }
 .srow.dim { opacity: .55; }

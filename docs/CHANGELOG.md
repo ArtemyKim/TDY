@@ -3,6 +3,9 @@
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
 ## 작업 중 (미머지)
+- 2026-11-14 · **스케줄러 일정 행에 수정·삭제 버튼** — 우클릭/꾹 누르기 메뉴에만 있던 수정·삭제를 행에 보이는 버튼(연필·휴지통)으로 꺼냄(메뉴는 그대로 둠). **경로를 안 고른 일정도 저장 가능**(저장 후 목록으로) · `SchedulesView.vue` `ScheduleEditView.vue` `utils/icons.js`
+- 2026-11-14 · **스케줄러 계정별 서버 저장** — 브라우저(localStorage)에만 두어 로그아웃·계정 전환에도 남의 일정이 보이던 것을 고침. `schedules` 표(Flyway `V4__schedules.sql`) + CRUD API 🔒 + `/schedules*` 로그인 필요. 기존 화면·저장 구조는 그대로
+  · `V4__schedules.sql` `Schedule.java` `ScheduleInput.java` `SchedulePlace.java` `ScheduleMapper.java/.xml` `ScheduleService.java` `ScheduleController.java` `SecurityConfig.java` / `api/schedule.js` `stores/schedule.js` `SchedulesView.vue` `ScheduleEditView.vue` `ScheduleMapView.vue` `ScheduleSyncView.vue` `router/index.js` / `docs/API.md` `docs/DB.md` `docs/DESIGN.md`
 - 2026-11-14 · **원탭 메시지 정류장별 분기** — 일반 정류장은 혼잡도 2개, 광역버스 정차 정류장은 "만석이에요/줄이 길어요" 추가 후 그 정류장의 광역 노선을 바텀시트에서 골라 "{번호}번 {문구}" 즉시 전송. 이모지 제거. 노선은 `GET /stops/{id}` 의 `routes[].typeGroup === 'EXPRESS'` 로 판별(하드코딩 없음)
   · `QuickMessages.vue` `MessengerView.vue` `docs/DESIGN.md`
 - 2026-11-14 · **익명 메신저 개편** — 필터 칩을 "내 위치 100m 안 정류장"으로, 원탭 메시지 버튼, 검색·지도 시트에 게시판 아이콘, 폰 폭 지원(`body.chat-route`), 서버 도배 방지(`CHAT_TOO_FAST`)·200자 제한·입력 보안 처리, `GET /chat/messages?stopIds=` 추가

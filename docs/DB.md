@@ -84,6 +84,17 @@ chat_nicknames (user_id, stop_id, date, nickname, avatar_color, PK(user_id, stop
 bus_snapshots (id, route_id, vehicle_id, stop_seq, stop_id, remain_seat, congestion, lat, lng, collected_at)  -- 예측 학습용
 ```
 
+## schedules (V4) — 스케줄러 일정 (계정별)
+브라우저 localStorage 저장에서 서버 저장으로 옮긴 표 (API.md §11-1). 루틴과 달리 요일 반복이 아니라 **특정 날짜 한 번**이고, 선택한 경로는 스냅샷 JSON 한 칸에 담는다.
+```sql
+schedules (id, user_id FK users CASCADE, title VARCHAR(60), color VARCHAR(9), enabled BOOLEAN,   -- enabled = 화면의 on(출발 알림 받기)
+           depart_date DATE, depart_time VARCHAR(5),                                             -- 출발 날짜·시각(HH:mm)
+           from_name, from_lat, from_lng, to_name, to_lat, to_lng,                               -- 구글에서 가져온 일정은 비어 있을 수 있음
+           itinerary_json TEXT, source VARCHAR(10),                                              -- 경로 스냅샷(Itinerary) + 출처
+           pre_min INT, lead_min INT, src VARCHAR(10), gcal_id VARCHAR(200), created_at, updated_at,
+           INDEX(user_id, depart_date), UNIQUE(user_id, gcal_id) WHERE gcal_id IS NOT NULL)
+```
+
 ## V2 시드
 - 공휴일 2026, 지하철역(김포골드라인·5호선·2호선·9호선 주요 역, line_color 포함)
 - 데모 계정 `demo / demo1234!` (닉네임 데모, 이메일 demo@tdy.app)

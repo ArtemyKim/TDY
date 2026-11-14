@@ -205,6 +205,27 @@ FavRoute = { "id","route":Route }
 FavPlace = { "id","name","address","lat","lng" }
 ```
 
+## 11-1. 스케줄러 🔒 (일정 화면: 월간 달력·일정 등록·일정 지도)
+v3 초기에는 브라우저(localStorage)에만 저장했으나 **계정별 서버 저장**으로 옮겼다 (로그아웃·계정 전환 때 남의 일정이 보이던 문제).
+
+| 메서드 | 경로 | 본문/파라미터 | 응답 |
+| --- | --- | --- | --- |
+| GET 🔒 | `/schedules` | | `Schedule[]` 내 일정 전부 (날짜·시각 순) |
+| GET 🔒 | `/schedules/{id}` | | `Schedule` 남의 일정이면 `NOT_FOUND` |
+| POST 🔒 | `/schedules` | `ScheduleInput` | `201 Schedule`. `gcalId` 가 이미 있으면 새로 만들지 않고 기존 일정을 돌려준다 |
+| PUT 🔒 | `/schedules/{id}` | `ScheduleInput` | `Schedule` |
+| DELETE 🔒 | `/schedules/{id}` | | `204` |
+
+```json
+ScheduleInput = { "title","color","on":true, "date":"2026-11-20","time":"18:30",
+  "from":{ "name","lat","lng" }|null, "to":{ "name","lat","lng" }|null,
+  "itinerary": Itinerary|null, "source":"KAKAO"|"TMAP"|"MOCK"|"",
+  "pre": 30|null(미리 알림 분), "lead": 5(출발 알림 여유 분), "src":"직접"|"google", "gcalId": null }
+Schedule = ScheduleInput + { "id", "createdAt" }
+```
+- `date` 는 `YYYY-MM-DD`, `time` 은 `HH:mm`. 장소·경로는 비어 있을 수 있다 (구글 캘린더에서 막 가져온 일정).
+- 모든 조회·수정·삭제는 `user_id` 로 걸러 남의 일정에 닿지 않는다. 비회원은 `401` — 프론트는 `/schedules*` 라우트에 `requiresAuth` 를 걸어 로그인 화면으로 보낸다.
+
 ## 12. 익명 메신저 (정류장별)
 - 읽기: `GET /chat/messages?stopId=` / `?stopIds=a,b`(주변 정류장 묶음 = 화면의 "전체" 탭, 최대 50개) / `?all=true` → `ChatMessage[]` 최근 24시간, 최대 100. 셋 중 하나는 있어야 함(없으면 `VALIDATION_ERROR`)
 - `GET /chat/stops/active` → `[{ stopId, name, count }]` 24시간 내 글 있는 정류장 (새 글 수 배지)

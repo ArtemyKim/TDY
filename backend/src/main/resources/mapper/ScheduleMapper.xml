@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- schedules (스케줄러 일정, API.md §11-1). JSON 키(on/pre/lead)와 컬럼 이름이 달라 resultMap 으로 맞춘다 -->
+<mapper namespace="com.tdy.domain.schedule.mapper.ScheduleMapper">
+
+  <resultMap id="scheduleMap" type="com.tdy.domain.schedule.dto.Schedule">
+    <id     column="id"             property="id"/>
+    <result column="user_id"        property="userId"/>
+    <result column="title"          property="title"/>
+    <result column="color"          property="color"/>
+    <result column="enabled"        property="on"/>
+    <result column="depart_date"    property="date"/>
+    <result column="depart_time"    property="time"/>
+    <result column="from_name"      property="fromName"/>
+    <result column="from_lat"       property="fromLat"/>
+    <result column="from_lng"       property="fromLng"/>
+    <result column="to_name"        property="toName"/>
+    <result column="to_lat"         property="toLat"/>
+    <result column="to_lng"         property="toLng"/>
+    <result column="itinerary_json" property="itineraryJson"/>
+    <result column="source"         property="source"/>
+    <result column="pre_min"        property="pre"/>
+    <result column="lead_min"       property="lead"/>
+    <result column="src"            property="src"/>
+    <result column="gcal_id"        property="gcalId"/>
+    <result column="created_at"     property="createdAt"/>
+  </resultMap>
+
+  <sql id="cols">
+    id, user_id, title, color, enabled, depart_date, depart_time,
+    from_name, from_lat, from_lng, to_name, to_lat, to_lng,
+    itinerary_json, source, pre_min, lead_min, src, gcal_id, created_at
+  </sql>
+
+  <select id="findByUser" resultMap="scheduleMap">
+    SELECT <include refid="cols"/> FROM schedules
+    WHERE user_id = #{userId}
+    ORDER BY depart_date, depart_time, id
+  </select>
+
+  <select id="findOne" resultMap="scheduleMap">
+    SELECT <include refid="cols"/> FROM schedules WHERE user_id = #{userId} AND id = #{id}
+  </select>
+
+  <select id="findByGcalId" resultMap="scheduleMap">
+    SELECT <include refid="cols"/> FROM schedules WHERE user_id = #{userId} AND gcal_id = #{gcalId}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO schedules (user_id, title, color, enabled, depart_date, depart_time,
+                           from_name, from_lat, from_lng, to_name, to_lat, to_lng,
+                           itinerary_json, source, pre_min, lead_min, src, gcal_id)
+    VALUES (#{userId}, #{title}, #{color}, #{on}, #{date}, #{time},
+            #{fromName}, #{fromLat}, #{fromLng}, #{toName}, #{toLat}, #{toLng},
+            #{itineraryJson}, #{source}, #{pre}, #{lead}, #{src}, #{gcalId})
+  </insert>
+
+  <update id="update">
+    UPDATE schedules SET
+      title = #{title}, color = #{color}, enabled = #{on},
+      depart_date = #{date}, depart_time = #{time},
+      from_name = #{fromName}, from_lat = #{fromLat}, from_lng = #{fromLng},
+      to_name = #{toName}, to_lat = #{toLat}, to_lng = #{toLng},
+      itinerary_json = #{itineraryJson}, source = #{source},
+      pre_min = #{pre}, lead_min = #{lead}, src = #{src}, gcal_id = #{gcalId},
+      updated_at = now()
+    WHERE id = #{id} AND user_id = #{userId}
+  </update>
+
+  <delete id="delete">
+    DELETE FROM schedules WHERE user_id = #{userId} AND id = #{id}
+  </delete>
+</mapper>

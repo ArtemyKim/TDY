@@ -67,7 +67,8 @@ function onReady(m) {
 function openLeg(l) {
   if (l.mode === 'BUS' && l.routeId) router.push(`/routes/${l.routeId}`)
 }
-onMounted(() => {
+onMounted(async () => {
+  await schedules.ensureLoaded() // 일정은 계정별 서버 저장 (API.md §11-1)
   if (!schedule.value) { toast('일정을 찾을 수 없어요'); return router.replace('/schedules') }
   if (!schedule.value.itinerary) { toast('이 일정에는 경로가 없어요. 수정에서 경로를 골라 주세요'); return router.replace(`/schedules/${schedule.value.id}`) }
   loadIncidents()

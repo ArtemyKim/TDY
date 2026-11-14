@@ -185,7 +185,7 @@ async function importPicked() {
     for (const [i, e] of list.entries()) {
       const to = await resolvePlace(e.loc)
       if (!to) noPlace++
-      schedules.save({
+      await schedules.save({
         title: e.title, color: SCHEDULE_COLORS[(i + 1) % SCHEDULE_COLORS.length], on: true,
         date: e.date, time: e.time, from: null, to, itinerary: null, source: '', pre: null, lead: 5, src: 'google', gcalId: e.id,
       })
@@ -206,6 +206,7 @@ const statusText = computed(() => {
 })
 
 onMounted(() => { if (isHttp && clientId.value) loadGis().catch(() => {}) }) // 클릭 즉시 팝업을 띄울 수 있게 미리 로드
+onMounted(() => schedules.ensureLoaded()) // 이미 가져온 구글 일정(gcalId) 판별용 — 계정별 서버 저장 (API.md §11-1)
 </script>
 
 <template>

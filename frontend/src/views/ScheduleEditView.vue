@@ -101,25 +101,47 @@ const alarmPreview = computed(() => {
 
 /* ---------- 저장 ---------- */
 const canSave = computed(() => !!(f.value.date && f.value.time && f.value.from && f.value.to))
-function save() {
+const saving = ref(false)
+async function save() {
   if (!canSave.value) return toast('날짜·시각·출발·도착을 채워 주세요')
-  if (!f.value.itinerary) return toast('경로를 하나 골라 주세요')
+  if (saving.value) return
+  // 경로는 나중에 골라도 된다 — 경로 없이 저장하면 목록으로 돌아간다
   const title = f.value.title.trim() || `${f.value.to.name} 가기`
-  const saved = schedules.save({ ...f.value, title, lead: Number(f.value.lead) || 0, id: editId.value || undefined })
+  saving.value = true
+  let saved
+  try {
+    saved = await schedules.save({ ...f.value, title, lead: Number(f.value.lead) || 0, id: editId.value || undefined })
+  } catch (e) {
+    return toast('일정을 저장하지 못했어요')
+  } finally {
+    saving.value = false
+  }
+  if (!saved.itinerary) {
+    toast(edit.value ? '일정을 수정했어요 · 경로는 나중에 골라도 돼요' : '일정을 추가했어요 · 경로는 나중에 골라도 돼요')
+    return router.replace(`/schedules?date=${saved.date}`)
+  }
   toast(edit.value ? '일정을 수정했어요' : '일정을 추가했어요')
   router.replace(`/schedules/${saved.id}/map`)
 }
-function remove() {
+async function remove() {
   if (!edit.value) return
   const s = schedules.get(editId.value)
   if (!s) return
-  schedules.remove(editId.value)
-  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요`, { actionLabel: '되돌리기', onAction: () => schedules.restore(s) })
+  try {
+    await schedules.remove(editId.value)
+  } catch (e) {
+    return toast('일정을 삭제하지 못했어요')
+  }
+  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요`, {
+    actionLabel: '되돌리기',
+    onAction: () => schedules.restore(s).catch(() => toast('되돌리지 못했어요')),
+  })
   router.replace(`/schedules?date=${s.date}`)
 }
 function cancel() { router.push(`/schedules?date=${f.value.date || today}`) }
 
-onMounted(() => {
+onMounted(async () => {
+  await schedules.ensureLoaded() // 일정은 계정별 서버 저장 (API.md §11-1)
   if (!edit.value) return
   const s = schedules.get(editId.value)
   if (!s) { toast('일정을 찾을 수 없어요'); return router.replace('/schedules') }
@@ -134,7 +156,7 @@ onMounted(() => {
     <div class="row topbar">
       <button type="button" class="tb" @click="cancel">취소</button>
       <span style="font-size:16px;font-weight:800">{{ edit ? '일정 수정' : '새 일정' }}</span>
-      <button type="button" class="tb save" :disabled="!canSave || !f.itinerary" @click="save">저장</button>
+      <button type="button" class="tb save" :disabled="!canSave" @click="save">저장</button>
     </div>
 
     <form class="scroll col" style="gap:12px;padding:2px 16px 24px" @submit.prevent="save">
@@ -220,7 +242,7 @@ onMounted(() => {
           <TdyToggle :model-value="f.on !== false" label="알림 받기" style="margin-left:auto" @update:model-value="setOn" />
         </div>
       </div>
-      <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">시연용이라 일정은 이 브라우저에만 저장돼요. 미리 알림·출발 알림은 설정값만 저장되고, 실제 발송은 루틴 알림과 같은 방식으로 붙일 예정이에요.</p>
+      <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">일정은 내 계정에 저장돼요. 미리 알림·출발 알림은 설정값만 저장되고, 실제 발송은 루틴 알림과 같은 방식으로 붙일 예정이에요.</p>
 
       <button v-if="edit" type="button" class="sgrp delbtn" @click="remove">일정 삭제</button>
     </form>
