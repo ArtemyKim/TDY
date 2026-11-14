@@ -64,12 +64,7 @@ public class SpaticProtestSource implements IncidentSource {
     private static final int MAX_HOPS = 40;          // 다음글 링크를 최대 몇 번 따라갈지
     private static final int MAX_PROBE = 8;          // 다음글 링크가 없을 때 번호를 몇 개 더 열어 볼지
     private static final Pattern MGR_SEQ = Pattern.compile("mgrSeq=(\\d+)");
-    /**
-     * source_ref 에서 글 번호(mgrSeq) 꺼내기 — 5자리 이하만 글 번호로 본다 (2026-11 기준 2,300번대).
-     * 예전 수집기가 남긴 "spatic-261109-01"(날짜 6자리)이나 저장 파일용 임시 번호(9000000대)를 글 번호로 읽으면
-     * 없는 글에서 탐색을 시작해 오늘 글을 영영 못 찾는다.
-     */
-    private static final Pattern REF_SEQ = Pattern.compile("^spatic-(\\d{1,5})-");
+    private static final Pattern REF_SEQ = Pattern.compile("^spatic-(\\d+)-");
     /** 서울 근방 좌표만 인정 (POI 가 엉뚱한 지역을 돌려주는 경우 걸러냄) */
     private static final double LAT_MIN = 37.35, LAT_MAX = 37.75, LNG_MIN = 126.70, LNG_MAX = 127.30;
     private static final double MAX_LEG_M = 8_000;   // 경로 안에서 인접 경유지 사이 최대 거리 (넘으면 엉뚱한 POI 로 보고 버림)

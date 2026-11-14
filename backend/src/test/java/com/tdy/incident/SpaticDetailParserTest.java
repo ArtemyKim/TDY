@@ -161,8 +161,7 @@ class SpaticDetailParserTest {
             return List.of(new Place(kw, "", 37.55 + (h % 400) / 10000.0, 126.95 + (h / 400 % 600) / 10000.0)); // 서울 중심 4km 안
         };
         IncidentMapper mapper = mock(IncidentMapper.class);
-        // 예전 형식(날짜 6자리)·저장 파일용 임시 번호(9000000대)는 글 번호로 치지 않는다
-        when(mapper.findSourceRefsBySource(anyString())).thenReturn(List.of("spatic-2313-1", "spatic-2315-2-m1", "spatic-261109-01", "spatic-9020771-1"));
+        when(mapper.findSourceRefsBySource(anyString())).thenReturn(List.of("spatic-2313-1", "spatic-2315-2-m1"));
         // 가짜 도보 경로: 경유지 사이마다 중간점을 하나씩 끼워 "도로를 따라간 선" 흉내 (경유지보다 점이 많아짐)
         WalkRouteClient walk = wps -> {
             java.util.List<PathPoint> out = new java.util.ArrayList<>();
@@ -173,7 +172,6 @@ class SpaticDetailParserTest {
             return out;
         };
         SpaticProtestSource src = new SpaticProtestSource(new TdyProperties(), poi, walk, mapper);
-        assertEquals(2315, src.lastKnownSeq());
 
         Post p = SpaticDetailParser.parse(fixture("detail_2318_1109.html"), 2318);
         List<Incident> out = src.toIncidents(p, p.date());

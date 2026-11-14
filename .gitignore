@@ -57,6 +57,3 @@ tools/windows/env.local.bat
 
 # 압축본·패치 묶음은 저장소에 넣지 않는다 (코드는 git 으로 공유)
 *.zip
-
-# 개인용 Claude Code 메모 (커밋하지 않음)
-CLAUDE.local.md
