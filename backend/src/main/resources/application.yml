@@ -64,6 +64,9 @@ tdy:
     seoul-subway-key: ${SEOUL_SUBWAY_KEY:}
     tmap-key: ${TMAP_APP_KEY:}
     kakao-rest-key: ${KAKAO_REST_KEY:}   # 카카오맵 REST API 키 — 대중교통·도보 경로 (비면 MOCK 경로)
+    kakao-js-key: ${KAKAO_JS_KEY:}       # 카카오맵 JavaScript 키 — 프론트 지도를 카카오맵으로 띄울 때 (REST 키와 다른 값)
+    map-provider: ""                     # 프론트 지도: tmap | kakao. 비면 키가 있는 쪽 (둘 다 있으면 tmap)
+    search-provider: ""                  # 장소 검색·좌표→주소: kakao | tmap. 비면 카카오 REST 키가 있으면 kakao, 없으면 tmap
   transit:
     provider: kakao          # kakao | tmap  — 대중교통 경로 제공자 (TransitProvider 구현체 선택)
   subway:

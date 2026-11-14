@@ -1,7 +1,7 @@
 <!-- 지도 마커 레이어 — 정류장 핀(.pin/.sel), 지하철역(.stn), 버스(.busmk), 내 위치(.meloc), 노선 형상, 이례상황 범위를 TMAP iconHTML 로 올린다 (FR-01, FR-03, FR-11) -->
 <script setup>
 import { watch, onBeforeUnmount } from 'vue'
-import { createHtmlMarker, createPolyline, remove, fontsReady, latLng } from '@/composables/useTmap'
+import { createHtmlMarker, createPolyline, remove, fontsReady, latLng } from '@/composables/useMap'
 import { icon } from '@/utils/icons'
 
 const props = defineProps({
@@ -149,9 +149,16 @@ function drawLegs() {
 }
 
 // 지도 DOM 에 클릭 위임 — iconHTML 안의 버튼 클릭을 Vue 이벤트로 바꾼다
+// 마커를 잡고 지도를 끌면 마커가 커서를 따라와서, 놓는 순간 그 마커에 click 이 난다 → 누른 자리에서 6px 넘게 움직였으면 클릭으로 치지 않는다
+let downX = 0, downY = 0
+function onContainerDown(e) {
+  downX = e.clientX
+  downY = e.clientY
+}
 function onContainerClick(e) {
   const t = e.target.closest('[data-stop-id],[data-station-id],[data-incident-id]')
   if (!t) return
+  if (e.detail !== 0 && Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return // detail 0 = 키보드로 누른 것
   e.preventDefault()
   e.stopPropagation()
   if (t.dataset.stopId) {
@@ -167,9 +174,17 @@ function onContainerClick(e) {
 }
 let boundEl = null
 function bindClicks() {
-  if (boundEl) boundEl.removeEventListener('click', onContainerClick)
+  unbindClicks()
   boundEl = props.container || null
-  if (boundEl) boundEl.addEventListener('click', onContainerClick)
+  if (boundEl) {
+    boundEl.addEventListener('click', onContainerClick)
+    boundEl.addEventListener('pointerdown', onContainerDown, true) // capture: 지도 SDK 가 이벤트를 막아도 받도록
+  }
+}
+function unbindClicks() {
+  if (!boundEl) return
+  boundEl.removeEventListener('click', onContainerClick)
+  boundEl.removeEventListener('pointerdown', onContainerDown, true)
 }
 
 function drawAll() {
@@ -205,7 +220,7 @@ watch(fontsReady, (v) => {
 onBeforeUnmount(() => {
   Object.keys(layers).forEach(clear)
   Object.keys(keyed).forEach(clearKeyed)
-  if (boundEl) boundEl.removeEventListener('click', onContainerClick)
+  unbindClicks()
 })
 </script>
 

@@ -69,6 +69,30 @@ public class TdyProperties {
         private String seoulSubwayKey = "";
         private String tmapKey = "";
         private String kakaoRestKey = "";
+        private String kakaoJsKey = "";   // 카카오맵 JavaScript 키 — 프론트 지도(JS SDK)용. REST 키와 다른 값
+        private String mapProvider = "";  // 프론트 지도: tmap | kakao. 비면 키가 있는 쪽 (둘 다 있으면 tmap)
+        public String getKakaoJsKey() { return kakaoJsKey; }
+        public void setKakaoJsKey(String kakaoJsKey) { this.kakaoJsKey = kakaoJsKey; }
+        public boolean hasKakaoJsKey() { return !isBlank(kakaoJsKey); }
+        public String getMapProvider() { return mapProvider; }
+        public void setMapProvider(String mapProvider) { this.mapProvider = mapProvider; }
+        /** 실제로 쓸 지도: map-provider 에 적은 쪽의 키가 있으면 그쪽, 아니면 키가 있는 쪽. 둘 다 없으면 tmap (프론트가 "키 없음" 안내) */
+        public String effectiveMapProvider() {
+            boolean wantKakao = "kakao".equalsIgnoreCase(mapProvider == null ? "" : mapProvider.trim());
+            if (wantKakao && hasKakaoJsKey()) return "kakao";
+            if (hasTmapKey()) return "tmap";
+            return hasKakaoJsKey() ? "kakao" : "tmap";
+        }
+        private String searchProvider = ""; // 장소 검색·좌표→주소: kakao | tmap. 비면 카카오 REST 키가 있으면 kakao, 없으면 tmap
+        public String getSearchProvider() { return searchProvider; }
+        public void setSearchProvider(String searchProvider) { this.searchProvider = searchProvider; }
+        /** 실제로 쓸 장소 검색: search-provider 에 적은 쪽의 키가 있으면 그쪽, 아니면 카카오 → TMAP 순으로 키가 있는 쪽. 둘 다 없으면 mock */
+        public String effectiveSearchProvider() {
+            boolean wantTmap = "tmap".equalsIgnoreCase(searchProvider == null ? "" : searchProvider.trim());
+            if (wantTmap && hasTmapKey()) return "tmap";
+            if (hasKakaoRestKey()) return "kakao";
+            return hasTmapKey() ? "tmap" : "mock";
+        }
         public String getGyeonggiKey() { return gyeonggiKey; }
         public void setGyeonggiKey(String gyeonggiKey) { this.gyeonggiKey = gyeonggiKey; }
         public String getSeoulKey() { return seoulKey; }
