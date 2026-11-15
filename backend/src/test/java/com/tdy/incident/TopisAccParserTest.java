@@ -53,6 +53,25 @@ class TopisAccParserTest {
     }
 
     @Test
+    void 집회와_행사는_세부분류로_가른다() {
+        // 대분류 이름이 "집회및행사" 라서, 세부가 "행사" 인 "차 없는 거리" 가 집회로 잡히던 문제 (2026-11-15 실제 응답)
+        assertEquals("EVENT", TopisAccParser.kindOf(acc("집회및행사", "행사", "- 신촌 연세로 차 없는 거리 - 운영시간 : 매주 일요일 09:00 ~ 22:00")));
+        assertEquals("PROTEST", TopisAccParser.kindOf(acc("집회및행사", "집회", "-18:00∼20:00 홍대입구역 7번출구(1개차로)↔홍대입구역사거리")));
+        assertEquals("EVENT", TopisAccParser.kindOf(acc("집회및행사", "훈련", "민방위 훈련 교통통제")));
+        assertEquals("EVENT", TopisAccParser.kindOf(acc("집회및행사", null, "세종대로 양방향 통제")));
+        assertEquals("CONSTRUCTION", TopisAccParser.kindOf(acc("공사", "시설물보수", "을지로 (시청앞광장 → 서울프라자호텔) 3차로 시설물보수")));
+        assertEquals("ACCIDENT", TopisAccParser.kindOf(acc("교통사고", "추돌사고", "남부순환로 (학여울역 → 대치역) 5차로 추돌사고")));
+    }
+
+    private static TopisAcc acc(String typeNm, String dtypeNm, String info) {
+        TopisAcc a = new TopisAcc();
+        a.setAccTypeNm(typeNm);
+        a.setAccDtypeNm(dtypeNm);
+        a.setAccInfo(info);
+        return a;
+    }
+
+    @Test
     void 데이터없음은_정상_인증키오류는_실패() {
         assertTrue(TopisAccParser.parsePage("<RESULT><CODE>INFO-200</CODE><MESSAGE>해당하는 데이터가 없습니다.</MESSAGE></RESULT>").ok());
         assertFalse(TopisAccParser.parsePage("<RESULT><CODE>INFO-100</CODE><MESSAGE>인증키가 유효하지 않습니다.</MESSAGE></RESULT>").ok());

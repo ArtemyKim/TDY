@@ -3,7 +3,7 @@
 | 폴더 | 내용 | 여는 도구 |
 | --- | --- | --- |
 | `backend/` | Spring Boot 3 · Java 21 · MyBatis · PostgreSQL(tdy3) · Flyway | VS Code (Eclipse 도 가능) |
-| `frontend/` | Vue 3 · Vite · Pinia · TMAP — **PC 웹 버전**(좌측 레일 + 420px 패널 + 지도 스테이지, 최소 폭 960px). 앱(모바일) 버전은 별도 프로젝트 `tdy3-app` | VS Code |
+| `frontend/` | Vue 3 · Vite · Pinia · TMAP — **PC 웹 버전**(좌측 레일 + 420px 패널 + 지도 스테이지 — 화면이 좁으면 패널 320~380px 로 줄어듦, 최소 폭 760px). 앱(모바일) 버전은 별도 프로젝트 `tdy3-app` | VS Code |
 | `tools/data-collector/` | 마스터 데이터(노선·정류장·정류장 순서·형상) 수집 | Python |
 | `docs/` | 요구사항정의서, 프로토타입, **API.md**, DB.md, DESIGN.md | — |
 

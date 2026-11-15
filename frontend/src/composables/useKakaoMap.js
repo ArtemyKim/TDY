@@ -77,7 +77,21 @@ function zoomToLevel(zoom) {
  * 이동·확대 때 "Cannot read properties of null" 오류가 나고 드래그가 끊긴다 → 반응형으로 만들지 않도록 표시한다.
  */
 export function createMap(el, { lat, lng, zoom = 15 } = {}) {
-  return safe((k) => markRaw(new k.Map(el, { center: new k.LatLng(lat, lng), level: zoomToLevel(zoom) })))
+  return safe((k) => {
+    const map = markRaw(new k.Map(el, { center: new k.LatLng(lat, lng), level: zoomToLevel(zoom) }))
+    // 확대·축소 애니메이션 동안 카카오맵은 마커 층을 숨겼다가 끝나면 한꺼번에 다시 보여 준다 (SDK 동작이라 바꿀 수 없음).
+    // 툭 튀어나오는 느낌을 줄이려고, 그동안 컨테이너에 .zoom-settle 을 붙여 다시 보일 때 살짝 페이드인 시킨다 (base.css)
+    let timer = 0
+    k.event.addListener(map, 'zoom_start', () => {
+      clearTimeout(timer)
+      el.classList.add('zoom-settle')
+    })
+    k.event.addListener(map, 'idle', () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => el.classList.remove('zoom-settle'), 500)
+    })
+    return map
+  })
 }
 
 export function latLng(lat, lng) {

@@ -467,8 +467,10 @@ public class SpaticProtestSource implements IncidentSource {
     // ---------------------------------------------------------------- 좌표
 
     /**
-     * 지명 목록 → 좌표 목록. 못 찾은 것은 빼고, 전체의 중앙(위·경도 중앙값)에서 MAX_LEG_M 넘게 떨어진 점은
-     * 엉뚱한 POI 로 보고 버린다 (첫 지점이 틀렸을 때 뒤 전체가 버려지지 않도록 앞 지점이 아니라 중앙과 비교). 인접 중복 제거.
+     * 지명 목록 → 좌표 목록. 못 찾은 것은 빼고, 앞뒤 두 칸 안의 이웃 어느 것과도 MAX_LEG_M 넘게 떨어진 점은
+     * 엉뚱한 POI 로 보고 버린다. 인접 중복 제거.
+     *  - 이웃과 비교하는 이유: 예전엔 전체의 중앙과 비교했는데, 마라톤처럼 긴 코스(광화문 → 잠실, 13km)는 끝 구간이 중앙에서 8km 를 넘어 잘려 나갔다
+     *  - 두 칸까지 보는 이유: 바로 옆 지점이 틀렸더라도 그다음 지점과 가까우면 살린다 (틀린 점 하나 때문에 옆 점까지 버려지지 않게)
      */
     List<PathPoint> geocodeAll(List<String> names) {
         List<PathPoint> found = new ArrayList<>();
@@ -477,14 +479,11 @@ public class SpaticProtestSource implements IncidentSource {
             geocode(name).ifPresent(p -> { found.add(p); foundNames.add(name); });
         }
         if (found.isEmpty()) return found;
-        double[] lats = found.stream().mapToDouble(PathPoint::getLat).sorted().toArray();
-        double[] lngs = found.stream().mapToDouble(PathPoint::getLng).sorted().toArray();
-        double cLat = lats[lats.length / 2], cLng = lngs[lngs.length / 2];
         List<PathPoint> out = new ArrayList<>();
         for (int i = 0; i < found.size(); i++) {
             PathPoint p = found.get(i);
-            if (found.size() >= 3 && GeoUtil.distanceM(cLat, cLng, p.getLat(), p.getLng()) > MAX_LEG_M) {
-                log.debug("[SPATIC] '{}' 좌표가 경로 중심에서 너무 멀어 제외", foundNames.get(i));
+            if (found.size() >= 3 && !nearNeighbor(found, i)) {
+                log.debug("[SPATIC] '{}' 좌표가 앞뒤 경유지에서 너무 멀어 제외", foundNames.get(i));
                 continue;
             }
             if (!out.isEmpty()) {
@@ -494,6 +493,17 @@ public class SpaticProtestSource implements IncidentSource {
             out.add(p);
         }
         return out;
+    }
+
+    /** i 번째 점이 앞뒤 두 칸 안의 이웃 중 하나와 MAX_LEG_M 안에 있는가 */
+    private static boolean nearNeighbor(List<PathPoint> pts, int i) {
+        PathPoint p = pts.get(i);
+        for (int j = Math.max(0, i - 2); j <= Math.min(pts.size() - 1, i + 2); j++) {
+            if (j == i) continue;
+            PathPoint q = pts.get(j);
+            if (GeoUtil.distanceM(p.getLat(), p.getLng(), q.getLat(), q.getLng()) <= MAX_LEG_M) return true;
+        }
+        return false;
     }
 
     /**

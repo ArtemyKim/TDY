@@ -401,8 +401,8 @@ public final class SpaticDetailParser {
                 ctrlStart = ctrlEnd = null;
             }
 
-            // 시간: 통제 관련 줄이면 통제 시간, 아니면 일시. "(교통통제: 05:00~10:00)" 가 일시 줄 뒤에 붙어 있을 수도 있음
-            Matcher ctrlInline = Pattern.compile("교통\\s*통제\\s*[:：]?\\s*(\\d{1,2}\\s*[:：]\\s*\\d{2}\\s*[~\\-–∼～]\\s*\\d{1,2}\\s*[:：]\\s*\\d{2})").matcher(l);
+            // 시간: 통제 관련 줄이면 통제 시간, 아니면 일시. "(교통통제: 05:00~10:00)", "(통제: 07:20~09:00)" 가 일시 줄 뒤에 붙어 있을 수도 있음
+            Matcher ctrlInline = Pattern.compile("(?:교통\\s*)?통제\\s*(?:시간)?\\s*[:：]?\\s*(\\d{1,2}\\s*[:：]\\s*\\d{2}\\s*[~\\-–∼～]\\s*\\d{1,2}\\s*[:：]\\s*\\d{2})").matcher(l);
             if (ctrlInline.find()) {
                 Matcher t = TIME_RANGE.matcher(ctrlInline.group(1));
                 if (t.find()) { ctrlStart = hhmm(t.group(1), t.group(2)); ctrlEnd = t.group(3) == null ? null : hhmm(t.group(3), t.group(4)); }
@@ -465,10 +465,14 @@ public final class SpaticDetailParser {
         return out;
     }
 
-    /** 행사 코스/통제구간 문자열 → 경유지. "A → B →C", "남이장군사당(용문동107번지)~용문새마을금고구간", "올림픽로 몽촌토성역⟶성내유수지삼거리 하위2개차로 통제" */
+    /** 한글 지명 사이의 하이픈도 경유지 구분으로 본다: "월드컵경기장 교차로-구룡사거리" (숫자 사이 "1-2차로", "358-27" 은 그대로) */
+    static final Pattern HYPHEN_BETWEEN_NAMES = Pattern.compile("(?<=[가-힣])\\s*[-–—]\\s*(?=[가-힣])");
+
+    /** 행사 코스/통제구간 문자열 → 경유지. "A → B →C", "남이장군사당(용문동107번지)~용문새마을금고구간", "올림픽로 몽촌토성역⟶성내유수지삼거리 하위2개차로 통제", "A~B-C" */
     static List<String> splitRoute(String text) {
         String t = PAREN.matcher(text).replaceAll(" ");
         t = t.replaceAll("(하위\\s*)?(\\d+\\s*개?|全|전)\\s*차로\\s*(통제)?", " ").replaceAll("전면\\s*통제|부분\\s*통제|양방향|진행방향", " ");
+        t = HYPHEN_BETWEEN_NAMES.matcher(t).replaceAll("→");
         List<String> out = new ArrayList<>();
         for (String a : ARROW.split(t)) {
             for (String s : SEGMENT.split(a)) {

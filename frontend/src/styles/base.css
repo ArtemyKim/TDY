@@ -95,6 +95,10 @@ h1, h2, h3, p { margin: 0; }
    flex 로 두는 이유: 글자 줄 높이(strut) 때문에 상자가 실제 그림보다 커져 기준점이 몇 px 어긋나는 것을 막는다.
    data-anchor 가 붙은 요소의 정중앙이 좌표에 정확히 놓인다. */
 .tm-mk { display: inline-flex; align-items: flex-start; white-space: nowrap; line-height: normal; }
+/* 카카오맵: 확대·축소가 끝나 마커·이례상황 범위가 다시 나타날 때 살짝 페이드인 (useKakaoMap.createMap 이 .zoom-settle 을 붙였다 뗀다) */
+.zoom-settle .tm-mk, .zoom-settle canvas[aria-hidden] { animation: mk-settle .22s ease-out; }
+@keyframes mk-settle { from { opacity: 0 } to { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .zoom-settle .tm-mk, .zoom-settle canvas[aria-hidden] { animation: none } }
 .mk-anchor-bottom, .mk-anchor-center { display: flex; }
 /* 이례상황 마커 (kind 아이콘) */
 .inc-mk.sel { transform: scale(1.22); box-shadow: 0 0 0 4px rgba(200,70,78,.28), 0 4px 12px rgba(200,70,78,.45); }
