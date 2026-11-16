@@ -19,7 +19,8 @@
 }
 ```
 앱 배경 흰색(`#fff`), 회색 화면 `.gray` = `--surf`, 지도 화면 = `--surf2`. 폰트 Noto Sans KR 400/500/700/800 (Google Fonts).
-**PC 브라우저 전용 레이아웃** (`App.vue`, `styles/desktop.css`, 최소 폭 960px): `[내비 레일 84px] [패널 420px] [지도 스테이지]`.
+**PC 브라우저 전용 레이아웃** (`App.vue`, `styles/desktop.css`, 최소 폭 760px): `[내비 레일 84px] [패널 420px] [지도 스테이지]`.
+화면이 좁으면(노트북, 윈도우 배율 125~200%) 패널·레일을 줄인다 — 가로 1440px 미만 패널 380px, 1180px 미만 패널 340px·레일 68px, 960px 미만 패널 320px. 세로 680px 이하면 레일 간격을 줄이고 520px 이하면 레일 글자를 숨긴다.
 - 레일(`NavRail.vue`): 로고, 홈·지도·길찾기·내 루틴(이례상황 배지)·스케줄러·즐겨찾기, 하단 설정·로그인/사용자. 폰의 햄버거 드로어를 대신한다 (`.menu-fab`·`.drawer`·`.scrim` 은 숨김).
 - 패널: 홈·검색·경로 목록·정류장/역/노선 상세·루틴·스케줄러·설정·로그인 등 "목록형" 화면. 기존 `.scr`(absolute inset 0) 그대로 패널을 채운다.
 - **네이버 지도 PC 형태**: 검색은 패널 맨 위 검색창(`views/web/WebSearchPanel.vue`, `/`)에 바로 입력 — 결과가 패널에 종류별로 뜨고, 장소는 패널 카드(출발지로/도착지로), 정류장·역·노선은 패널에 상세. 입력 전에는 바로가기·오늘의 이례상황·최근 검색. 길찾기는 `views/web/WebDirectionsPanel.vue`(`/directions`) — 출발·도착 칸에 바로 입력. 레일: 검색·길찾기·내 루틴·스케줄러·즐겨찾기. 패널 오른쪽 가장자리 탭으로 패널 접기/펼치기.
@@ -63,7 +64,7 @@
 | place | `PlaceView.vue` | `/place` | 지도 + 시트(장소 배지·주소·주변 정류장 칩·출발지로/도착지로·지도에서 직접 찍기), 핀 모드(지도 클릭한 자리에 핀, 역지오코딩 안내, 이 위치를 출발지/도착지로) |
 | routes | `TransitRoutesView.vue` | `/transit` | 출발/도착 요약, "내 경로에 통제 있음" 빨간 배너 → 경로 지도, 경로 카드(총 시간·도착·환승·태그·구간 막대·구간 세로 목록(한 줄에 구간 하나: 색 마커·문구·예측 좌석) + 버스 구간 노선 묶음 칩(대표 진하게, 탭하면 대표 전환)·"지도에서 보기" outline 버튼), 버스 시작 경로 먼저 → 구분선 → 지하철 시작, 놓친 버스 안내 카드 |
 | transitmap | `TransitMapView.vue` | `/transit/map/:index` | 선택 경로를 TMAP 에 표시 — 도보 회색 점선, 버스 노선색 실선, 지하철 호선색 실선, 출발/도착/탑승·하차 핀, fitBounds. 하단 시트에 구간 세로 목록 + "경로 목록으로". 스토어의 itineraries[index] 사용(재조회 없음). 그리기 공통은 `composables/useItineraryDraw.js` |
-| schedules | `SchedulesView.vue` | `/schedules` | 스케줄러(시연, 브라우저 저장 `stores/schedule.js`, 로그인 불필요). 오늘부터 14일 날짜 띠(일정 있는 날 점) + 그날 일정 카드(출발 시각·제목·출발→도착·구간 막대·"지도에서 보기"). 그날 `/incidents?date=` 중 일정 경로의 버스 노선에 걸린 것은 "이 일정 경로에 이례상황 있음" 칩 |
+| schedules | `SchedulesView.vue` | `/schedules` | 스케줄러(계정별 서버 저장 `stores/schedule.js` → `/api/schedules`, **로그인 필요** — `/schedules/*` 전부 requiresAuth). 오늘부터 14일 날짜 띠(일정 있는 날 점) + 그날 일정 카드(출발 시각·제목·출발→도착·구간 막대·"지도에서 보기"). 그날 `/incidents?date=` 중 일정 경로의 버스 노선에 걸린 것은 "이 일정 경로에 이례상황 있음" 칩 |
 | schedule-edit | `ScheduleEditView.vue` | `/schedules/new`, `/schedules/:id` | ① 제목·날짜(date)·출발 시각(time) ② 출발/도착(루틴과 같은 PlacePickerSheet) ③ `/transit/routes`(departAt=날짜+시각)로 후보 → 하나 선택 → 저장 후 바로 지도 |
 | schedule-map | `ScheduleMapView.vue` | `/schedules/:id/map` | 저장된 경로 + 그날 이례상황 전체(종류별 색 토글은 지도 메인 설정 공유). 하단 시트에 영향 칩 + 구간 목록 |
 | (이례상황 표시 규칙) | `utils/incidents.js` | — | 종류 묶음 4개(집회·시위 빨강 / 행사·통제 주황 / 사고 보라 / 공사 회청) — 지도 "이례상황 종류별로 보기" 토글(`localStorage tdy.incidentColors`, 켜면 범례). 경로 카드·루틴 카드의 "이 경로에/이 루틴에 이례상황 있음" 칩은 탑승 구간(승차~하차 순번)과 겹칠 때만 (`impactsForItinerary`, 서버 `Routine.incidents`). 드로어 "내 루틴"에 이례상황 걸린 루틴 수 배지 |

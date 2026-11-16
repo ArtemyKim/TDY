@@ -18,9 +18,9 @@ import com.tdy.infra.external.GeocodeClient;
 import com.tdy.infra.external.PoiClient;
 
 /**
- * 통합 검색 서비스 (FR-02, API.md §2). 노선번호/정류장명/역명은 DB, 장소는 TMAP POI(키 없으면 빈 목록). 각 최대 20건.
+ * 통합 검색 서비스 (FR-02, API.md §2). 노선번호/정류장명/역명은 DB, 장소는 카카오 또는 TMAP 장소 검색(tdy.api.search-provider, 키 없으면 빈 목록). 각 최대 20건.
  * lat/lng 가 있으면 정류장에 distanceM 을 채워 가까운 순으로 정렬한다. 정류장에는 routeNumbers(≤6) 미리보기가 붙는다.
- * 역지오코딩(/geocode/reverse)은 TMAP 키가 없으면 "위도,경도" 문자열을 주소로 쓴다.
+ * 역지오코딩(/geocode/reverse)은 카카오·TMAP 키가 둘 다 없으면 "위도,경도" 문자열을 주소로 쓴다.
  */
 @Service
 public class SearchService {

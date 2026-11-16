@@ -1,6 +1,6 @@
 # 탈때야(TDY) v3 API 계약서
 
-v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), 루틴은 **장소 → 장소 + 선택한 경로 스냅샷**. 지도·장소 검색·역지오코딩은 TMAP 유지.
+v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), 루틴은 **장소 → 장소 + 선택한 경로 스냅샷**. 지도는 TMAP 또는 카카오맵(`tdy.api.map-provider`), 장소 검색·역지오코딩은 카카오 또는 TMAP(`tdy.api.search-provider`, 기본은 카카오 REST 키가 있으면 카카오).
 
 프로토타입(`docs/prototype.html`, 20개 화면) 기준으로 다시 설계한 계약. 백엔드(Spring Boot)와 프론트엔드(Vue)가 **반드시 같이 따른다.**
 바꿀 때는 이 문서 → 양쪽 코드 순서.
@@ -14,7 +14,7 @@ v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), �
 | Method | Path | 응답 |
 | --- | --- | --- |
 | GET | `/health` | `{ status, dataSource:"MOCK"\|"LIVE", push:"ENABLED"\|"LOG_ONLY", transit:"TMAP"\|"MOCK", modelVersion, catalog:{routes,stops,routeStops,incidents}, serverTime }` |
-| GET | `/config/public` | `{ tmapAppKey, chatRadiusM:100, chatTtlHours:24 }` 브라우저 공개값만 |
+| GET | `/config/public` | `{ mapProvider:"tmap"\|"kakao", tmapAppKey, kakaoJsKey, kakaoLoginClientId, chatRadiusM:100, chatTtlHours:24 }` 브라우저 공개값만. `mapProvider` = 프론트가 띄울 지도 — `tdy.api.map-provider` 에 적은 쪽의 키가 있으면 그쪽, 아니면 키가 있는 쪽(둘 다 있으면 tmap). `kakaoLoginClientId` = 톡캘린더 연동용 카카오 로그인 REST 키, 비면 연동 꺼짐 |
 
 ## 1. 계정 (로그인·회원가입·비밀번호 찾기·설정 화면)
 | Method | Path | Body | 응답 |
@@ -40,7 +40,7 @@ User = { "id":1, "loginId":"kim", "nickname":"김탈때", "email":"k@x.com", "ro
 | Method | Path | Query | 응답 |
 | --- | --- | --- | --- |
 | GET | `/search` | `q`, `lat`,`lng`(거리순) | `{ routes:Route[], stops:Stop[], stations:Station[], places:Place[] }` 각 최대 20 |
-| GET | `/geocode/reverse` | `lat`,`lng` | `{ address, nearestStop: Stop\|null }` "지도에서 직접 찍기" 안내문. TMAP 키 없으면 address = "위도,경도" |
+| GET | `/geocode/reverse` | `lat`,`lng` | `{ address, nearestStop: Stop\|null }` "지도에서 직접 찍기" 안내문. 카카오 REST 키·TMAP 키가 둘 다 없으면 address = "위도,경도" |
 | GET 🔒 | `/recent-searches` | | `RecentSearch[]` 최근 10건 (비회원은 localStorage) |
 | POST 🔒 | `/recent-searches` | `{ targetType:"ROUTE"\|"STOP"\|"STATION"\|"PLACE", targetId?, name, sub?, lat?, lng? }` | `201` |
 | DELETE 🔒 | `/recent-searches/{id}` · `/recent-searches` (전체) | | `204` |
@@ -71,6 +71,18 @@ Arrival = { "routeId","number","type","typeGroup","destination",
             "status": "ARRIVING" | "DEPOT" | "NO_BUS" }   // DEPOT: 이 정류장이 노선의 1~2번째(기점)라 앞차가 없음 = 차고지 출발 대기 / NO_BUS: 접근 중인 차 없음. 둘 다 arrivalSec·stopsBefore·vehicleId·좌석 = null
 표시 규칙: "3분 후 도착 (2정거장 전 · 장릉입구)". arrivalSec<60 → "곧 도착". typeGroup LOCAL 은 좌석 대신 congestion.
 ```
+
+### 3-1. 정류장 근처 화장실 (지도 메인 "WC" 토글)
+| Method | Path | Query | 응답 |
+| --- | --- | --- | --- |
+| GET | `/toilets` | `lat`,`lng`,`radius`(기본 500, 50~3000) | `Toilet[]` 거리순, 최대 400개. 정류장 300m 안의 화장실만 들어 있다(적재 시 걸러 둠). 프론트는 정류장을 불러올 때 같은 중심·반경으로 부르고, 토글이 꺼져 있으면 부르지 않음 |
+
+```json
+Toilet = { "id", "name", "kind":"공공개방"|"민간개방"|"공중화장실"|"개방화장실"|"간이화장실"|"",   // 원본 표기 그대로
+           "region":"SEOUL"|"GG", "address", "openHours":"상시(24시간)" | "정시(09:00~18:00,평일) (휴무: 토요일, 일요일)" | "",
+           "lat", "lng", "distanceM" }
+```
+지도에는 좌표가 같은 화장실(같은 건물 여러 층 등)을 마커 하나로 묶고 개수를 붙인다. 누르면 아래에서 카드(`ToiletPopup`)가 올라와 묶인 화장실의 이름·종류·개방시간·주소와 출처를 보여 준다.
 
 ## 4. 노선 (노선·정류장 목록 화면)
 | Method | Path | 응답 |
@@ -189,6 +201,32 @@ RoutineStatus = { "routine":Routine, "today":"2026-11-03",
 하차 알림(alightAlarm): 서버 푸시 없음. 앱이 켜져 있을 때 프론트가 GPS 로 대상 경로의 마지막 하차 지점(lastLat/lastLng) 300m 이내 진입 시 로컬 알림. 환승 하차 알림은 없음.
 ```
 
+## 9-1. 스케줄러 일정 🔒 (스케줄러·일정 수정·일정 지도·캘린더 연동) — 계정별 저장
+| Method | Path | Body | 응답 |
+| --- | --- | --- | --- |
+| GET | `/schedules` | — | `Schedule[]` (날짜·시각 순) |
+| POST | `/schedules` | `Schedule` (id·createdAt 제외) | `201 Schedule` |
+| PUT | `/schedules/{id}` | `Schedule` (id·createdAt 제외) | `Schedule` · 남의 일정이면 `SCHEDULE_NOT_FOUND` |
+| DELETE | `/schedules/{id}` | — | `204` (되돌리기는 프론트가 같은 내용으로 다시 POST → 새 id) |
+
+```json
+Schedule = { "id", "title"(필수, ≤60), "color", "on"(알림 받기), "date":"YYYY-MM-DD", "time":"HH:mm"(출발 시각),
+             "from":{name,lat,lng,...}|null, "to":{...}|null, "itinerary": Itinerary|null(고른 경로 스냅샷), "source":"KAKAO"|"TMAP"|"MOCK"|null,
+             "pre": 분|null(미리 알림), "lead": 분(0~120, 기본 5), "src":"직접"|"google"|"kakao"(어디서 온 일정인지),
+             "gcalId"?(구글 캘린더 일정 id), "kcalId"?(톡캘린더 일정 id), "gcalLoc"?(가져온 캘린더의 장소 원문), "createdAt" }
+```
+from/to/itinerary 는 서버가 해석하지 않고 보낸 JSON 그대로 저장·반환한다. 알림 발송은 아직 없다(설정값만 저장).
+gcalId/kcalId: 그 캘린더에서 **가져온** 일정(src 가 그 캘린더)이면 원본 id(중복 가져오기 방지), 아니면 우리가 그 캘린더에 **등록한** 일정의 id(수정·삭제에 사용).
+캘린더 읽기·쓰기 자체는 프론트가 구글·카카오 API 를 직접 부른다 (`composables/useGcal.js`, `useKcal.js`).
+
+## 9-2. 톡캘린더 연동용 카카오 토큰 🔒
+| Method | Path | Body | 응답 |
+| --- | --- | --- | --- |
+| POST | `/kakao/token` | `{ code, redirectUri }` (카카오 로그인에서 받은 인가 코드, 로그인 때 쓴 리다이렉트 URI) | `{ accessToken, expiresIn(초) }` |
+
+서버가 `kauth.kakao.com/oauth/token` 으로 인가 코드를 토큰으로 바꿔 준다(클라이언트 시크릿이 서버에만 있어서). 토큰은 서버에 저장하지 않는다.
+실패는 `400 KAKAO_LOGIN_FAILED`(메시지에 카카오 오류 코드, 예: KOE320 인가 코드 만료) — 401 은 탈때야 로그인 만료에만 쓴다.
+
 ## 10. 푸시 🔒
 | GET | `/push/vapid-public-key` · POST/DELETE `/push/subscriptions` · POST `/push/test` | 기존과 동일 |
 payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"TEST", title, body, routineId, url:"/notification/{routineId}" }`
@@ -218,4 +256,4 @@ ChatMessage = { "id","stopId","stopName","nickname","avatarColor","content","cre
 ```
 
 ## 13. 오류 코드
-`UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `CHAT_TOO_FAST`(도배 방지, 429) `TOKEN_EXPIRED` `NOT_FOUND`
+`UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `CHAT_TOO_FAST`(도배 방지, 429) `TOKEN_EXPIRED` `NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `SCHEDULE_NOT_FOUND` `KAKAO_LOGIN_FAILED

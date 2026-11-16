@@ -7,6 +7,25 @@
   · `QuickMessages.vue` `MessengerView.vue` `docs/DESIGN.md`
 - 2026-11-14 · **익명 메신저 개편** — 필터 칩을 "내 위치 100m 안 정류장"으로, 원탭 메시지 버튼, 검색·지도 시트에 게시판 아이콘, 폰 폭 지원(`body.chat-route`), 서버 도배 방지(`CHAT_TOO_FAST`)·200자 제한·입력 보안 처리, `GET /chat/messages?stopIds=` 추가
   · `MessengerView.vue` `QuickMessages.vue` `ChatInput.vue` `stores/chat.js` `api/chat.js` `SearchRow.vue` `WebSearchPanel.vue` `MapView.vue` `NavRail.vue` `App.vue` `styles/desktop.css` `router/index.js` / `ChatService.java` `ChatController.java` `ChatMapper.java` `ChatMapper.xml` `TdyProperties.java` `ErrorCode.java` / `docs/API.md` `docs/DESIGN.md`
+## v0.2 — 2026-11-13 · 실시간 인파 (서울시 실시간 도시데이터)
+- 서울시 주요 장소 **121곳 전체**를 30분마다 조회해 **"붐빔"인 곳만 이례상황 종류 "인파"(CROWD)** 로 지도에 표시
+  - 장소 코드 POI001~POI140 을 차례로 조회 (이름 목록 불필요). 두 회차 연속 안 읽히는 번호는 없는 번호로 보고 그날은 건너뜀
+  - 호출 수: 121곳 × 48회 ≈ 하루 5,800번. `citydata-poll-minutes`(간격), `citydata-daily-max-calls`(상한)로 조절
+  - 붐빔 + 주변 도로 서행·정체 → "승차 혼잡 + 지연 가능", 붐빔 + 원활 → "승차 혼잡". 지연 분은 표시하지 않음
+  - 영향 범위: 서울시가 그 장소에 묶은 정류장들을 덮는 원 (250~800m)
+  - 인파는 **우회 추천에 쓰지 않음** (도로를 막는 이례상황만 경로를 바꿈)
+- 파일: `batch/CitydataCollectJob`, `domain/incident/citydata/*`, 설정 `tdy.incident.citydata-*` (키가 비면 topis-key 사용)
+- 확인 필요: 응답 필드 이름·장소 코드 조회는 서울시 안내 기준으로 작성 — 서버 로그 `[도시데이터] 장소 N곳 확인` 줄에서 N이 121 근처인지 확인
+- 2026-11-13 · 기능: **카카오 톡캘린더 연동** — 스케줄러 일정을 톡캘린더에 등록·수정·삭제, 가져오기는 날짜·시각만(카카오가 제목·장소를 주지 않음). 키는 `application-local.yml` 의 `kakao-login-rest-key`·`kakao-login-client-secret`, 앱 멤버 계정만 사용 가능. 구글·카카오 공통 부분을 `calendarLink.js` 로 분리 · `V6__schedules_kakao.sql`, `KakaoLoginClient.java`, `POST /api/kakao/token`, `composables/useKcal.js`·`calendars.js`·`calendarLink.js`, `ScheduleSyncView.vue`
+- 2026-11-13 · 기능: 스케줄러에서 만든 일정을 **구글 캘린더에 등록·수정·삭제**("Google 캘린더에도 등록" 토글). 권한 범위가 읽기 전용 → `calendar.events` 로 바뀌어 다시 동의 필요. 구글에서 가져온 일정 원본은 건드리지 않음 · `composables/useGcal.js`, `ScheduleEditView.vue`, `SchedulesView.vue`, `ScheduleSyncView.vue`
+- 2026-11-13 · 수정: 캘린더 연동 화면을 다시 열면 일정을 읽지도 않고 "연결됨 · 일정이 없어요"로 보이던 문제 → "일정 불러오기" 버튼과 안내로 · `ScheduleSyncView.vue`
+- 2026-11-13 · 기능: 스케줄러 일정을 브라우저 저장에서 **계정별 서버 저장**으로(다른 PC 에서도 같은 일정, 탈퇴 시 삭제). 예전 브라우저 일정은 처음 열 때 그 계정으로 옮김 · `V5__schedules.sql`, `domain/schedule/`, `/api/schedules`, `stores/schedule.js`
+- 2026-11-13 · 수정: 스케줄러(`/schedules/*`)를 루틴·즐겨찾기처럼 로그인해야 들어가게 · `router/index.js`, `NavRail.vue`, `SideDrawer.vue`
+- 2026-11-13 · 수정: 구글 캘린더 장소가 "이름, 주소" 형식이면 도착지를 못 찾던 문제(이름 → 주소 → 원문 순으로 검색), 장소 원문을 일정 수정 화면에 표시 · `ScheduleSyncView.vue`, `ScheduleEditView.vue`
+- 2026-11-13 · Google 캘린더 로그인을 팝업에서 페이지 이동 방식으로 변경(팝업에서 토큰이 전달되지 않던 문제). 콘솔에 "승인된 리디렉션 URI" `…/schedules/sync` 등록 필요 · `ScheduleSyncView.vue`
+- 2026-11-13 · 수정: PC 에서 정류장을 연달아 눌러도 왼쪽 패널이 처음 정류장에 머물던 문제(id 변경 시 다시 불러오기), 화장실 카드를 PC 에서 지도 왼쪽 아래 카드로 · `StopDetailView.vue`, `desktop.css`
+- 2026-11-13 · WC 마커를 누르면 화장실 정보 카드(이름·종류·개방시간·주소·출처) 표시, 이례상황 팝업과 번갈아 열림 · `ToiletPopup.vue`, `MapMarkers.vue`, `MapView.vue`
+- 2026-11-13 · 정류장 300m 안 공중·개방화장실 13,388곳(서울·경기)을 지도에 "WC" 토글로 표시, 같은 좌표는 묶어서 개수 표시 · `build_toilets.py`, `V4__toilets.sql`, `/api/toilets`, `MapMarkers.vue`, `MapView.vue`
 
 ## v0.1 — 2026-11-13 · GitHub 첫 공유본 (PC 웹 버전)
 

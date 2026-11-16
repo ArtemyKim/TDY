@@ -52,7 +52,7 @@ watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediat
 </template>
 
 <style scoped>
-.desk { position: relative; display: flex; width: 100%; height: 100vh; min-width: 960px; overflow: hidden; background: var(--surf2); color: var(--navy); }
+.desk { position: relative; display: flex; width: 100%; height: 100vh; min-width: 760px; overflow: hidden; background: var(--surf2); color: var(--navy); }
 .panel { position: relative; width: var(--panel-w); flex-shrink: 0; height: 100%; background: #fff; border-right: 1px solid var(--line2); box-shadow: 8px 0 30px rgba(16,41,78,.08); z-index: 10; overflow: hidden; }
 .stage { position: relative; flex: 1; min-width: 0; height: 100%; }
 .stage-view { position: absolute; inset: 0; z-index: 6; }

@@ -69,6 +69,33 @@ public class TdyProperties {
         private String seoulSubwayKey = "";
         private String tmapKey = "";
         private String kakaoRestKey = "";
+        private String kakaoJsKey = "";   // 카카오맵 JavaScript 키 — 프론트 지도(JS SDK)용. REST 키와 다른 값
+        private String mapProvider = "";  // 프론트 지도: tmap | kakao. 비면 키가 있는 쪽 (둘 다 있으면 tmap)
+        public String getKakaoJsKey() { return kakaoJsKey; }
+        public void setKakaoJsKey(String kakaoJsKey) { this.kakaoJsKey = kakaoJsKey; }
+        public boolean hasKakaoJsKey() { return !isBlank(kakaoJsKey); }
+        public String getMapProvider() { return mapProvider; }
+        public void setMapProvider(String mapProvider) { this.mapProvider = mapProvider; }
+        /** 실제로 쓸 지도: map-provider 에 적은 쪽의 키가 있으면 그쪽, 아니면 키가 있는 쪽. 둘 다 없으면 tmap (프론트가 "키 없음" 안내) */
+        public String effectiveMapProvider() {
+            boolean wantKakao = "kakao".equalsIgnoreCase(mapProvider == null ? "" : mapProvider.trim());
+            if (wantKakao && hasKakaoJsKey()) return "kakao";
+            if (hasTmapKey()) return "tmap";
+            return hasKakaoJsKey() ? "kakao" : "tmap";
+        }
+        private String searchProvider = ""; // 장소 검색·좌표→주소: kakao | tmap. 비면 카카오 REST 키가 있으면 kakao, 없으면 tmap
+        public String getSearchProvider() { return searchProvider; }
+        public void setSearchProvider(String searchProvider) { this.searchProvider = searchProvider; }
+        /** 실제로 쓸 장소 검색: search-provider 에 적은 쪽의 키가 있으면 그쪽, 아니면 카카오 → TMAP 순으로 키가 있는 쪽. 둘 다 없으면 mock */
+        public String effectiveSearchProvider() {
+            boolean wantTmap = "tmap".equalsIgnoreCase(searchProvider == null ? "" : searchProvider.trim());
+            if (wantTmap && hasTmapKey()) return "tmap";
+            if (hasKakaoRestKey()) return "kakao";
+            return hasTmapKey() ? "tmap" : "mock";
+        }
+        /** 톡캘린더 연동용 카카오 로그인 앱의 REST API 키(= OAuth client_id)와 클라이언트 시크릿. 경로 탐색 키(kakaoRestKey)와 다른 앱이어도 된다 */
+        private String kakaoLoginRestKey = "";
+        private String kakaoLoginClientSecret = "";
         public String getGyeonggiKey() { return gyeonggiKey; }
         public void setGyeonggiKey(String gyeonggiKey) { this.gyeonggiKey = gyeonggiKey; }
         public String getSeoulKey() { return seoulKey; }
@@ -81,6 +108,11 @@ public class TdyProperties {
         public String getKakaoRestKey() { return kakaoRestKey; }
         public void setKakaoRestKey(String kakaoRestKey) { this.kakaoRestKey = kakaoRestKey; }
         public boolean hasKakaoRestKey() { return !isBlank(kakaoRestKey); }
+        public String getKakaoLoginRestKey() { return kakaoLoginRestKey; }
+        public void setKakaoLoginRestKey(String kakaoLoginRestKey) { this.kakaoLoginRestKey = kakaoLoginRestKey; }
+        public boolean hasKakaoLoginRestKey() { return !isBlank(kakaoLoginRestKey); }
+        public String getKakaoLoginClientSecret() { return kakaoLoginClientSecret; }
+        public void setKakaoLoginClientSecret(String kakaoLoginClientSecret) { this.kakaoLoginClientSecret = kakaoLoginClientSecret; }
         public boolean hasSeoulSubwayKey() { return !isBlank(seoulSubwayKey); }
     }
 
@@ -179,6 +211,35 @@ public class TdyProperties {
         public void setTopisPollMinutes(int v) { this.topisPollMinutes = v; }
         public int getTopisRadiusM() { return topisRadiusM; }
         public void setTopisRadiusM(int v) { this.topisRadiusM = v; }
+
+        /* ---- 서울시 실시간 도시데이터 (주요 장소 인파) ---- */
+        private String citydataKey = "";        // 서울 열린데이터광장 인증키. 비면 topis-key 를 같이 쓴다 (같은 사이트 키)
+        private boolean citydataEnabled = true; // 키가 있어도 끄고 싶을 때 false
+        private int citydataPollMinutes = 30;   // 장소 전체를 한 바퀴 도는 간격(분). 121곳 × (60/간격) × 24 = 하루 호출 수 (30분이면 약 5,800번)
+        private int citydataMinRadiusM = 250;   // 인파 영역 반경 최소 (정류장이 한 곳뿐일 때)
+        private int citydataMaxRadiusM = 800;   // 인파 영역 반경 최대
+        private int citydataMaxCode = 140;      // 장소 코드 POI001 ~ POI{이 값} 을 차례로 조회 (서울시 주요 장소 121곳 + 늘어날 여유). 없는 번호는 그날 다시 묻지 않는다
+        private int citydataDailyMaxCalls = 0;  // 하루 호출 수 상한. 0 = 제한 없음. 키에 일일 한도가 있으면 그보다 작게 넣는다
+        /** 비어 있으면(기본) 장소 코드로 전체를 돈다. 이름을 넣으면 그 장소들만 조회 (서울시 '주요 장소' AREA_NM 그대로) */
+        private java.util.List<String> citydataPlaces = new java.util.ArrayList<>();
+        public String getCitydataKey() { return citydataKey; }
+        public void setCitydataKey(String v) { this.citydataKey = v; }
+        /** 실제로 쓸 키: citydata-key → 없으면 topis-key */
+        public String effectiveCitydataKey() { return !isBlank(citydataKey) ? citydataKey.trim() : (topisKey == null ? "" : topisKey.trim()); }
+        public boolean isCitydataEnabled() { return citydataEnabled; }
+        public void setCitydataEnabled(boolean v) { this.citydataEnabled = v; }
+        public int getCitydataPollMinutes() { return citydataPollMinutes; }
+        public void setCitydataPollMinutes(int v) { this.citydataPollMinutes = v; }
+        public int getCitydataMinRadiusM() { return citydataMinRadiusM; }
+        public void setCitydataMinRadiusM(int v) { this.citydataMinRadiusM = v; }
+        public int getCitydataMaxRadiusM() { return citydataMaxRadiusM; }
+        public void setCitydataMaxRadiusM(int v) { this.citydataMaxRadiusM = v; }
+        public int getCitydataMaxCode() { return citydataMaxCode; }
+        public void setCitydataMaxCode(int v) { this.citydataMaxCode = v; }
+        public int getCitydataDailyMaxCalls() { return citydataDailyMaxCalls; }
+        public void setCitydataDailyMaxCalls(int v) { this.citydataDailyMaxCalls = v; }
+        public java.util.List<String> getCitydataPlaces() { return citydataPlaces; }
+        public void setCitydataPlaces(java.util.List<String> v) { this.citydataPlaces = v; }
         public boolean isSpaticEnabled() { return spaticEnabled; }
         public void setSpaticEnabled(boolean v) { this.spaticEnabled = v; }
         public String getSpaticUrl() { return spaticUrl; }

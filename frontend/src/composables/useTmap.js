@@ -1,9 +1,9 @@
 // TMAP JS SDK v2 동적 로더 + 안전 래퍼 — 키가 없거나 로드 실패 시 null 을 돌려주고 절대 throw 하지 않는다 (FR-01, EI-07)
 //
 // 앱키는 프론트 .env 에 두지 않는다. 모든 키는 backend/application-local.yml 한 파일에서 관리하고,
-// 프론트는 시작할 때 GET /api/config/public 으로 받아 온다.
+// 프론트는 시작할 때 GET /api/config/public 으로 받아 온다 (useMap.js 가 받아서 loadTmap 에 넘긴다).
+// 화면·컴포넌트는 이 파일을 직접 쓰지 않고 useMap.js 를 거친다 — 지도 종류(TMAP/카카오맵)는 거기서 고른다.
 import { ref } from 'vue'
-import { API_BASE } from '@/api/http'
 
 // 전역 1회 로드 상태 (여러 컴포넌트가 동시에 호출해도 스크립트는 한 번만 삽입)
 const state = {
@@ -12,18 +12,6 @@ const state = {
   failed: ref(false),
   reason: ref(''),
   hasKey: ref(false), // 서버에서 키를 받았는지 (안내 문구 분기용)
-}
-
-/** 서버에서 TMAP 앱키를 받아 온다. 서버가 꺼져 있거나 키가 비어 있으면 '' */
-async function fetchAppKey() {
-  try {
-    const res = await fetch(`${API_BASE}/config/public`)
-    if (!res.ok) return ''
-    const data = await res.json()
-    return data.tmapAppKey || ''
-  } catch (e) {
-    return ''
-  }
 }
 
 /**
@@ -91,8 +79,9 @@ function waitForTmap(timeoutMs) {
 
 /**
  * SDK 로드. 성공하면 window.Tmapv2, 실패/키 없음이면 null (reject 하지 않음)
+ * @param {string} appKey 서버(/config/public)에서 받은 TMAP 앱키
  */
-export function loadTmap() {
+export function loadTmap(appKey) {
   if (state.promise) return state.promise
   state.promise = (async () => {
     const fail = (reason) => {
@@ -107,7 +96,6 @@ export function loadTmap() {
       return window.Tmapv2
     }
 
-    const appKey = await fetchAppKey()
     state.hasKey.value = !!appKey
     if (!appKey) return fail('NO_KEY')
 
@@ -217,7 +205,8 @@ if (fonts && !fontsReady.value) fonts.ready.then(() => { fontsReady.value = true
 
 let measureHost = null
 const measureCache = new Map()
-function measureHtml(html) {
+/** 마커 HTML 의 실제 크기(w,h)와 기준점(ax,ay). 카카오맵 래퍼도 같은 값을 쓴다 */
+export function measureHtml(html) {
   const hit = measureCache.get(html)
   if (hit) return hit
   if (!measureHost) {
@@ -389,6 +378,29 @@ export function fitBounds(map, points) {
     points.forEach((p) => bounds.extend(new T.LatLng(p.lat, p.lng)))
     map.fitBounds(bounds)
   })
+}
+
+/** 지도 컨테이너 크기가 바뀌었을 때 타일을 다시 깐다 */
+export function resize(map) {
+  try { map?.resize?.() } catch (e) { /* ignore */ }
+}
+
+/** 지도 없애기 (화면을 떠날 때) */
+export function destroy(map) {
+  try { map?.destroy?.() } catch (e) { /* ignore */ }
+}
+
+/**
+ * 이례상황 범위 캔버스를 지도 안에 넣는다 — TMAP 지도 루트(컨테이너의 첫 자식) 안, 타일 z1 · 선 z2 < 캔버스 z3 < 마커 z10.
+ * 반환: { sync(), remove() }. sync 는 그리기 직전에 부른다 (TMAP 은 캔버스가 화면에 고정이라 할 일 없음).
+ */
+export function mountCanvas(map, container, canvas) {
+  const host = container.firstElementChild || container
+  if (canvas.parentNode !== host) host.appendChild(canvas)
+  return {
+    sync() {},
+    remove() { if (canvas.parentNode) canvas.parentNode.removeChild(canvas) },
+  }
 }
 
 export function useTmap() {

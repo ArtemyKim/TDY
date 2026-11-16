@@ -64,6 +64,7 @@ public class DetourPlanner {
             for (LegRoute lr : l.routes()) {
                 if (lr.routeId() == null) continue;
                 for (IncidentImpact i : impacts) {
+                    if ("CROWD".equals(i.getKind())) continue; // 인파는 승차 혼잡 안내만 — 경로를 바꿀 근거로 쓰지 않는다
                     if (!lr.routeId().equals(i.getRouteId())) continue;
                     if (lr.fromSeq() == null || lr.toSeq() == null || i.overlaps(lr.fromSeq(), lr.toSeq())) return true;
                 }

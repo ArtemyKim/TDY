@@ -156,8 +156,10 @@ public class RoutineScheduler {
             if (!incidentNotified.add(key)) continue;
             String body = i.getKindLabel() + " · " + i.getTitle() + " — " + i.getNumber() + "번 "
                     + (i.getFromStop() != null ? i.getFromStop().getName() : "") + "~" + (i.getToStop() != null ? i.getToStop().getName() : "")
-                    + " 구간 지연/우회 가능" + (i.getDetourText() != null ? " · " + i.getDetourText() : "");
-            pushService.send(r.getUserId(), PushPayload.incident(r.getId(), "내 루틴 노선에 이례상황", body));
+                    + ("CROWD".equals(i.getKind()) ? " 구간 주변" : " 구간 지연/우회 가능")
+                    + (i.getDetourText() != null ? " · " + i.getDetourText() : "");
+            String title = "CROWD".equals(i.getKind()) ? "내 루틴 노선 주변 인파" : "내 루틴 노선에 이례상황";
+            pushService.send(r.getUserId(), PushPayload.incident(r.getId(), title, body));
             log.info("[루틴 INCIDENT] id={} user={} {}", r.getId(), r.getUserId(), body);
         }
     }

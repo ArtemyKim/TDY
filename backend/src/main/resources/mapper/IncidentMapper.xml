@@ -44,6 +44,11 @@
     SELECT id FROM incidents WHERE source = #{source} AND source_ref = #{sourceRef}
   </select>
 
+  <select id="findActiveStartsAt" resultType="java.time.OffsetDateTime">
+    SELECT starts_at FROM incidents
+    WHERE source = #{source} AND source_ref = #{sourceRef} AND ends_at &gt;= #{now}
+  </select>
+
   <select id="findSourceRefsBySource" resultType="string">
     SELECT source_ref FROM incidents WHERE source = #{source} AND source_ref IS NOT NULL
   </select>
