@@ -1,23 +1,19 @@
 // 챗봇 메뉴 정의 — 첫 화면 대분류 4개, 1단계 대분류 안내 문구·화면 이동, 기능 안내의 화면 이동 버튼 (외부 API 호출 없음)
 // 기능 안내 문구 자체는 서버 resources/assistant/faq.json (GET /api/assistant/faq)
 
-/** 첫 화면 대분류 (화면 구성안 Main 보드) */
+/** 첫 화면 대분류 (화면 구성안 Main 보드). screen = 눌렀을 때 열 화면 */
 export const CATEGORIES = [
-  { id: 'route', title: '경로 찾기', desc: '출발지·도착지로 길찾기' },
-  { id: 'bus', title: '버스·정류장 조회', desc: '도착 시간·좌석·혼잡도' },
-  { id: 'briefing', title: '루틴 브리핑', desc: '내 루틴 오늘 상황' },
-  { id: 'guide', title: '기능 안내', desc: '탈때야 기능 알아보기' },
+  { id: 'route', title: '경로 찾기', desc: '출발지·도착지로 길찾기', screen: 'category' },
+  { id: 'bus', title: '버스·정류장 조회', desc: '도착 시간·좌석·혼잡도', screen: 'busSearch' },
+  { id: 'briefing', title: '루틴 브리핑', desc: '내 루틴 오늘 상황', screen: 'category' },
+  { id: 'guide', title: '기능 안내', desc: '탈때야 기능 알아보기', screen: 'guide' },
 ]
 
-/** 대분류 화면 — 1단계는 챗봇에서 조회하지 않고 기존 화면으로 연결 (2·3단계에서 이 자리를 채운다). guide 는 기능 목록이라 없음 */
+/** 대분류 화면 — 아직 챗봇에서 조회하지 않는 대분류는 기존 화면으로 연결 (2-3·3단계에서 이 자리를 채운다) */
 export const CATEGORY_SCREENS = {
   route: {
     message: '챗봇에서 출발지·도착지를 고르는 기능은 준비 중이에요. 지금은 길찾기 화면에서 찾아 주세요.',
     actions: [{ label: '길찾기 화면으로', to: '/directions' }],
-  },
-  bus: {
-    message: '챗봇에서 버스 도착·좌석을 바로 보는 기능은 준비 중이에요. 지금은 검색에서 정류장이나 노선을 찾아 주세요.',
-    actions: [{ label: '검색 화면으로', to: '/' }],
   },
   briefing: {
     message: '루틴 브리핑은 준비 중이에요. 지금은 내 루틴 화면에서 확인해 주세요.',

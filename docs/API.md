@@ -259,11 +259,15 @@ ChatMessage = { "id","stopId","stopName","nickname","avatarColor","content","cre
 | Method | Path | 응답 |
 | --- | --- | --- |
 | GET | `/assistant/faq` | `{ features: Feature[] }` 기능 안내. 서버 파일 `resources/assistant/faq.json` 그대로, 외부 API 호출 없음 |
+| GET | `/assistant/arrival?routeId&stopId` | `AssistantArrival` 노선 하나·정류장 하나의 가장 빠른 차 1건. **이 노선만** 실시간 활성 등록(`/stops/{id}/arrivals` 는 정류장의 모든 노선). 정류장을 지나지 않는 노선이면 `VALIDATION_ERROR` |
 
 ```json
 Feature = { "id":"scheduler", "title":"스케줄러", "description":"...", "status":"일정에 맞춘 출발 알림은 준비 중이에요." }
 // id: routine | seat-prediction | incident | scheduler | messenger. status = "현재 상태" 문구, 없으면 null
 // howTo = 이용 방법 단계 문자열 배열 (있는 기능만, 현재 messenger)
+AssistantArrival = { "stopId", "stopName", "arrival": Arrival, "updatedAt", "stale" }
+// arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
+// 챗봇 검색은 DB 전용 GET /stops?q= · /routes?number= 를 쓰고, 고른 뒤 /stops/{id}(노선 목록) · /routes/{id}(정류장 목록) 을 쓴다
 ```
 
 ## 13. 오류 코드

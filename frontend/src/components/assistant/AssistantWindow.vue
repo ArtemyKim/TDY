@@ -1,12 +1,15 @@
 <!-- 챗봇(TDY 교통 도우미) — 지도 스테이지 우측 하단 아이콘 + 떠 있는 창 (화면 구성안 Main·Guide 보드)
      · 버튼형 대화: 대분류 → 소분류/기능 안내 → 화면 이동. 이전(마지막 턴 지우기)·처음으로
-     · 입력창은 1단계에서 키워드 규칙(assistant/intent.js)으로 후보를 찾는다. 외부 API 호출 없음 (기능 안내만 /api/assistant/faq) -->
+     · 입력창은 1단계에서 키워드 규칙(assistant/intent.js)으로 후보를 찾는다. 외부 API 호출 없음 (기능 안내만 /api/assistant/faq)
+     · 버스·정류장 조회(2-1): 말풍선 안 검색칸 → 정류장/노선 → 도착 카드. 검색·목록은 DB, 도착은 고른 노선 1개만 실시간 -->
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import RouteBadge from '@/components/common/RouteBadge.vue'
 import { useAssistantStore } from '@/stores/assistant'
 import { CATEGORIES, CATEGORY_SCREENS, FEATURE_ACTIONS, EXAMPLES } from '@/assistant/flows'
 import { matchIntent } from '@/assistant/intent'
+import { etaText, nextText, whereText, isArriving } from '@/utils/format'
 
 const store = useAssistantStore()
 const router = useRouter()
@@ -24,7 +27,20 @@ const CAT_ICONS = {
 const featureOf = (id) => store.features?.find((f) => f.id === id)
 
 function pickCategory(c) {
-  store.go(c.title, c.id === 'guide' ? 'guide' : 'category', { id: c.id })
+  store.go(c.title, c.screen, { id: c.id })
+}
+
+/** 노선의 정류장 목록에서 이름으로 거른 앞쪽 8개 */
+const MAX_STOPS = 8
+function filteredStops(t) {
+  const f = (t.filter || '').replace(/\s/g, '')
+  const list = f ? t.stops.filter((s) => (s.name || '').replace(/\s/g, '').includes(f)) : t.stops
+  return list.slice(0, MAX_STOPS)
+}
+
+/** ISO 시각 → "16:58" */
+function hhmm(iso) {
+  return iso ? new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''
 }
 
 /** 입력·예시 질문: 후보 0개 → 못 알아들음, 1개 → 바로 이동, 여러 개 → 버튼으로 고르게 */
@@ -38,8 +54,8 @@ function ask(q) {
   else store.go(s, 'candidates', { candidates: found })
 }
 
-// 새 턴이 생기면 맨 아래로
-watch(() => store.log.length, async () => {
+// 새 턴이 생기거나 불러오는 중 표시가 뜨면 맨 아래로
+watch(() => [store.log.length, store.busy], async () => {
   await nextTick()
   if (body.value) body.value.scrollTop = body.value.scrollHeight
 })
@@ -123,7 +139,90 @@ watch(() => store.log.length, async () => {
             <button v-for="c in t.candidates" :key="c.label" type="button" class="item" @click="store.go(c.label, c.screen, { id: c.id })">{{ c.label }}</button>
           </div>
         </template>
+
+        <!-- 버스·정류장 조회: 말풍선 안 검색칸 (아래 입력창은 키워드 연결용이라 따로 둔다) -->
+        <div v-else-if="t.screen === 'busSearch'" class="bub-bot wide">
+          정류장 이름이나 노선 번호를 입력해 주세요.
+          <form class="mini-form" @submit.prevent="(t.q || '').trim() && store.searchBus(t.q.trim())">
+            <input v-model="t.q" type="text" placeholder="예: 고촌, 1004" aria-label="정류장 이름 또는 노선 번호" />
+            <button type="submit" class="act">찾기</button>
+          </form>
+        </div>
+
+        <!-- 검색 결과: 정류장·노선 각 최대 5개 -->
+        <template v-else-if="t.screen === 'busResults'">
+          <div v-if="!t.stops.length && !t.routes.length" class="bub-bot">
+            찾지 못했어요. 다른 이름으로 다시 찾거나 검색 화면에서 찾아 주세요.
+            <div class="acts gap"><button type="button" class="act ghost" @click="router.push('/')">검색 화면으로</button></div>
+          </div>
+          <template v-else>
+            <div class="bub-bot">{{ t.retried ? `‘${t.retried}’(으)로 찾은 결과입니다.` : '어느 것을 볼까요?' }}</div>
+            <div v-if="t.stops.length" class="list">
+              <span class="label">정류장</span>
+              <button v-for="s in t.stops" :key="s.stopId" type="button" class="item" @click="store.pickStop(s)">
+                {{ s.name }}<small class="sub">{{ [s.stopNumber, s.direction && s.direction + ' 방면'].filter(Boolean).join(' · ') }}</small>
+              </button>
+            </div>
+            <div v-if="t.routes.length" class="list">
+              <span class="label">노선</span>
+              <button v-for="r in t.routes" :key="r.routeId" type="button" class="item row-item" @click="store.pickRoute(r)">
+                <RouteBadge :route="r" :size="12" /><span class="ellip">{{ r.origin }} → {{ r.destination }}</span>
+              </button>
+            </div>
+          </template>
+        </template>
+
+        <!-- 정류장을 지나는 노선 -->
+        <template v-else-if="t.screen === 'stopRoutes'">
+          <div class="bub-bot">{{ t.routes.length ? `${t.stop.name}에서 탈 노선을 골라 주세요.` : '이 정류장을 지나는 노선 정보가 없어요.' }}</div>
+          <div v-if="t.routes.length" class="list">
+            <button v-for="r in t.routes" :key="r.routeId" type="button" class="item row-item" @click="store.pickArrival(r, t.stop)">
+              <RouteBadge :route="r" :size="12" /><span class="ellip">{{ r.destination }} 방면</span>
+            </button>
+          </div>
+        </template>
+
+        <!-- 노선의 정류장: 이름으로 걸러 고르기 -->
+        <template v-else-if="t.screen === 'routeStops'">
+          <div class="bub-bot wide">
+            {{ t.route.number }}번, 어느 정류장에서 타세요?
+            <input v-model="t.filter" class="mini-input" type="text" placeholder="정류장 이름으로 찾기" aria-label="정류장 이름으로 찾기" />
+          </div>
+          <div class="list">
+            <button v-for="s in filteredStops(t)" :key="s.stopId + '-' + s.seq" type="button" class="item" @click="store.pickArrival(t.route, s)">
+              {{ s.name }}<small class="sub">{{ [s.stopNumber, s.direction].filter(Boolean).join(' · ') }}</small>
+            </button>
+            <span v-if="!filteredStops(t).length" class="label">맞는 정류장이 없어요</span>
+          </div>
+        </template>
+
+        <!-- 도착 카드: 실시간과 AI 예측을 나눠 보여 준다. 자동 갱신 없음 -->
+        <article v-else-if="t.screen === 'arrival'" class="card">
+          <div class="row-item"><RouteBadge :route="t.data.arrival" :size="12" /><b>{{ t.data.stopName }}</b></div>
+          <template v-if="isArriving(t.data.arrival)">
+            <p class="eta">{{ etaText(t.data.arrival.arrivalSec) }}{{ t.data.arrival.arrivalSec >= 60 ? ' 후 도착' : '' }}<small class="sub">{{ whereText(t.data.arrival) }}</small></p>
+            <p v-if="t.data.arrival.typeGroup === 'EXPRESS'" class="seat">
+              <span>실시간 잔여 <b>{{ t.data.arrival.remainSeat ?? '–' }}</b>석</span>
+              <span>AI 예측 <b>{{ t.data.arrival.predictedSeat ?? '–' }}</b>석</span>
+              <em v-if="t.data.arrival.warn" class="warn">만석 임박</em>
+            </p>
+            <p v-else class="seat"><span>혼잡도 <b>{{ t.data.arrival.congestion || '정보 없음' }}</b></span></p>
+            <p v-if="t.data.arrival.nextArrivalSec != null" class="sub">{{ nextText(t.data.arrival.nextArrivalSec) }}</p>
+          </template>
+          <p v-else>{{ t.data.arrival.status === 'DEPOT' ? '차고지에서 출발을 기다리고 있어요.' : '지금 이 정류장으로 오는 차가 없어요.' }}</p>
+          <p class="sub">
+            {{ hhmm(t.data.updatedAt) }} 기준<template v-if="t.data.stale"> · 최신 정보가 아닐 수 있어요</template>
+            <template v-if="t.error"> · {{ t.error }}</template>
+          </p>
+          <div class="acts">
+            <button type="button" class="act" :disabled="store.busy" @click="store.refreshArrival(t)">새로고침</button>
+            <button type="button" class="act ghost" @click="router.push(`/stops/${t.data.stopId}`)">정류장 상세로</button>
+          </div>
+        </article>
+
+        <div v-else-if="t.screen === 'error'" class="bub-bot">불러오지 못했어요. ({{ t.message }})<br />이전으로 돌아가 다시 시도해 주세요.</div>
       </template>
+      <div v-if="store.busy" class="bub-bot">불러오는 중…</div>
     </div>
 
     <footer class="as-foot">
@@ -180,6 +279,20 @@ watch(() => store.log.length, async () => {
 .act { border: 1px solid var(--primary); border-radius: 10px; background: var(--primary); color: #fff; padding: 7px 11px; font-size: 13px; font-weight: 700; }
 .act.ghost { background: #fff; color: var(--primary); }
 .retry { margin-top: 8px; display: block; }
+/* 버스·정류장 조회 (2-1) */
+.bub-bot.wide { align-self: stretch; max-width: none; display: flex; flex-direction: column; gap: 8px; }
+.mini-form { display: flex; gap: 6px; }
+.mini-form input, .mini-input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; outline: none; }
+.mini-form input:focus, .mini-input:focus { border-color: var(--primary); }
+.label { font-size: 12px; font-weight: 700; color: var(--sub); }
+.sub { display: block; font-size: 12px; font-weight: 400; color: var(--sub); }
+.row-item { display: flex; align-items: center; gap: 8px; }
+.ellip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acts.gap { margin-top: 8px; }
+.card .eta { font-size: 18px; font-weight: 700; color: var(--navy); }
+.seat { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.warn { font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--navy); }
+.act:disabled { opacity: .5; }
 .as-foot { padding: 10px 12px 12px; border-top: 1px solid var(--line2); display: flex; flex-direction: column; gap: 8px; }
 .hint { font-size: 11px; color: var(--sub); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
