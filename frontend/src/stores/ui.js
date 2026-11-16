@@ -29,10 +29,16 @@ export const useUiStore = defineStore('ui', {
     incidentTimeOpen: false,
     // 지도 메인 하단 시트 펼침 여부 (세션 동안만 유지, 저장 안 함)
     sheetExpanded: false,
+    /** 로그아웃 확인 창 열림 (LogoutConfirm.vue) */
+    logoutConfirmOpen: false,
   }),
   actions: {
     openDrawer() {
       this.drawerOpen = true
+    },
+    /** 로그아웃 버튼을 눌렀을 때: 바로 로그아웃하지 않고 확인 창을 띄운다 */
+    askLogout() {
+      this.logoutConfirmOpen = true
     },
     toggleStops() {
       this.showStops = !this.showStops

@@ -79,19 +79,95 @@ function zoomToLevel(zoom) {
 export function createMap(el, { lat, lng, zoom = 15 } = {}) {
   return safe((k) => {
     const map = markRaw(new k.Map(el, { center: new k.LatLng(lat, lng), level: zoomToLevel(zoom) }))
-    // 확대·축소 애니메이션 동안 카카오맵은 마커 층을 숨겼다가 끝나면 한꺼번에 다시 보여 준다 (SDK 동작이라 바꿀 수 없음).
-    // 툭 튀어나오는 느낌을 줄이려고, 그동안 컨테이너에 .zoom-settle 을 붙여 다시 보일 때 살짝 페이드인 시킨다 (base.css)
-    let timer = 0
-    k.event.addListener(map, 'zoom_start', () => {
-      clearTimeout(timer)
-      el.classList.add('zoom-settle')
-    })
-    k.event.addListener(map, 'idle', () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => el.classList.remove('zoom-settle'), 500)
-    })
+    installZoomFollow(k, map, el)
     return map
   })
+}
+
+/* 지도별 확대 애니메이션 상태 { animating, lastProjector } — screenProjector 가 애니메이션 동안 확대 전 변환값을 그대로 돌려주게 한다 */
+const zoomState = new WeakMap()
+
+/*
+ * 확대·축소 애니메이션 동안 마커·이례상황 범위가 사라지지 않고 지도와 함께 움직이게 한다.
+ *
+ * 카카오맵은 확대·축소 애니메이션(약 0.3초) 동안 오버레이 층(CustomOverlay 가 들어 있는 div)을 display:none 으로 숨기고,
+ * 끝나면 새 위치에 한꺼번에 다시 보여 준다. 그동안 타일과 선(svg)은 기준점을 중심으로 점점 커지거나 작아진다.
+ * 여기서는 그 층을 숨기지 못하게 하고(.kk-follow, base.css), 선(svg)이나 타일이 지금 몇 배가 됐는지를 매 프레임 읽어
+ * 오버레이 층에 같은 배율·같은 기준점의 transform 을 건다. 마커 하나하나는 반대로 줄여서(1/배율) 크기는 그대로 두고 위치만 따라가게 한다
+ * (이례상황 범위 캔버스는 땅 위의 넓이라 지도와 같이 커지고 작아져야 하므로 그대로 둔다).
+ *
+ * SDK 가 공식으로 주는 기능이 아니라 화면 구조에 기대는 방식이다. 필요한 요소를 못 찾으면 아무것도 하지 않는다 (그때는 SDK 기본 동작: 잠깐 사라짐).
+ */
+function installZoomFollow(k, map, el) {
+  const state = { animating: false, lastProjector: null }
+  zoomState.set(map, state)
+  let run = null
+
+  const end = () => {
+    if (!run) return
+    const { pane, items, mo, baseTransform } = run
+    run = null
+    state.animating = false
+    mo.disconnect()
+    pane.classList.remove('kk-follow')
+    pane.style.transform = baseTransform
+    pane.style.transformOrigin = ''
+    for (const it of items) {
+      it.w.style.transform = ''
+      it.w.style.transformOrigin = ''
+    }
+  }
+
+  const begin = () => {
+    if (run) { // 휠을 연달아 굴려 확대가 이어지는 경우: 처음 잡은 기준을 그대로 쓰고 제한 시간만 늘린다
+      run.deadline = performance.now() + 1500
+      return
+    }
+    const first = el.querySelector('.tm-mk, canvas[aria-hidden]')
+    const pane = first && first.parentNode && first.parentNode.parentNode // 오버레이 층
+    // 배율을 읽을 기준: 선이 그려지는 svg (있으면), 없으면 타일 이미지 하나
+    const ref = el.querySelector('svg') || Array.from(el.querySelectorAll('img')).find((i) => i.src.includes('/tile/'))
+    if (!pane || !ref || !el.contains(pane) || pane === el) return
+    const r0 = ref.getBoundingClientRect()
+    if (!r0.width) return
+    const origin = pane.parentNode.getBoundingClientRect() // 오버레이 층의 원점 (층이 숨겨지면 자기 크기를 못 재므로 부모로)
+    // 마커(크기 유지 대상)와 각자의 기준점. 카카오맵은 기준점을 음수 margin 으로 표현한다: margin -43px 0 0 -40px → 기준점 (40, 43)
+    const items = Array.from(pane.children)
+      .filter((w) => !w.querySelector('canvas'))
+      .map((w) => ({ w, ox: -(parseFloat(w.style.marginLeft) || 0), oy: -(parseFloat(w.style.marginTop) || 0) }))
+    const mo = new MutationObserver(() => {
+      if (!run) return
+      if (pane.style.display === 'none') run.seenHidden = true
+      else if (run.seenHidden) end() // 카카오맵이 층을 다시 보여 줬다 = 애니메이션 끝, 마커가 새 위치로 옮겨졌다
+    })
+    run = { pane, items, mo, baseTransform: pane.style.transform, deadline: performance.now() + 1500, seenHidden: pane.style.display === 'none' }
+    state.animating = true
+    pane.classList.add('kk-follow')
+    mo.observe(pane, { attributes: true, attributeFilter: ['style'] })
+
+    const tick = () => {
+      if (!run) return
+      if (performance.now() > run.deadline || !document.contains(ref)) return end()
+      const r = ref.getBoundingClientRect()
+      const s = r.width / r0.width // 지금 배율 (확대 1 → 2, 축소 1 → 0.5)
+      if (Number.isFinite(s) && s > 0 && Math.abs(1 - s) > 0.004) {
+        // 기준점(커서 위치 등): 화면에서 움직이지 않는 점. left(t) = a + (left0 − a)·s 를 a 에 대해 푼 것
+        const ax = (r.left - r0.left * s) / (1 - s) - origin.left
+        const ay = (r.top - r0.top * s) / (1 - s) - origin.top
+        pane.style.transformOrigin = `${ax}px ${ay}px`
+        pane.style.transform = `scale(${s})`
+        const inv = 1 / s
+        for (const it of items) {
+          it.w.style.transformOrigin = `${it.ox}px ${it.oy}px`
+          it.w.style.transform = `scale(${inv})`
+        }
+      }
+      requestAnimationFrame(tick)
+    }
+    tick()
+  }
+
+  k.event.addListener(map, 'zoom_start', begin)
 }
 
 export function latLng(lat, lng) {
@@ -170,6 +246,16 @@ export function createHtmlMarker(map, { lat, lng, html, offsetX = 0, offsetY = 0
  */
 export function screenProjector(map) {
   if (!map) return null
+  // 확대·축소 애니메이션 동안에는 확대 전 변환값을 그대로 돌려준다 — 캔버스가 오버레이 층과 함께 커지고 작아지는 중이라,
+  // 여기서 새 배율로 다시 그리면 두 번 확대된다. (key 가 같으므로 IncidentLayer 는 다시 그리지 않는다)
+  const zs = zoomState.get(map)
+  if (zs && zs.animating && zs.lastProjector) return zs.lastProjector
+  const pr = computeProjector(map)
+  if (zs && pr) zs.lastProjector = pr
+  return pr
+}
+
+function computeProjector(map) {
   return safe((k) => {
     const proj = map.getProjection()
     const c = map.getCenter()

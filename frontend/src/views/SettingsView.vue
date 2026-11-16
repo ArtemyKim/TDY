@@ -9,6 +9,7 @@ import Pill from '@/components/common/Pill.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoutineStore } from '@/stores/routine'
 import { useFavoriteStore } from '@/stores/favorite'
+import { useUiStore } from '@/stores/ui'
 import { useToast } from '@/composables/useToast'
 import { usePush } from '@/composables/usePush'
 import { useGeolocation } from '@/composables/useGeolocation'
@@ -18,6 +19,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const routines = useRoutineStore()
 const favorites = useFavoriteStore()
+const ui = useUiStore()
 const { toast } = useToast()
 const push = usePush()
 const geo = useGeolocation()
@@ -113,12 +115,9 @@ async function askLocation() {
 
 /* ---------- 로그아웃 · 탈퇴 ---------- */
 const confirmDelete = ref(false)
+/** 바로 로그아웃하지 않고 확인 창을 띄운다 (실제 로그아웃은 LogoutConfirm.vue) */
 function logout() {
-  auth.logout()
-  routines.clear()
-  favorites.clear()
-  toast('로그아웃했어요')
-  router.replace('/')
+  ui.askLogout()
 }
 async function deleteAccount() {
   try {
