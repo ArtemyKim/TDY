@@ -40,8 +40,8 @@ body { overflow: hidden; background: var(--surf2); }
   body::after { content: "탈때야 PC 버전은 가로 760px 이상 브라우저 창에서 이용해 주세요"; position: fixed; inset: 0; z-index: 999; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: var(--surf2); color: var(--navy); font-size: 15px; font-weight: 700; }
 }
 
-/* 이례상황 팝업: 지도 아래 전체 폭 시트(앱) 대신 지도 왼쪽 아래 카드 */
-.desk .stage .incpop { left: 20px; right: auto; bottom: 20px; width: min(400px, calc(100% - 40px)); border-radius: 16px; box-shadow: 0 10px 30px rgba(16,41,78,.22); }
+/* 이례상황·화장실 팝업: 지도 아래 전체 폭 시트(앱) 대신 지도 왼쪽 아래 카드 */
+.desk .stage .incpop, .desk .stage .wcpop { left: 20px; right: auto; bottom: 20px; width: min(400px, calc(100% - 40px)); border-radius: 16px; box-shadow: 0 10px 30px rgba(16,41,78,.22); }
 
 /* 패널 안 화면은 앱보다 조금 단단한 웹 톤으로: 헤더 글자 한 단계 작게, 위 여백 고정 */
 .panel .scr { padding-top: 12px; }

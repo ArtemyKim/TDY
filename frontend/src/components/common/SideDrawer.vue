@@ -28,7 +28,7 @@ watch(
 const incidentRoutineCount = computed(() => (auth.isLoggedIn ? routines.list.filter((r) => r.incidents?.length).length : 0))
 
 const subText = computed(() =>
-  auth.isLoggedIn ? `루틴 ${routines.list.length}개 · 즐겨찾기 동기화 중` : '루틴·즐겨찾기·메신저 글쓰기는 로그인 후',
+  auth.isLoggedIn ? `루틴 ${routines.list.length}개 · 즐겨찾기 동기화 중` : '루틴·스케줄러·즐겨찾기·메신저 글쓰기는 로그인 후',
 )
 
 function go(path) {
