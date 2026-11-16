@@ -204,6 +204,9 @@ public class TdyProperties {
         private String citydataKey = "";        // 서울 열린데이터광장 인증키. 비면 topis-key 를 같이 쓴다 (같은 사이트 키)
         private boolean citydataEnabled = true; // 키가 있어도 끄고 싶을 때 false
         private int citydataPollMinutes = 30;   // 장소 전체를 한 바퀴 도는 간격(분). 121곳 × (60/간격) × 24 = 하루 호출 수 (30분이면 약 5,800번)
+        private int citydataMinLevel = 3;       // 지도에 올릴 최소 혼잡도: 3 = 약간 붐빔부터, 4 = 붐빔만
+        public int getCitydataMinLevel() { return citydataMinLevel; }
+        public void setCitydataMinLevel(int v) { this.citydataMinLevel = v; }
         private int citydataMinRadiusM = 250;   // 인파 영역 반경 최소 (정류장이 한 곳뿐일 때)
         private int citydataMaxRadiusM = 800;   // 인파 영역 반경 최대
         private int citydataMaxCode = 140;      // 장소 코드 POI001 ~ POI{이 값} 을 차례로 조회 (서울시 주요 장소 121곳 + 늘어날 여유). 없는 번호는 그날 다시 묻지 않는다

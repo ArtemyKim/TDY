@@ -7,6 +7,7 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import NavRail from '@/components/common/NavRail.vue'
 import SideDrawer from '@/components/common/SideDrawer.vue'
+import LogoutConfirm from '@/components/common/LogoutConfirm.vue'
 import Toast from '@/components/common/Toast.vue'
 import MapView from '@/views/MapView.vue'
 import { useAlarmHotkey } from '@/composables/useAlarmHotkey'
@@ -44,6 +45,7 @@ const panelHidden = computed(() => route.path === '/map' || isStage.value || col
       </div>
     </main>
     <SideDrawer />
+    <LogoutConfirm />
     <Toast />
   </div>
 </template>
