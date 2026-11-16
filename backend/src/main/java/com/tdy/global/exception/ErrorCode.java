@@ -23,6 +23,7 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     CHAT_TOO_FAR(HttpStatus.BAD_REQUEST, "정류장에서 100m 이내에서만 글을 쓸 수 있습니다."),
+    CHAT_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "메시지를 너무 자주 보내고 있어요. 잠시 후 다시 시도해 주세요."),
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "입력값이 올바르지 않습니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 

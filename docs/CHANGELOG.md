@@ -2,6 +2,11 @@
 
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
+## 작업 중 (미머지)
+- 2026-11-14 · **원탭 메시지 정류장별 분기** — 일반 정류장은 혼잡도 2개, 광역버스 정차 정류장은 "만석이에요/줄이 길어요" 추가 후 그 정류장의 광역 노선을 바텀시트에서 골라 "{번호}번 {문구}" 즉시 전송. 이모지 제거. 노선은 `GET /stops/{id}` 의 `routes[].typeGroup === 'EXPRESS'` 로 판별(하드코딩 없음)
+  · `QuickMessages.vue` `MessengerView.vue` `docs/DESIGN.md`
+- 2026-11-14 · **익명 메신저 개편** — 필터 칩을 "내 위치 100m 안 정류장"으로, 원탭 메시지 버튼, 검색·지도 시트에 게시판 아이콘, 폰 폭 지원(`body.chat-route`), 서버 도배 방지(`CHAT_TOO_FAST`)·200자 제한·입력 보안 처리, `GET /chat/messages?stopIds=` 추가
+  · `MessengerView.vue` `QuickMessages.vue` `ChatInput.vue` `stores/chat.js` `api/chat.js` `SearchRow.vue` `WebSearchPanel.vue` `MapView.vue` `NavRail.vue` `App.vue` `styles/desktop.css` `router/index.js` / `ChatService.java` `ChatController.java` `ChatMapper.java` `ChatMapper.xml` `TdyProperties.java` `ErrorCode.java` / `docs/API.md` `docs/DESIGN.md`
 ## v0.2 — 2026-11-13 · 실시간 인파 (서울시 실시간 도시데이터)
 - 2026-11-16 · 기능: **챗봇(TDY 교통 도우미) 1단계** — 지도 우측 하단 아이콘 + 떠 있는 창, 대분류 4개(경로 찾기·버스·정류장 조회·루틴 브리핑은 기존 화면으로 연결), 기능 안내 5개, 이전·처음으로, 입력창 키워드 연결(후보가 여럿이면 버튼). 외부 API 호출 없음 · `GET /api/assistant/faq`, `resources/assistant/faq.json`, `domain/assistant/`, `components/assistant/AssistantWindow.vue`, `stores/assistant.js`, `assistant/flows.js`·`intent.js`, `App.vue`
 - 서울시 주요 장소 **121곳 전체**를 30분마다 조회해 **"붐빔"인 곳만 이례상황 종류 "인파"(CROWD)** 로 지도에 표시
