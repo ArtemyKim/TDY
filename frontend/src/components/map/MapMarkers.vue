@@ -1,4 +1,4 @@
-<!-- 지도 마커 레이어 — 정류장 핀(.pin/.sel), 지하철역(.stn), 버스(.busmk), 내 위치(.meloc), 노선 형상, 이례상황 범위를 TMAP iconHTML 로 올린다 (FR-01, FR-03, FR-11) -->
+<!-- 지도 마커 레이어 — 정류장 핀(.pin/.sel), 지하철역(.stn), 버스(.busmk), 화장실(.wc-mk), 내 위치(.meloc), 노선 형상, 이례상황 범위를 TMAP iconHTML 로 올린다 (FR-01, FR-03, FR-11) -->
 <script setup>
 import { watch, onBeforeUnmount } from 'vue'
 import { createHtmlMarker, createPolyline, remove, fontsReady, latLng } from '@/composables/useMap'
@@ -20,8 +20,9 @@ const props = defineProps({
   incidentColorFn: { type: Function, default: null }, // 종류별 마커 색 (없으면 CSS 기본 빨강)
   legs: { type: Array, default: () => [] }, // 경로 구간 [{ mode, color, points, arrows?, weight?, opacity? }] (경로 지도·노선 지도)
   pinPoint: { type: Array, default: () => [] }, // 출발/도착 등 단순 점 마커 [{lat,lng,html}]
+  toilets: { type: Array, default: () => [] }, // Toilet[] — 같은 좌표(같은 건물 여러 층 등)는 마커 하나로 묶는다
 })
-const emit = defineEmits(['stop-click', 'station-click', 'incident-click'])
+const emit = defineEmits(['stop-click', 'station-click', 'incident-click', 'toilet-click'])
 
 // TMAP 객체 보관소 — 그룹별로 전부 지우고 다시 그린다 (개수가 적어 단순한 쪽이 안전)
 const layers = { me: [], path: [], label: [], incidents: [], legs: [] }
@@ -37,7 +38,7 @@ function clear(key) {
  *  - HTML 이 바뀜(선택 상태·좌석 수 등) → 그 마커만 다시 만듦
  *  - 목록에서 빠짐 → 제거
  */
-const keyed = { stops: new Map(), stations: new Map(), buses: new Map() }
+const keyed = { stops: new Map(), stations: new Map(), buses: new Map(), toilets: new Map() }
 function sync(group, items) {
   const old = keyed[group]
   const next = new Map()
@@ -93,6 +94,24 @@ function drawBuses() {
     const html = `<div class="mk-anchor-center"><div class="busmk" style="background:${esc(b.color || '#4472B8')}">${icon('bus')}<span>${esc(b.number || '')}</span>${seat}</div></div>`
     return { key: String(b.vehicleId ?? b.plateNo ?? `${b.number}-${idx}`), lat: b.lat, lng: b.lng, html, title: b.plateNo || '', zIndex: 130 }
   }))
+}
+/** 화장실: 좌표가 같은 것끼리 묶어 "WC" 마커 하나 + 개수. 누르면 묶인 화장실 목록을 toilet-click 으로 올린다 */
+let toiletGroups = new Map() // 마커 key(좌표) → Toilet[] — 클릭 때 찾는다
+function drawToilets() {
+  if (!props.map) return clearKeyed('toilets')
+  const groups = new Map()
+  for (const t of props.toilets) {
+    const k = `${Number(t.lat).toFixed(6)},${Number(t.lng).toFixed(6)}`
+    if (!groups.has(k)) groups.set(k, [])
+    groups.get(k).push(t)
+  }
+  sync('toilets', [...groups].map(([k, list]) => {
+    const count = list.length > 1 ? `<b>${list.length}</b>` : ''
+    const label = list.length > 1 ? `화장실 ${list.length}곳 정보 보기` : `${list[0].name} 화장실 정보 보기`
+    const html = `<div class="mk-anchor-center"><button type="button" class="wc-mk" data-anchor data-toilet-key="${k}" aria-label="${esc(label)}">WC${count}</button></div>`
+    return { key: k, lat: list[0].lat, lng: list[0].lng, html }
+  }))
+  toiletGroups = groups
 }
 function drawMe() {
   clear('me')
@@ -156,7 +175,7 @@ function onContainerDown(e) {
   downY = e.clientY
 }
 function onContainerClick(e) {
-  const t = e.target.closest('[data-stop-id],[data-station-id],[data-incident-id]')
+  const t = e.target.closest('[data-stop-id],[data-station-id],[data-incident-id],[data-toilet-key]')
   if (!t) return
   if (e.detail !== 0 && Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return // detail 0 = 키보드로 누른 것
   e.preventDefault()
@@ -170,6 +189,9 @@ function onContainerClick(e) {
   } else if (t.dataset.incidentId) {
     const inc = props.incidents.find((x) => String(x.id) === t.dataset.incidentId)
     if (inc) emit('incident-click', inc)
+  } else if (t.dataset.toiletKey) {
+    const list = toiletGroups.get(t.dataset.toiletKey)
+    if (list) emit('toilet-click', list)
   }
 }
 let boundEl = null
@@ -191,6 +213,7 @@ function drawAll() {
   drawStops()
   drawStations()
   drawBuses()
+  drawToilets()
   drawMe()
   drawPath()
   drawIncidents()
@@ -198,7 +221,7 @@ function drawAll() {
 }
 
 watch(() => props.map, () => {
-  ;['stops', 'stations', 'buses'].forEach(clearKeyed) // 지도가 바뀌면 예전 지도의 마커는 버린다
+  ;['stops', 'stations', 'buses', 'toilets'].forEach(clearKeyed) // 지도가 바뀌면 예전 지도의 마커는 버린다
   bindClicks()
   drawAll()
 }, { immediate: true })
@@ -206,6 +229,7 @@ watch(() => props.container, bindClicks)
 watch(() => [props.stops, props.selectedStopId], drawStops, { deep: true })
 watch(() => props.stations, drawStations, { deep: true })
 watch(() => props.buses, drawBuses, { deep: true })
+watch(() => props.toilets, drawToilets, { deep: true })
 watch(() => props.me, drawMe, { deep: true })
 watch(() => [props.path, props.pathColor, props.routeLabel], drawPath, { deep: true })
 watch(() => [props.incidents, props.selectedIncidentId, props.incidentColorFn], drawIncidents, { deep: true })
@@ -213,7 +237,7 @@ watch(() => [props.legs, props.pinPoint], drawLegs, { deep: true })
 // 웹폰트가 늦게 로드되면 라벨 폭이 바뀌어 기준점이 어긋나므로 한 번 다시 그린다
 watch(fontsReady, (v) => {
   if (!v) return
-  ;['stops', 'stations', 'buses'].forEach(clearKeyed) // 폭이 바뀌었으니 재사용하지 말고 새로 측정
+  ;['stops', 'stations', 'buses', 'toilets'].forEach(clearKeyed) // 폭이 바뀌었으니 재사용하지 말고 새로 측정
   drawAll()
 })
 

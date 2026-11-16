@@ -24,7 +24,7 @@ import com.tdy.global.config.TdyProperties;
  * - 세션 없는 JWT 인증, BCrypt 비밀번호 해시
  * - 공개: /api/health, /api/config/public, POST /api/auth/*, GET /api/auth/check-id, GET /api/push/vapid-public-key,
  *         POST /api/transit/routes, /ws/**, 그리고 🔒 가 아닌 GET 전부 (검색/노선/정류장/역/예측/이례상황/채팅 읽기/SSE)
- * - 보호(ROLE_USER): 루틴/즐겨찾기/최근검색/푸시구독/users/me(닉네임·비밀번호·설정·탈퇴)/auth/me 와 그 외 모든 쓰기 요청
+ * - 보호(ROLE_USER): 루틴/스케줄러 일정/즐겨찾기/최근검색/푸시구독/users/me(닉네임·비밀번호·설정·탈퇴)/auth/me 와 그 외 모든 쓰기 요청
  * - 인증 실패 시 리다이렉트 대신 401 JSON { code: "UNAUTHORIZED" }
  */
 @Configuration
@@ -62,7 +62,7 @@ public class SecurityConfig {
                         "/api/auth/password-reset/request", "/api/auth/password-reset/confirm").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/push/vapid-public-key", "/api/auth/check-id").permitAll()
                 // 🔒 GET
-                .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/routines/**",
+                .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/routines/**", "/api/schedules/**",
                         "/api/favorites/**", "/api/recent-searches/**").authenticated()
                 // 공개 GET: 검색/노선/정류장/실시간/예측/지하철/채팅 읽기/이례상황/SSE
                 .requestMatchers(HttpMethod.GET, "/api/**").permitAll()

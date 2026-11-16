@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- toilets (정류장 근처 화장실) -->
+<mapper namespace="com.tdy.domain.toilet.mapper.ToiletMapper">
+
+  <select id="findInBox" resultType="com.tdy.domain.toilet.dto.Toilet">
+    SELECT id, name, kind, region, address, open_hours, lat, lng
+    FROM toilets
+    WHERE lat BETWEEN #{minLat} AND #{maxLat} AND lng BETWEEN #{minLng} AND #{maxLng}
+    LIMIT 1500
+  </select>
+</mapper>

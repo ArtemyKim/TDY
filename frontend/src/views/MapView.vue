@@ -11,6 +11,7 @@ import Pill from '@/components/common/Pill.vue'
 import RouteBadge from '@/components/common/RouteBadge.vue'
 import IncidentChip from '@/components/incident/IncidentChip.vue'
 import IncidentPopup from '@/components/incident/IncidentPopup.vue'
+import ToiletPopup from '@/components/map/ToiletPopup.vue'
 import { getIncident } from '@/api/incident'
 import { useMapStore } from '@/stores/map'
 import { useUiStore } from '@/stores/ui'
@@ -23,6 +24,7 @@ import { useSse } from '@/composables/useSse'
 import { useToast } from '@/composables/useToast'
 import * as stopApi from '@/api/stop'
 import * as routeApi from '@/api/route'
+import * as toiletApi from '@/api/toilet'
 import { etaText, whereText, typeLabel, crowdStyle, routeColor, arrivingOnly } from '@/utils/format'
 import { distanceM } from '@/utils/geo'
 import { INCIDENT_GROUPS, INCIDENT_TIMES, incidentColor, inIncidentTime, incidentTimeLabel } from '@/utils/incidents'
@@ -317,6 +319,16 @@ function onStopClick(s) {
 function onStationClick(st) {
   router.push(`/stations/${st.stationId}`)
 }
+/* ---------- 정류장 근처 화장실 ----------
+   정류장을 다시 불러올 때마다(map.lastLoadedAt) 같은 중심·반경으로 함께 불러온다. 토글이 꺼져 있으면 부르지 않는다 */
+const toilets = ref([])
+async function loadToilets() {
+  if (!ui.showToilets) return
+  const c = map.center
+  toilets.value = await toiletApi.nearbyToilets(c.lat, c.lng, lastRadius).catch(() => toilets.value)
+}
+watch(() => map.lastLoadedAt, loadToilets)
+watch(() => ui.showToilets, loadToilets)
 /* ---------- 이례상황 팝업 ----------
    마커(또는 "이례상황 있음" 칩)를 누르면 다른 화면으로 가지 않고 지도 위 아래쪽에 팝업을 띄운다 (지도 줌·위치 그대로).
    상세(영향 노선)는 따로 불러와 도착하면 채운다. 지도 빈 곳을 누르면 닫힌다. */
@@ -328,6 +340,7 @@ let popupReq = 0
 async function onIncidentClick(inc) {
   if (!inc) return
   popupOpenedAt = Date.now()
+  popupToilets.value = [] // 화장실 팝업과 같은 자리라 닫는다
   if (popupInc.value && String(popupInc.value.id) === String(inc.id)) return
   popupInc.value = inc
   popupDetail.value = null
@@ -351,7 +364,17 @@ function closePopup() {
 /** 지도 빈 곳 클릭 → 팝업 닫기. 마커를 누를 때도 지도 click 이 같이 올 수 있어 방금 연 직후(350ms)는 무시 */
 function onMapClick() {
   if (popupInc.value && Date.now() - popupOpenedAt > 350) closePopup()
+  if (popupToilets.value.length && Date.now() - popupOpenedAt > 350) popupToilets.value = []
 }
+/* 화장실 팝업 — WC 마커를 누르면 그 위치에 묶인 화장실 목록. 이례상황 팝업과 같은 자리라 한쪽을 열면 다른 쪽은 닫는다.
+   토글을 끄면 같이 닫는다 */
+const popupToilets = ref([])
+function onToiletClick(list) {
+  closePopup()
+  popupOpenedAt = Date.now()
+  popupToilets.value = list
+}
+watch(() => ui.showToilets, (on) => { if (!on) popupToilets.value = [] })
 function onPopupRoute(im) {
   if (im?.routeId) router.push(`/routes/${im.routeId}`)
 }
@@ -448,9 +471,11 @@ onBeforeUnmount(() => {
         :incidents="liveIncidents"
         :selected-incident-id="popupInc?.id ?? null"
         :incident-color-fn="incidentColorFn"
+        :toilets="ui.showToilets && !zoomedOut ? toilets : []"
         @stop-click="onStopClick"
         @station-click="onStationClick"
         @incident-click="onIncidentClick"
+        @toilet-click="onToiletClick"
       />
       <IncidentLayer :map="tmap" :container="mapEl" :incidents="liveIncidents" :color-fn="incidentColorFn" />
     </TmapContainer>
@@ -487,6 +512,8 @@ onBeforeUnmount(() => {
         <span>{{ t.label }}<small v-if="t.hint"> {{ t.hint }}</small></span><b class="num">{{ incidentTimeCounts[t.key] }}</b>
       </button>
     </div>
+    <!-- 정류장 근처 화장실 표시/숨김. 켜져 있으면 primary 테두리 -->
+    <FloatButton :label="ui.showToilets ? '화장실 숨기기' : '정류장 근처 화장실 표시'" :btn-style="'position:absolute;right:16px;bottom:462px;' + (ui.showToilets ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleToilets()"><Icon name="toilet" :color="ui.showToilets ? '#4472B8' : '#10294E'" /></FloatButton>
     <FloatButton :label="ui.dimMap ? '지도 원래대로' : '지도 연하게'" :btn-style="'position:absolute;right:16px;bottom:126px;' + (ui.dimMap ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleDimMap()"><Icon name="mapDim" /></FloatButton>
 
     <!-- 하단 시트: 접힘 = 정류장 이름·번호·노선 유형 칩 / 펼침 = 대표 버스 카드 + 정류장 상세 보기 -->
@@ -545,6 +572,7 @@ onBeforeUnmount(() => {
 
     <!-- 이례상황 팝업 (지도 유지, 하단 시트 위에 덮음) -->
     <IncidentPopup :incident="popupInc" :detail="popupDetail" :loading="popupLoading" @close="closePopup" @route-click="onPopupRoute" />
+    <ToiletPopup :toilets="popupToilets" @close="popupToilets = []" />
   </div>
 </template>
 

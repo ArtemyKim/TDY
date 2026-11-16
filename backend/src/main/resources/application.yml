@@ -67,6 +67,8 @@ tdy:
     kakao-js-key: ${KAKAO_JS_KEY:}       # 카카오맵 JavaScript 키 — 프론트 지도를 카카오맵으로 띄울 때 (REST 키와 다른 값)
     map-provider: ""                     # 프론트 지도: tmap | kakao. 비면 키가 있는 쪽 (둘 다 있으면 tmap)
     search-provider: ""                  # 장소 검색·좌표→주소: kakao | tmap. 비면 카카오 REST 키가 있으면 kakao, 없으면 tmap
+    kakao-login-rest-key: ${KAKAO_LOGIN_REST_KEY:}             # 톡캘린더 연동용 카카오 로그인 REST API 키 (비면 톡캘린더 연동 꺼짐)
+    kakao-login-client-secret: ${KAKAO_LOGIN_CLIENT_SECRET:}   # 위 키의 클라이언트 시크릿 코드 (콘솔에서 비활성화했으면 비움)
   transit:
     provider: kakao          # kakao | tmap  — 대중교통 경로 제공자 (TransitProvider 구현체 선택)
   subway:
