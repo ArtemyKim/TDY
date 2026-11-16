@@ -67,5 +67,19 @@ export const useChatStore = defineStore('chat', {
       if (allowedStopIds && !allowedStopIds.map(String).includes(String(msg.stopId))) return
       this.messages.push(msg)
     },
+    /**
+     * 내가 쓴 글 (서버가 작성자에게만 보낸 mine=true 사본).
+     * 브로드캐스트가 먼저 와서 이미 목록에 있으면 그 글을 내 글로 올리고, 아직 없으면 추가한다.
+     */
+    upsertMine(msg, allowedStopIds = null) {
+      if (!msg) return
+      const i = this.messages.findIndex((m) => String(m.id) === String(msg.id))
+      if (i >= 0) {
+        this.messages[i] = { ...this.messages[i], mine: true }
+        return
+      }
+      if (allowedStopIds && !allowedStopIds.map(String).includes(String(msg.stopId))) return
+      this.messages.push({ ...msg, mine: true })
+    },
   },
 })

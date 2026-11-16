@@ -26,7 +26,8 @@ import com.tdy.global.security.UserPrincipal;
  * - REST:  GET /api/chat/messages?stopId= | ?stopIds=a,b (주변 정류장 묶음 = "전체" 탭) | ?all=true
  *          (최근 24h, ≤100, 비회원 읽기 가능, mine 은 JWT 있을 때 계산)
  *          GET /api/chat/stops/active → [{ stopId, name, count }]
- * - STOMP: SEND /app/chat { stopId, content, lat, lng } 🔒 → /topic/chat/stop/{stopId} 와 /topic/chat/all 로 브로드캐스트
+ * - STOMP: SEND /app/chat { stopId, content, lat, lng } 🔒 → /topic/chat/stop/{stopId} 와 /topic/chat/all 로 브로드캐스트(mine=false)
+ *          보낸 사람에게는 /user/queue/chat 으로 mine=true 사본
  *          오류(CHAT_TOO_FAR 등)는 /user/queue/errors 로 { code, message }
  */
 @RestController
@@ -71,10 +72,27 @@ public class ChatController {
             ChatMessage saved = chatService.send(user.id(), req);
             messaging.convertAndSend("/topic/chat/stop/" + saved.getStopId(), saved);
             messaging.convertAndSend("/topic/chat/all", saved);
+            // 보낸 사람에게만 mine=true 사본을 따로 보낸다 — 브로드캐스트에는 작성자를 알 수 있는 값이 없으므로(익명),
+            // 받는 쪽이 "내 글"인지 추측하지 않고 이 사본으로 확실히 판단한다 (내 글은 오른쪽 말풍선)
+            messaging.convertAndSendToUser(principal.getName(), "/queue/chat", mineCopy(saved));
         } catch (BusinessException e) {
             messaging.convertAndSendToUser(principal.getName(), "/queue/errors",
                     new ErrorResponse(e.getErrorCode().name(), e.getMessage()));
         }
+    }
+
+    /** 브로드캐스트와 같은 내용에 mine 만 true 인 사본 (작성자 본인에게 보낼 것) */
+    private static ChatMessage mineCopy(ChatMessage m) {
+        ChatMessage c = new ChatMessage();
+        c.setId(m.getId());
+        c.setStopId(m.getStopId());
+        c.setStopName(m.getStopName());
+        c.setNickname(m.getNickname());
+        c.setAvatarColor(m.getAvatarColor());
+        c.setContent(m.getContent());
+        c.setCreatedAt(m.getCreatedAt());
+        c.setMine(true);
+        return c;
     }
 
     private static UserPrincipal toUser(Principal principal) {

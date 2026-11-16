@@ -3,6 +3,8 @@
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
 ## 작업 중 (미머지)
+- 2026-11-16 · **익명 메신저 "내 글" 판정 수정** — 내가 쓴 글이 왼쪽/오른쪽을 오가던 문제. 브로드캐스트는 익명이라 닉네임·내용으로 추측하던 것을, 서버가 작성자에게만 보내는 `/user/queue/chat` 사본(`mine:true`)으로 바꿈. 내 글은 항상 오른쪽, 남의 글은 항상 왼쪽
+  · `ChatController.java` / `composables/useStomp.js` `stores/chat.js` `views/MessengerView.vue` / `docs/API.md` `docs/DESIGN.md`
 - 2026-11-14 · **스케줄러 일정 행에 수정·삭제 버튼** — 우클릭/꾹 누르기 메뉴에만 있던 수정·삭제를 행에 보이는 버튼(연필·휴지통)으로 꺼냄(메뉴는 그대로 둠). **경로를 안 고른 일정도 저장 가능**(저장 후 목록으로) · `SchedulesView.vue` `ScheduleEditView.vue` `utils/icons.js`
 - 2026-11-14 · **스케줄러 계정별 서버 저장** — 브라우저(localStorage)에만 두어 로그아웃·계정 전환에도 남의 일정이 보이던 것을 고침. `schedules` 표(Flyway `V4__schedules.sql`) + CRUD API 🔒 + `/schedules*` 로그인 필요. 기존 화면·저장 구조는 그대로
   · `V4__schedules.sql` `Schedule.java` `ScheduleInput.java` `SchedulePlace.java` `ScheduleMapper.java/.xml` `ScheduleService.java` `ScheduleController.java` `SecurityConfig.java` / `api/schedule.js` `stores/schedule.js` `SchedulesView.vue` `ScheduleEditView.vue` `ScheduleMapView.vue` `ScheduleSyncView.vue` `router/index.js` / `docs/API.md` `docs/DB.md` `docs/DESIGN.md`

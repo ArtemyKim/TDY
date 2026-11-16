@@ -14,8 +14,10 @@ export function useStomp() {
    * @param {string} destination 예: /topic/chat/stop/123 또는 /topic/chat/all
    * @param {(msg:object)=>void} onMessage 수신 메시지(JSON)
    * @param {string} token JWT (있으면 CONNECT 헤더에 포함)
+   * @param {(err:object)=>void} onError 서버 오류 (/user/queue/errors)
+   * @param {(msg:object)=>void} onMine 내가 보낸 글의 mine=true 사본 (/user/queue/chat)
    */
-  function connect(destination, onMessage, token, onError) {
+  function connect(destination, onMessage, token, onError, onMine) {
     disconnect()
     try {
       client = new Client({
@@ -30,6 +32,14 @@ export function useStomp() {
               onMessage(JSON.parse(frame.body))
             } catch (e) { /* ignore */ }
           })
+          // 내가 보낸 글의 사본 (mine=true) — 서버가 작성자에게만 보낸다
+          if (onMine) {
+            client.subscribe('/user/queue/chat', (frame) => {
+              try {
+                onMine(JSON.parse(frame.body))
+              } catch (e) { /* ignore */ }
+            })
+          }
           // 서버가 오류를 /user/queue/errors 로 보내는 경우 (CHAT_TOO_FAR 등)
           client.subscribe('/user/queue/errors', (frame) => {
             try {

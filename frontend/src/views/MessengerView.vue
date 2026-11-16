@@ -34,10 +34,6 @@ const here = ref(null) // 정류장 모드에서 연 정류장 (Stop)
 const listEl = ref(null)
 const pos = ref(null) // 내 위치 { lat, lng }
 const sending = ref(false)
-/** 내가 방금 보낸 글 (브로드캐스트로 돌아왔을 때 내 글로 표시하려고 잠깐 기억) */
-const pending = ref([])
-/** 정류장별 내 익명 닉네임 — 한 번 확인되면 그 뒤 글도 내 글로 본다 */
-const myNickByStop = ref({})
 
 const radius = computed(() => ui.config.chatRadiusM || 100)
 const ttlHours = computed(() => ui.config.chatTtlHours || 24)
@@ -128,27 +124,20 @@ function scrollBottom() {
   })
 }
 
-/** 내 글인지 판단 — 서버 브로드캐스트는 mine 을 넣어 주지 않으므로 닉네임으로 가린다 */
-function markMine(m) {
-  if (m.mine) {
-    myNickByStop.value[String(m.stopId)] = m.nickname
-    return m
-  }
-  const i = pending.value.findIndex((p) => p.content === m.content && String(p.stopId) === String(m.stopId))
-  if (i >= 0) {
-    pending.value.splice(i, 1)
-    myNickByStop.value[String(m.stopId)] = m.nickname
-    return { ...m, mine: true }
-  }
-  if (auth.isLoggedIn && myNickByStop.value[String(m.stopId)] === m.nickname) return { ...m, mine: true }
-  return m
+/**
+ * 내 글 판단 — 추측하지 않는다.
+ * 과거 글은 서버가 JWT 로 계산해 준 mine 을 그대로 쓰고, 지금 막 쓴 글은 서버가 작성자에게만 보내 주는
+ * /user/queue/chat 사본(mine=true)으로 확인한다. 브로드캐스트(mine=false)만 오면 남의 글(왼쪽)이다.
+ */
+function onMineEcho(m) {
+  chat.upsertMine(m, visibleIds.value)
+  scrollBottom()
 }
 
 /** 현재 필터에 맞는 과거 메시지 */
 async function loadForFilter() {
   if (filter.value === 'ALL') await chat.loadMessages({ stopIds: chat.nearIds })
   else await chat.loadMessages({ stopId: filter.value })
-  chat.messages = chat.messages.map(markMine)
   scrollBottom()
 }
 /** 보고 있는 범위의 정류장 id 들 */
@@ -169,12 +158,8 @@ async function send(content) {
   if (!pos.value) return toast('위치를 확인하는 중이에요. 잠시 후 다시 시도해 주세요')
   if (sending.value) return // 중복 클릭 방지
   sending.value = true
-  pending.value.push({ stopId: target.stopId, content: text })
   const ok = stomp.send({ stopId: target.stopId, content: text, lat: pos.value.lat, lng: pos.value.lng })
-  if (!ok) {
-    pending.value.pop()
-    toast('서버와 연결되지 않았어요. 잠시 후 다시 시도해 주세요')
-  }
+  if (!ok) toast('서버와 연결되지 않았어요. 잠시 후 다시 시도해 주세요')
   // 연타 방지: 서버 최소 간격과 맞춰 잠깐 잠근다
   setTimeout(() => { sending.value = false }, 600)
 }
@@ -185,7 +170,6 @@ function onStompError(err) {
     CHAT_TOO_FAST: '메시지를 너무 자주 보내고 있어요. 잠시 후 다시 시도해 주세요',
     UNAUTHORIZED: '로그인이 필요해요',
   }[err?.code] || err?.message || '전송에 실패했어요'
-  pending.value = []
   toast(msg)
 }
 
@@ -223,14 +207,14 @@ onMounted(async () => {
   }
   await loadForFilter()
   geo.watch(onPosition)
-  // 실시간: 전체 토픽을 받아 보고 있는 정류장만 추가
+  // 실시간: 전체 토픽(남의 글 포함, mine=false)을 받아 보고 있는 정류장만 추가하고,
+  // 내가 쓴 글은 서버가 따로 보내 주는 사본(onMineEcho)으로 오른쪽 말풍선이 된다
   stomp.connect('/topic/chat/all', (m) => {
-    const marked = markMine(m)
     const before = chat.messages.length
-    chat.push(marked, visibleIds.value)
+    chat.push(m, visibleIds.value)
     if (chat.messages.length !== before) scrollBottom()
     chat.loadActiveStops()
-  }, auth.token, onStompError)
+  }, auth.token, onStompError, onMineEcho)
 })
 onBeforeUnmount(() => {
   stomp.disconnect()
