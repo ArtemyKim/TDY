@@ -3,6 +3,7 @@
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
 ## v0.2 — 2026-11-13 · 실시간 인파 (서울시 실시간 도시데이터)
+- 2026-11-16 · 기능: **챗봇(TDY 교통 도우미) 1단계** — 지도 우측 하단 아이콘 + 떠 있는 창, 대분류 4개(경로 찾기·버스·정류장 조회·루틴 브리핑은 기존 화면으로 연결), 기능 안내 5개, 이전·처음으로, 입력창 키워드 연결(후보가 여럿이면 버튼). 외부 API 호출 없음 · `GET /api/assistant/faq`, `resources/assistant/faq.json`, `domain/assistant/`, `components/assistant/AssistantWindow.vue`, `stores/assistant.js`, `assistant/flows.js`·`intent.js`, `App.vue`
 - 서울시 주요 장소 **121곳 전체**를 30분마다 조회해 **"붐빔"인 곳만 이례상황 종류 "인파"(CROWD)** 로 지도에 표시
   - 장소 코드 POI001~POI140 을 차례로 조회 (이름 목록 불필요). 두 회차 연속 안 읽히는 번호는 없는 번호로 보고 그날은 건너뜀
   - 호출 수: 121곳 × 48회 ≈ 하루 5,800번. `citydata-poll-minutes`(간격), `citydata-daily-max-calls`(상한)로 조절

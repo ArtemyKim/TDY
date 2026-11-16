@@ -253,5 +253,16 @@ FavPlace = { "id","name","address","lat","lng" }
 ChatMessage = { "id","stopId","stopName","nickname","avatarColor","content","createdAt","mine":false }
 ```
 
+## 12-1. 챗봇 (TDY 교통 도우미, 지도 우측 하단 아이콘)
+| Method | Path | 응답 |
+| --- | --- | --- |
+| GET | `/assistant/faq` | `{ features: Feature[] }` 기능 안내. 서버 파일 `resources/assistant/faq.json` 그대로, 외부 API 호출 없음 |
+
+```json
+Feature = { "id":"scheduler", "title":"스케줄러", "description":"...", "status":"일정에 맞춘 출발 알림은 준비 중이에요." }
+// id: routine | seat-prediction | incident | scheduler | messenger. status = "현재 상태" 문구, 없으면 null
+// howTo = 이용 방법 단계 문자열 배열 (있는 기능만, 현재 messenger)
+```
+
 ## 13. 오류 코드
 `UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `SCHEDULE_NOT_FOUND` `KAKAO_LOGIN_FAILED` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `TOKEN_EXPIRED` `NOT_FOUND`
