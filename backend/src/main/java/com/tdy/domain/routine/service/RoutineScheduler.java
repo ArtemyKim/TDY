@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.tdy.domain.bus.service.ActiveRouteRegistry;
+import com.tdy.domain.incident.citydata.CitydataParser;
 import com.tdy.domain.incident.model.IncidentImpact;
 import com.tdy.domain.notification.service.PushService;
 import com.tdy.domain.routine.dto.Routine;
@@ -152,6 +153,8 @@ public class RoutineScheduler {
 
         // 3) 이례상황 — 등록 노선 구간에 새로 걸린 것, 하루 1회
         for (IncidentImpact i : routineService.incidentsOf(r)) {
+            // "약간 붐빔" 인파는 지도·칩에만 보여 주고 푸시는 보내지 않는다 (번화가는 낮 동안 거의 늘 약간 붐빔이라 알림이 매일 온다)
+            if ("CROWD".equals(i.getKind()) && i.getTitle() != null && i.getTitle().contains(CitydataParser.MILD_LABEL)) continue;
             String key = r.getId() + ":" + now.toLocalDate() + ":" + i.getIncidentId();
             if (!incidentNotified.add(key)) continue;
             String body = i.getKindLabel() + " · " + i.getTitle() + " — " + i.getNumber() + "번 "

@@ -113,6 +113,7 @@ tdy:
     citydata-key: ""
     citydata-enabled: true
     citydata-poll-minutes: 30     # 장소 전체 한 바퀴 간격(분). 121곳 × (60/간격) × 24 = 하루 호출 수 (30분 ≈ 5,800번)
+    citydata-min-level: 3         # 지도에 올릴 최소 혼잡도: 3 = 약간 붐빔부터, 4 = 붐빔만 (약간 붐빔은 지도·칩에만 표시하고 루틴 푸시는 보내지 않음)
     citydata-min-radius-m: 250
     citydata-max-radius-m: 800
     citydata-max-code: 140        # 장소 코드 POI001 ~ POI140 을 차례로 조회 (121곳 + 여유). 없는 번호는 그날 다시 묻지 않음

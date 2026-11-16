@@ -37,10 +37,10 @@ import com.tdy.global.config.TdyProperties;
  *
  * 한 바퀴에서 하는 일
  *  1) 장소를 하나씩 조회 (장소당 1회 호출)
- *  2) "붐빔"인 곳만 incidents(kind CROWD, source CITYDATA, source_ref area-<코드 또는 이름>)로 upsert.
- *     도로가 서행·정체면 "승차 혼잡 + 지연 가능", 원활이면 "승차 혼잡" (CitydataParser)
- *  3) 이번 회차에 붐빔이 아닌 곳은 종료 처리 → 지도·칩에서 사라짐
- *  4) 붐빔 장소의 영향 노선을 다시 계산
+ *  2) "약간 붐빔" 이상인 곳(tdy.incident.citydata-min-level, 4 로 두면 "붐빔"만)을 incidents(kind CROWD, source CITYDATA,
+ *     source_ref area-<코드 또는 이름>)로 upsert. 도로가 서행·정체면 "… + 지연 가능" (CitydataParser)
+ *  3) 이번 회차에 그 기준에 못 미치는 곳은 종료 처리 → 지도·칩에서 사라짐
+ *  4) 반영한 장소의 영향 노선을 다시 계산
  *
  * 안전장치
  *  - 조회가 실패한 장소는 "모름"으로 두고 종료하지 않는다 (일시 오류로 깜빡이지 않게). 연속 8번 실패하면 그 회차를 멈춘다.
@@ -156,7 +156,8 @@ public class CitydataCollectJob {
         List<Incident> saved = new ArrayList<>();
         List<String> unreadable = new ArrayList<>();
         List<String> busyNames = new ArrayList<>();
-        int read = 0, busy = 0, delay = 0, failed = 0, consecutiveFails = 0, skipped = 0;
+        int read = 0, busy = 0, mild = 0, delay = 0, failed = 0, consecutiveFails = 0, skipped = 0;
+        int minLevel = Math.min(4, Math.max(3, cfg.getCitydataMinLevel())); // 3 = 약간 붐빔부터, 4 = 붐빔만 (그 밖의 값은 이 범위로 맞춘다)
 
         for (int idx = 0; idx < targets.size(); idx++) {
             String target = targets.get(idx);
@@ -187,13 +188,14 @@ public class CitydataCollectJob {
             }
             read++;
             misses.remove(target);
-            if (s.stage() == 0) continue; // 붐빔 아님 → keepRefs 에 안 넣음 → 아래에서 종료 처리
+            int stage = s.stage(minLevel);
+            if (stage == 0) continue; // 혼잡 아님 → keepRefs 에 안 넣음 → 아래에서 종료 처리
 
             OffsetDateTime start = incidentMapper.findActiveStartsAt(SOURCE, ref, now);
             Incident inc = CitydataParser.toIncident(s, start != null ? start : now, until,
-                    cfg.getCitydataMinRadiusM(), cfg.getCitydataMaxRadiusM());
+                    cfg.getCitydataMinRadiusM(), cfg.getCitydataMaxRadiusM(), minLevel);
             if (inc == null) {
-                log.debug("[도시데이터] '{}' 붐빔이지만 정류장 좌표가 없어 지도에 올리지 않습니다", s.areaName());
+                log.debug("[도시데이터] '{}' 혼잡하지만 정류장 좌표가 없어 지도에 올리지 않습니다", s.areaName());
                 continue;
             }
             inc.setSourceRef(ref); // 조회에 쓴 코드(이름) 기준으로 고정 — 회차마다 같은 행을 갱신
@@ -203,8 +205,9 @@ public class CitydataCollectJob {
                 if (inc.getId() == null) inc.setId(incidentMapper.findIdBySourceRef(SOURCE, ref));
                 saved.add(inc);
                 busy++;
-                if (s.stage() == 2) delay++;
-                busyNames.add(s.areaName() + (s.stage() == 2 ? "(지연 가능)" : ""));
+                if (s.mild()) mild++;
+                if (stage == 2) delay++;
+                if (!s.mild()) busyNames.add(s.areaName() + (stage == 2 ? "(지연 가능)" : "")); // 로그의 이름 목록은 "붐빔"만 (약간 붐빔은 수십 곳이라 개수만)
             } catch (Exception e) {
                 log.warn("[도시데이터] incidents 저장 실패 '{}': {}", s.areaName(), e.toString());
             }
@@ -232,8 +235,8 @@ public class CitydataCollectJob {
                 log.warn("[도시데이터] 영향 노선 계산 실패 '{}': {}", inc.getTitle(), e.toString());
             }
         }
-        log.info("[도시데이터] 장소 {}곳 확인 — 붐빔 {}곳(지연 가능 {}), 해제 {}, 조회 실패 {}, 건너뜀 {} · 오늘 호출 {}회{}",
-                read, busy, delay, closed, failed, skipped, callsToday, dailyMax > 0 ? "/" + dailyMax : "");
+        log.info("[도시데이터] 장소 {}곳 확인 — 지도 반영 {}곳(붐빔 {}, 약간 붐빔 {}, 그중 지연 가능 {}), 해제 {}, 조회 실패 {}, 건너뜀 {} · 오늘 호출 {}회{}",
+                read, busy, busy - mild, mild, delay, closed, failed, skipped, callsToday, dailyMax > 0 ? "/" + dailyMax : "");
         if (!busyNames.isEmpty()) log.info("[도시데이터] 붐빔: {}", String.join(", ", busyNames));
         if (consecutiveFails >= MAX_CONSECUTIVE_FAILS) log.warn("[도시데이터] 연속 {}번 조회 실패로 이번 회차를 멈췄습니다 (네트워크·서울시 서버 확인)", MAX_CONSECUTIVE_FAILS);
     }

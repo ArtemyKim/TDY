@@ -240,10 +240,18 @@ export function fitBounds(map, points) {
   })
 }
 
-/** 지도 컨테이너 크기가 바뀌었을 때 타일을 다시 깐다 */
+/**
+ * 지도 컨테이너 크기가 바뀌었을 때 타일을 다시 깐다.
+ * 카카오맵의 relayout 은 왼쪽 위를 기준으로 다시 맞추기 때문에 그냥 부르면 보던 곳이 옆으로 밀린다
+ * (패널을 접거나 창 크기를 바꿀 때) → 보던 중심을 기억했다가 다시 맞춘다.
+ */
 export function resize(map) {
   if (!map) return
-  safe(() => map.relayout())
+  safe(() => {
+    const center = map.getCenter()
+    map.relayout()
+    map.setCenter(center)
+  })
 }
 
 /** 지도 없애기 — 카카오맵은 따로 없애는 함수가 없다 (컨테이너 DOM 이 사라지면 같이 정리된다) */
