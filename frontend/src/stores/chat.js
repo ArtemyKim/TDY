@@ -61,6 +61,20 @@ export const useChatStore = defineStore('chat', {
         this.loading = false
       }
     },
+    /** 새 글이 올라온 정류장의 "새 글 수"를 1 올린다 (매번 서버에 다시 묻지 않기 위해) */
+    bumpCount(stopId, name) {
+      if (stopId == null) return
+      const row = this.activeStops.find((a) => String(a.stopId) === String(stopId))
+      if (row) row.count = (row.count || 0) + 1
+      else this.activeStops.push({ stopId: String(stopId), name: name || '', count: 1 })
+    },
+    /** 화면을 떠날 때 — 다음에 들어왔을 때 이전 위치의 글·정류장이 잠깐 보이지 않게 비운다 */
+    clearView() {
+      this.messages = []
+      this.nearStops = []
+      this.filter = null
+      this.loading = false
+    },
     /** STOMP 로 받은 메시지 추가 (중복 id 방지, 보고 있는 범위의 글만) */
     push(msg, allowedStopIds = null) {
       if (!msg || this.messages.some((m) => m.id === msg.id)) return

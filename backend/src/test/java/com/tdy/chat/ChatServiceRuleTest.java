@@ -39,36 +39,47 @@ class ChatServiceRuleTest {
         assertEquals("", ChatService.sanitize(null));
     }
 
+    private static final String STOP_A = "121000214";
+    private static final String STOP_B = "121900031";
+
     @Test
     void 연속으로_보내면_CHAT_TOO_FAST() {
         ChatService s = service(3, 10, 60); // 최소 간격 3초
-        s.checkRate(1L, "자리 있어요");
-        BusinessException e = assertThrows(BusinessException.class, () -> s.checkRate(1L, "거의 만석이에요"));
+        s.checkRate(1L, STOP_A, "자리 있어요");
+        BusinessException e = assertThrows(BusinessException.class, () -> s.checkRate(1L, STOP_A, "거의 만석이에요"));
         assertEquals(ErrorCode.CHAT_TOO_FAST, e.getErrorCode());
     }
 
     @Test
-    void 같은_내용을_다시_보내면_CHAT_TOO_FAST() {
+    void 같은_정류장에_같은_내용을_다시_보내면_CHAT_TOO_FAST() {
         ChatService s = service(0, 10, 60); // 간격 제한은 끄고 같은 내용만 검사
-        s.checkRate(1L, "자리 있어요");
-        BusinessException e = assertThrows(BusinessException.class, () -> s.checkRate(1L, "자리 있어요"));
+        s.checkRate(1L, STOP_A, "자리 있어요");
+        BusinessException e = assertThrows(BusinessException.class, () -> s.checkRate(1L, STOP_A, "자리 있어요"));
         assertEquals(ErrorCode.CHAT_TOO_FAST, e.getErrorCode());
+    }
+
+    /** 원탭 문구는 고정이라, 옆 정류장으로 옮겨서 같은 문구를 보내는 것은 막으면 안 된다 */
+    @Test
+    void 정류장이_다르면_같은_내용도_보낼_수_있다() {
+        ChatService s = service(0, 10, 60);
+        s.checkRate(1L, STOP_A, "정류장이 한산해요");
+        assertDoesNotThrow(() -> s.checkRate(1L, STOP_B, "정류장이 한산해요"));
     }
 
     @Test
     void 분당_건수를_넘으면_CHAT_TOO_FAST() {
         ChatService s = service(0, 3, 0); // 분당 3건, 나머지 제한 없음
-        s.checkRate(1L, "1");
-        s.checkRate(1L, "2");
-        s.checkRate(1L, "3");
-        BusinessException e = assertThrows(BusinessException.class, () -> s.checkRate(1L, "4"));
+        s.checkRate(1L, STOP_A, "1");
+        s.checkRate(1L, STOP_A, "2");
+        s.checkRate(1L, STOP_A, "3");
+        BusinessException e = assertThrows(BusinessException.class, () -> s.checkRate(1L, STOP_A, "4"));
         assertEquals(ErrorCode.CHAT_TOO_FAST, e.getErrorCode());
     }
 
     @Test
     void 사용자가_다르면_서로_영향을_주지_않는다() {
         ChatService s = service(3, 10, 60);
-        s.checkRate(1L, "자리 있어요");
-        assertDoesNotThrow(() -> s.checkRate(2L, "자리 있어요"));
+        s.checkRate(1L, STOP_A, "자리 있어요");
+        assertDoesNotThrow(() -> s.checkRate(2L, STOP_A, "자리 있어요"));
     }
 }

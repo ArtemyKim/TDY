@@ -34,6 +34,8 @@ const here = ref(null) // 정류장 모드에서 연 정류장 (Stop)
 const listEl = ref(null)
 const pos = ref(null) // 내 위치 { lat, lng }
 const sending = ref(false)
+const locating = ref(true) // 내 위치를 확인하는 중 (아직 "주변에 정류장 없음" 이라고 단정하면 안 된다)
+const firstLoaded = ref(false) // 첫 조회가 끝나기 전에는 "글이 없어요" 라고 하지 않는다
 
 const radius = computed(() => ui.config.chatRadiusM || 100)
 const ttlHours = computed(() => ui.config.chatTtlHours || 24)
@@ -107,6 +109,7 @@ const distPill = computed(() => {
 
 const placeholder = computed(() => {
   if (!auth.isLoggedIn) return '로그인하면 글을 쓸 수 있어요'
+  if (locating.value && !targetStop.value) return '내 위치를 확인하는 중이에요…'
   if (!targetStop.value) return `정류장 ${radius.value}m 이내에서만 메시지를 작성할 수 있어요`
   return `${targetStop.value.name}에 글 남기기`
 })
@@ -115,10 +118,18 @@ const note = computed(() => {
   if (!targetStop.value) return `정류장 ${radius.value}m 이내에서만 메시지를 작성할 수 있어요.`
   return `글은 내가 있는 정류장(${targetStop.value.name})에 올라가요. 익명 닉네임은 정류장마다 자동 생성돼요.`
 })
-/** 주변 모드인데 100m 안에 정류장이 하나도 없을 때 */
-const noNearStop = computed(() => !hereId.value && !chat.nearStops.length && !chat.loading)
+/** 주변 모드인데 100m 안에 정류장이 하나도 없을 때 (위치를 아직 모르는 동안은 아니다) */
+const noNearStop = computed(() => !hereId.value && !chat.nearStops.length && !chat.loading && !locating.value)
 
-function scrollBottom() {
+/** 목록이 거의 바닥에 있나 (위로 올려 과거 글을 읽는 중이면 따라 내려가지 않는다) */
+function atBottom() {
+  const el = listEl.value
+  if (!el) return true
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 80
+}
+/** force=true 면 보던 위치와 상관없이 내린다 (첫 로딩, 내가 쓴 글) */
+function scrollBottom(force = false) {
+  if (!force && !atBottom()) return
   nextTick(() => {
     if (listEl.value) listEl.value.scrollTop = listEl.value.scrollHeight
   })
@@ -131,14 +142,15 @@ function scrollBottom() {
  */
 function onMineEcho(m) {
   chat.upsertMine(m, visibleIds.value)
-  scrollBottom()
+  scrollBottom(true) // 내가 쓴 글은 항상 따라 내려간다
 }
 
 /** 현재 필터에 맞는 과거 메시지 */
-async function loadForFilter() {
+async function loadForFilter(forceScroll = true) {
   if (filter.value === 'ALL') await chat.loadMessages({ stopIds: chat.nearIds })
   else await chat.loadMessages({ stopId: filter.value })
-  scrollBottom()
+  firstLoaded.value = true
+  scrollBottom(forceScroll)
 }
 /** 보고 있는 범위의 정류장 id 들 */
 const visibleIds = computed(() => (filter.value === 'ALL' ? chat.nearIds : [String(filter.value)]))
@@ -162,6 +174,32 @@ async function send(content) {
   if (!ok) toast('서버와 연결되지 않았어요. 잠시 후 다시 시도해 주세요')
   // 연타 방지: 서버 최소 간격과 맞춰 잠깐 잠근다
   setTimeout(() => { sending.value = false }, 600)
+}
+
+/**
+ * 실시간 연결.
+ * · 전체 토픽(남의 글, mine=false)을 받아 보고 있는 정류장만 목록에 넣는다
+ * · 내가 쓴 글은 서버가 작성자에게만 보내는 사본(onMineEcho)으로 오른쪽 말풍선이 된다
+ * · 끊겼다 다시 붙으면 그사이 올라온 글이 비므로 목록을 다시 받아온다
+ * · 토큰은 함수로 넘겨 재연결 때마다 최신 값을 쓴다 (로그인·재로그인 반영)
+ */
+function connectStomp() {
+  stomp.connect('/topic/chat/all', {
+    token: () => auth.token,
+    onMessage: (m) => {
+      const before = chat.messages.length
+      chat.push(m, visibleIds.value)
+      if (chat.messages.length !== before) scrollBottom()
+      chat.bumpCount(m.stopId, m.stopName) // 칩의 "새 글 수"는 받은 글로 바로 올린다 (서버 재조회 없이)
+    },
+    onError: onStompError,
+    onMine: onMineEcho,
+    onReconnect: () => {
+      const wasAtBottom = atBottom() // 과거 글을 읽는 중이었으면 복구 후에도 내리지 않는다
+      chat.loadActiveStops()
+      loadForFilter(wasAtBottom) // 끊긴 동안 놓친 글 복구
+    },
+  })
 }
 
 function onStompError(err) {
@@ -198,28 +236,31 @@ onMounted(async () => {
     }
   }
   chat.loadActiveStops()
-  // 위치: 1회 조회 → 주변 정류장 → 목록
-  const p = await geo.locate()
-  if (!p.fallback) {
-    pos.value = { lat: p.lat, lng: p.lng }
-    lastFetchAt = { ...pos.value }
-    await chat.loadNearStops(pos.value, radius.value)
+  // 글 읽기는 위치와 상관없다 — 정류장 모드는 위치를 기다리지 않고 바로 불러온다 (GPS 가 느려도 글이 보이게)
+  if (hereId.value) loadForFilter()
+  connectStomp()
+  // 위치: 1회 조회 → 주변 정류장 (글쓰기 권한·주변 모드 목록에 필요)
+  try {
+    const p = await geo.locate()
+    if (!p.fallback) {
+      pos.value = { lat: p.lat, lng: p.lng }
+      lastFetchAt = { ...pos.value }
+      await chat.loadNearStops(pos.value, radius.value)
+    }
+  } finally {
+    locating.value = false
   }
-  await loadForFilter()
+  // 주변 모드는 주변 정류장을 알아야 목록을 만들 수 있다
+  if (!hereId.value) await loadForFilter()
   geo.watch(onPosition)
-  // 실시간: 전체 토픽(남의 글 포함, mine=false)을 받아 보고 있는 정류장만 추가하고,
-  // 내가 쓴 글은 서버가 따로 보내 주는 사본(onMineEcho)으로 오른쪽 말풍선이 된다
-  stomp.connect('/topic/chat/all', (m) => {
-    const before = chat.messages.length
-    chat.push(m, visibleIds.value)
-    if (chat.messages.length !== before) scrollBottom()
-    chat.loadActiveStops()
-  }, auth.token, onStompError, onMineEcho)
 })
+// 로그인·로그아웃이 일어나면 그 토큰으로 다시 붙는다 (글쓰기 권한·내 글 판정이 토큰을 따른다)
+watch(() => auth.token, () => connectStomp())
+
 onBeforeUnmount(() => {
   stomp.disconnect()
   geo.stop()
-  chat.filter = null
+  chat.clearView() // 다음에 들어왔을 때 이전 위치의 글·정류장이 잠깐 보이지 않게
 })
 </script>
 
@@ -256,7 +297,10 @@ onBeforeUnmount(() => {
       <span class="daydiv">{{ filterName }} · 글은 {{ ttlHours }}시간 뒤 사라져요</span>
       <ChatBubble v-for="m in chat.messages" :key="m.id" :message="m" :here-stop-id="targetStop?.stopId || hereId" />
       <div v-if="!chat.messages.length" class="empty">
-        {{ chat.loading ? '불러오는 중…' : noNearStop ? '주변에 메시지를 작성할 수 있는 정류장이 없습니다' : `아직 ${filterName}에 올라온 글이 없어요` }}
+        {{ (!hereId && locating) ? '내 주변 정류장을 찾는 중이에요…'
+          : (chat.loading || !firstLoaded) ? '불러오는 중…'
+          : noNearStop ? '주변에 메시지를 작성할 수 있는 정류장이 없습니다'
+          : `아직 ${filterName}에 올라온 글이 없어요` }}
       </div>
     </div>
 

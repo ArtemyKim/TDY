@@ -233,7 +233,7 @@ Schedule = ScheduleInput + { "id", "createdAt" }
 - WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`(둘 다 `mine:false`); 전송 🔒 `/app/chat` `{ stopId, content, lat, lng }`
 - 보낸 사람에게는 같은 글을 `/user/queue/chat` 으로 한 번 더 보낸다 (`mine:true`). 브로드캐스트에는 작성자를 알 수 있는 값이 없으므로(익명, `userId` 비공개) 화면은 이 사본으로 "내 글"을 판단한다 — 닉네임·내용 비교 같은 추측을 쓰지 않는다
 - 규칙: 사용자 위치와 정류장 거리 ≤ **100m** 아니면 `CHAT_TOO_FAR`(전송 시점에 서버가 다시 계산, 좌표가 없으면 거부). 닉네임은 **(사용자, 정류장, 날짜)마다 랜덤 생성**(예: "파란우산")되어 같은 날 같은 정류장에서는 유지. 24시간 지난 글은 숨김(배치 삭제).
-- 입력 제한: 최대 **200자**(`tdy.chat.max-length`, 넘으면 `VALIDATION_ERROR`), 제어문자 제거 + `<` `>` 전각 변환. 도배 방지 — 연속 전송 최소 3초·분당 10건·같은 내용 60초(`tdy.chat.min-interval-seconds` / `max-per-minute` / `same-content-seconds`), 걸리면 `CHAT_TOO_FAST`
+- 입력 제한: 최대 **200자**(`tdy.chat.max-length`, 넘으면 `VALIDATION_ERROR`), 제어문자 제거 + `<` `>` 전각 변환. 도배 방지 — 연속 전송 최소 3초·분당 10건(사용자 단위), **같은 정류장에 같은 내용 60초**(사용자·정류장 단위 — 원탭 문구가 고정이라 옆 정류장에서는 막지 않는다) (`tdy.chat.min-interval-seconds` / `max-per-minute` / `same-content-seconds`), 걸리면 `CHAT_TOO_FAST`
 
 ```json
 ChatMessage = { "id","stopId","stopName","nickname","avatarColor","content","createdAt","mine":false }

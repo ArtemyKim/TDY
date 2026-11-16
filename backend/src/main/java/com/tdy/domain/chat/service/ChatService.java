@@ -51,8 +51,9 @@ public class ChatService {
     /** 도배 방지용 메모리 상태 (서버를 다시 켜면 초기화된다): 사용자별 최근 1분 전송 시각 */
     private final Map<Long, Deque<Instant>> sendTimes = new ConcurrentHashMap<>();
     /** 사용자별 마지막으로 보낸 내용과 그 시각 — 같은 내용 반복 전송 차단 */
-    private final Map<Long, String> lastContent = new ConcurrentHashMap<>();
-    private final Map<Long, Instant> lastContentAt = new ConcurrentHashMap<>();
+    /** 키는 "userId|stopId" — 같은 내용 판정은 정류장마다 따로 본다 */
+    private final Map<String, String> lastContent = new ConcurrentHashMap<>();
+    private final Map<String, Instant> lastContentAt = new ConcurrentHashMap<>();
 
     public ChatService(ChatMapper chatMapper, StopMapper stopMapper, TdyProperties props) {
         this.chatMapper = chatMapper;
@@ -100,7 +101,7 @@ public class ChatService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "메시지는 " + props.getChat().getMaxLength() + "자까지 쓸 수 있습니다.");
         }
-        checkRate(userId, content); // 도배·연타 방지 (원탭 메시지 포함)
+        checkRate(userId, stop.getStopId(), content); // 도배·연타 방지 (원탭 메시지 포함)
 
         ChatNickname nick = nicknameFor(userId, stop.getStopId(), TimeUtil.today());
         ChatMessage m = new ChatMessage();
@@ -130,9 +131,10 @@ public class ChatService {
      * 도배·연타 방지 (FR 익명 메신저 §9) — 최소 간격·분당 건수·같은 내용 반복을 본다.
      * 원탭 메시지도 같은 경로로 들어오므로 버튼 연타가 여기서 막힌다.
      */
-    public void checkRate(long userId, String content) {
+    public void checkRate(long userId, String stopId, String content) {
         Instant now = Instant.now();
         TdyProperties.Chat chat = props.getChat();
+        String sameKey = userId + "|" + stopId; // 같은 내용 판정은 정류장마다 따로 (원탭 문구가 고정이라 옆 정류장에서 막히면 안 된다)
         Deque<Instant> times = sendTimes.computeIfAbsent(userId, k -> new ArrayDeque<>());
         synchronized (times) {
             times.removeIf(t -> t.isBefore(now.minusSeconds(60)));
@@ -145,14 +147,14 @@ public class ChatService {
                 throw new BusinessException(ErrorCode.CHAT_TOO_FAST,
                         "1분에 " + chat.getMaxPerMinute() + "건까지 보낼 수 있어요.");
             }
-            Instant sameAt = lastContentAt.get(userId);
-            if (content.equals(lastContent.get(userId)) && sameAt != null
+            Instant sameAt = lastContentAt.get(sameKey);
+            if (content.equals(lastContent.get(sameKey)) && sameAt != null
                     && sameAt.isAfter(now.minusSeconds(chat.getSameContentSeconds()))) {
-                throw new BusinessException(ErrorCode.CHAT_TOO_FAST, "방금 보낸 것과 같은 내용이에요.");
+                throw new BusinessException(ErrorCode.CHAT_TOO_FAST, "이 정류장에 방금 보낸 것과 같은 내용이에요.");
             }
             times.addLast(now);
-            lastContent.put(userId, content);
-            lastContentAt.put(userId, now);
+            lastContent.put(sameKey, content);
+            lastContentAt.put(sameKey, now);
         }
     }
 

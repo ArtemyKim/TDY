@@ -3,6 +3,10 @@
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
 ## 작업 중 (미머지)
+- 2026-11-16 · **익명 메신저 점검 수정 5건(나머지)** — ① 새 글이 와도 과거 글을 읽는 중이면 스크롤을 내리지 않음(내 글은 항상 내림) ② 재연결 시 끊긴 동안 놓친 글 다시 받아오기 ③ 메시지마다 하던 `/chat/stops/active` 재조회를 없애고 칩 수를 로컬에서 증가 ④ 화면을 떠날 때 목록·주변 정류장 비우기(다시 들어올 때 이전 위치 글이 보이던 문제) ⑤ 재연결 때 최신 토큰 사용 + 로그인·로그아웃 시 재연결
+  · `composables/useStomp.js`(핸들러를 객체로, `beforeConnect`·`onReconnect` 추가) `stores/chat.js` `views/MessengerView.vue` / `docs/DESIGN.md`
+- 2026-11-16 · **익명 메신저 점검 수정 3건** — ① 글 목록이 GPS 응답(최대 8초)을 기다리던 것을 분리(정류장 모드는 바로 조회) ② 위치 확인 중에 "주변에 정류장이 없습니다"라고 단정하던 안내를 "찾는 중"으로 ③ 같은 내용 60초 차단이 정류장을 구분하지 않아 옆 정류장에서도 막히던 것을 (사용자·정류장) 단위로
+  · `ChatService.java` `ChatServiceRuleTest.java` / `views/MessengerView.vue` / `docs/API.md`
 - 2026-11-16 · **익명 메신저 "내 글" 판정 수정** — 내가 쓴 글이 왼쪽/오른쪽을 오가던 문제. 브로드캐스트는 익명이라 닉네임·내용으로 추측하던 것을, 서버가 작성자에게만 보내는 `/user/queue/chat` 사본(`mine:true`)으로 바꿈. 내 글은 항상 오른쪽, 남의 글은 항상 왼쪽
   · `ChatController.java` / `composables/useStomp.js` `stores/chat.js` `views/MessengerView.vue` / `docs/API.md` `docs/DESIGN.md`
 - 2026-11-14 · **스케줄러 일정 행에 수정·삭제 버튼** — 우클릭/꾹 누르기 메뉴에만 있던 수정·삭제를 행에 보이는 버튼(연필·휴지통)으로 꺼냄(메뉴는 그대로 둠). **경로를 안 고른 일정도 저장 가능**(저장 후 목록으로) · `SchedulesView.vue` `ScheduleEditView.vue` `utils/icons.js`
