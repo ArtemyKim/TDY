@@ -1,10 +1,12 @@
-<!-- Google 캘린더 연동 — 프로토타입(일정 스케줄러 · calsync)의 실제 연결 방식을 그대로 가져왔다.
-     브라우저에서 Google Identity Services(토큰 방식)로 로그인 → Calendar API(events.list, 앞으로 2주, 읽기 전용) → 일정 목록 →
-     고른 일정을 스케줄러 일정으로 가져온다(제목·날짜·시각·도착지; 출발지·경로는 수정 화면에서 채운다).
-     준비: Google Cloud 콘솔 → Calendar API 사용 설정 → OAuth 동의 화면(테스트 사용자에 본인 Gmail) → OAuth 클라이언트 ID(웹 애플리케이션),
-           '승인된 JavaScript 원본'에 이 사이트 주소(예: http://localhost:5173). 클라이언트 ID는 아래 입력칸에 넣으면 이 브라우저에 저장된다. -->
+<!-- 캘린더 연동 — Google 캘린더와 카카오 톡캘린더. 프로토타입(일정 스케줄러 · calsync)의 연결 방식을 따른다.
+     로그인 페이지로 이동했다가 이 화면으로 돌아오며 토큰을 받는다(팝업 없음) → 앞으로 2주 일정 목록 → 고른 일정을 스케줄러 일정으로 가져온다
+     (제목·날짜·시각·도착지; 출발지·경로는 수정 화면에서 채운다). 스케줄러에서 만든 일정을 캘린더에 등록·수정·삭제하는 것도 같은 로그인으로 한다.
+     캘린더에서 가져온 일정의 원본은 고치거나 지우지 않는다. 로그인·API 는 composables/useGcal.js · useKcal.js, 공통 동작은 calendarLink.js.
+     · Google: 클라이언트 ID 를 아래 입력칸에 넣는다(이 브라우저에 저장). 콘솔의 '승인된 리디렉션 URI'에 이 화면 주소, 범위 calendar.events.
+     · 카카오: 키는 서버(backend/application-local.yml 의 kakao-login-rest-key / kakao-login-client-secret). 콘솔의 리다이렉트 URI 에 이 화면 주소,
+       동의항목 talk_calendar. 권한 심사 전에는 카카오 앱 멤버 계정만 된다. 톡캘린더는 남의 서비스가 만든 일정의 제목·장소를 주지 않아 **시간만** 가져온다. -->
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import Checkbox from '@/components/common/Checkbox.vue'
@@ -14,198 +16,170 @@ import { useMapStore } from '@/stores/map'
 import { useToast } from '@/composables/useToast'
 import { search as searchApi } from '@/api/search'
 import { todayISO } from '@/utils/time'
+import { isHttp, REDIRECT_URI } from '@/composables/calendarLink'
+import { google, clientId, setClientId } from '@/composables/useGcal'
+import { kakao } from '@/composables/useKcal'
+import { nextLoginNeeded } from '@/composables/calendars'
 
 const router = useRouter()
 const schedules = useScheduleStore()
 const map = useMapStore()
 const { toast } = useToast()
 
-const SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly'
-const LS_CLIENT = 'tdy.gcal.clientId'
-const LS_CONNECTED = 'tdy.gcal.connected'
-const lsGet = (k) => { try { return localStorage.getItem(k) || '' } catch (e) { return '' } }
-const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch (e) { /* ignore */ } }
+/** 화면에 그릴 캘린더 (순서대로 카드 하나씩) */
+const cals = [
+  { link: google, name: 'Google 캘린더', who: '구글', color: '#4472B8', hours: '1시간',
+    desc: '구글 계정으로 로그인해 앞으로 2주 일정을 가져와요. 가져온 일정의 원본은 고치거나 지우지 않고, 스케줄러에서 직접 만든 일정만 구글 캘린더에 등록·수정·삭제해요.' },
+  { link: kakao, name: '카카오 톡캘린더', who: '카카오', color: '#E79A2E', hours: '6시간',
+    desc: '카카오계정으로 로그인해 스케줄러에서 만든 일정을 톡캘린더에 등록·수정·삭제해요. 톡캘린더는 카카오톡에서 만든 일정의 제목·장소를 알려 주지 않아서, 가져오기는 날짜·시각만 돼요.' },
+]
+/** 캘린더별 화면 상태. events: [{ id, title, date, time, loc, repeat, picked, note }] */
+const st = reactive(Object.fromEntries(cals.map((c) => [c.link.key, { busy: false, error: '', syncedAt: null, events: [], allDaySkipped: 0, importing: false }])))
+const S = (c) => st[c.link.key]
 
-const clientId = ref(lsGet(LS_CLIENT))
+const imported = (c) => schedules.importedIds(c.link.idField)
+const pickable = (c) => S(c).events.filter((e) => !imported(c).has(e.id))
+const pickedCount = (c) => pickable(c).filter((e) => e.picked).length
+
+/* ---------- Google 클라이언트 ID ---------- */
 const clientDraft = ref('')
 const editingId = ref(!clientId.value)
-const busy = ref(false)
-const error = ref('')
-const connected = ref(lsGet(LS_CONNECTED) === '1')
-const syncedAt = ref(null)
-const events = ref([]) // [{ id, title, date, time, loc, repeat, picked }]
-const allDaySkipped = ref(0)
-const importing = ref(false)
-let token = null
-let tokenClient = null
-let gisLoading = null
-
-const origin = typeof location !== 'undefined' ? location.origin : ''
-const isHttp = /^https?:$/.test(typeof location !== 'undefined' ? location.protocol : '')
-const imported = computed(() => schedules.importedGcalIds)
-const pickable = computed(() => events.value.filter((e) => !imported.value.has(e.id)))
-const pickedCount = computed(() => pickable.value.filter((e) => e.picked).length)
-
-/* ---------- 클라이언트 ID ---------- */
 function saveClient() {
   const v = clientDraft.value.trim()
   if (!/\.apps\.googleusercontent\.com$/.test(v)) return toast('…apps.googleusercontent.com 으로 끝나는 클라이언트 ID를 넣어 주세요')
-  clientId.value = v
-  lsSet(LS_CLIENT, v)
+  setClientId(v)
   editingId.value = false
-  tokenClient = null
   toast('클라이언트 ID를 저장했어요 · 이제 연결을 눌러 주세요')
 }
 function changeClient() { clientDraft.value = clientId.value; editingId.value = true }
 
-/* ---------- Google Identity Services ---------- */
-function loadGis() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve()
-  if (gisLoading) return gisLoading
-  gisLoading = new Promise((resolve, reject) => {
-    const s = document.createElement('script')
-    s.src = 'https://accounts.google.com/gsi/client'
-    s.async = true
-    s.onload = () => resolve()
-    s.onerror = () => { gisLoading = null; s.remove(); reject(new Error('script')) }
-    document.head.appendChild(s)
-  })
-  return gisLoading
+/* ---------- 로그인 (페이지 이동 방식) ---------- */
+function connect(c) {
+  S(c).error = ''
+  if (c.link === google && !clientId.value && isHttp) { editingId.value = true; return toast('먼저 OAuth 클라이언트 ID를 넣어 주세요') }
+  const err = c.link.connect()
+  if (err) S(c).error = err
+  else S(c).busy = true
 }
-function getTokenClient() {
-  if (tokenClient) return tokenClient
-  tokenClient = window.google.accounts.oauth2.initTokenClient({
-    client_id: clientId.value,
-    scope: SCOPE,
-    callback: (r) => {
-      if (r.error) { busy.value = false; error.value = r.error === 'access_denied' ? '권한을 허용하지 않았어요' : '로그인 오류: ' + r.error; return }
-      const g = window.google.accounts.oauth2
-      if (g.hasGrantedAllScopes && !g.hasGrantedAllScopes(r, SCOPE)) { busy.value = false; error.value = '캘린더 보기 권한에 체크해 주셔야 해요'; return }
-      token = r.access_token
-      fetchEvents()
-    },
-    error_callback: (e) => {
-      busy.value = false
-      error.value = e?.type === 'popup_failed_to_open' ? '팝업이 차단됐어요 · 브라우저에서 팝업을 허용해 주세요' : e?.type === 'popup_closed' ? '로그인 창을 닫았어요' : '로그인 오류'
-    },
-  })
-  return tokenClient
-}
-/** 연결(로그인) — 팝업 차단을 피하려면 클릭 핸들러 안에서 바로 토큰을 요청해야 한다 */
-async function connect() {
-  error.value = ''
-  if (!isHttp) { error.value = 'http(s) 주소로 열어야 구글 로그인이 돼요 (예: http://localhost:5173)'; return }
-  if (!clientId.value) { editingId.value = true; return toast('먼저 OAuth 클라이언트 ID를 넣어 주세요') }
-  if (!window.google?.accounts?.oauth2) {
-    toast('구글 로그인 준비 중이에요 · 잠시 후 다시 눌러 주세요')
-    loadGis().catch(() => { error.value = '구글 로그인 스크립트를 불러오지 못했어요 · 인터넷 연결을 확인해 주세요' })
-    return
+/** 화면을 열었을 때: 로그인에서 막 돌아왔으면 토큰을 받고, 로그인 전에 밀려 있던 등록·삭제를 먼저 캘린더에 반영한다.
+    일정 저장 중에 로그인하러 갔던 경우(after)는 그 화면으로 돌려보내고(다른 캘린더도 로그인이 필요하면 거기 먼저), 아니면 일정 목록을 읽는다 */
+async function onOpen() {
+  for (const c of cals) {
+    const r = await c.link.readRedirect()
+    if (!r) continue
+    if (r.error) { S(c).error = r.error; break }
+    S(c).busy = true
+    let res = { done: 0, failed: 0 }
+    try { res = await c.link.flushPending() } catch (e) { res.failed = 1 }
+    if (res.done) toast(`${c.link.label}에 반영했어요`)
+    else if (res.failed) toast(`${c.link.label}에 반영하지 못했어요 · 일정을 다시 저장해 주세요`)
+    if (r.after) {
+      const next = nextLoginNeeded()
+      if (next && !next.connect(r.after)) return // 다른 캘린더 로그인으로 이동 중
+      return router.replace(r.after)
+    }
+    break
   }
-  busy.value = true
-  getTokenClient().requestAccessToken({ prompt: token ? '' : 'consent' })
+  // 로그인이 살아 있는 캘린더는(방금 로그인했거나 다른 화면에 다녀온 경우) 바로 읽는다
+  for (const c of cals) if (c.link.hasToken() && !S(c).syncedAt) fetchEvents(c)
 }
-function disconnect() {
-  try { if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token, () => {}) } catch (e) { /* ignore */ }
-  token = null
-  connected.value = false
-  lsSet(LS_CONNECTED, '')
-  events.value = []
-  syncedAt.value = null
+function disconnect(c) {
+  c.link.disconnect()
+  Object.assign(S(c), { events: [], syncedAt: null, error: '' })
   toast('연결을 해제했어요 · 가져온 일정은 그대로 남아요')
 }
 
 /* ---------- 일정 읽기 (앞으로 2주, 시간이 있는 일정만) ---------- */
 const pad = (n) => String(n).padStart(2, '0')
-async function fetchEvents() {
-  busy.value = true
-  error.value = ''
+async function fetchEvents(c) {
+  const s = S(c)
+  s.busy = true
+  s.error = ''
   try {
-    const now = new Date(), max = new Date(now.getTime() + 14 * 864e5)
-    const q = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', timeMin: now.toISOString(), timeMax: max.toISOString(), maxResults: '250' })
-    const r = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?' + q, { headers: { Authorization: 'Bearer ' + token } })
-    const j = await r.json().catch(() => ({}))
-    if (!r.ok) {
-      const msg = j.error?.message || 'HTTP ' + r.status
-      if (r.status === 401) { token = null; throw new Error('로그인이 만료됐어요 · 다시 연결해 주세요') }
-      if (r.status === 403 && /has not been used|is disabled|not enabled/i.test(msg)) throw new Error('Google Calendar API가 꺼져 있어요 · 콘솔에서 사용 설정해 주세요')
-      throw new Error(msg)
-    }
-    let allDay = 0
-    const out = []
-    for (const it of j.items || []) {
-      if (it.status === 'cancelled') continue
-      if (!it.start?.dateTime) { if (it.start?.date) allDay++; continue }
-      const d = new Date(it.start.dateTime)
-      const loc = (it.location || '').trim()
-      out.push({
-        id: it.id,
-        title: it.summary || '(제목 없음)',
-        date: todayISO(d),
-        time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
-        loc,
-        repeat: !!it.recurringEventId,
-        picked: !!loc, // 장소가 있는 일정만 기본 선택
-        note: loc ? '' : '캘린더에 장소가 비어 있어요 · 가져온 뒤 도착지를 골라 주세요',
-      })
-    }
-    events.value = out
-    allDaySkipped.value = allDay
-    connected.value = true
-    lsSet(LS_CONNECTED, '1')
-    syncedAt.value = new Date()
-    toast(`Google 캘린더에서 일정 ${out.length}개를 찾았어요`)
+    const items = await c.link.listEvents()
+    s.allDaySkipped = items.filter((it) => it.allDay).length
+    s.events = items.filter((it) => !it.allDay && it.start).map((it) => ({
+      id: it.id,
+      title: it.title,
+      date: todayISO(it.start),
+      time: `${pad(it.start.getHours())}:${pad(it.start.getMinutes())}`,
+      loc: it.loc,
+      repeat: it.repeat,
+      picked: !!it.loc, // 장소가 있는 일정만 기본 선택
+      note: it.anonymous ? '톡캘린더가 제목·장소를 알려 주지 않아요 · 가져온 뒤 제목과 도착지를 채워 주세요'
+        : it.loc ? '' : '캘린더에 장소가 비어 있어요 · 가져온 뒤 도착지를 골라 주세요',
+    }))
+    c.link.markConnected()
+    s.syncedAt = new Date()
+    toast(`${c.name}에서 일정 ${s.events.length}개를 찾았어요`)
   } catch (e) {
-    error.value = e.message === 'Failed to fetch' ? '구글 서버에 연결하지 못했어요' : e.message
+    s.error = e.message
   } finally {
-    busy.value = false
+    s.busy = false
   }
 }
-function refresh() { if (token) fetchEvents(); else connect() }
+function refresh(c) { if (c.link.hasToken()) fetchEvents(c); else connect(c) }
 
-/* ---------- 가져오기: 장소 글자 → 통합 검색 첫 결과를 도착지로 ---------- */
+/* ---------- 가져오기: 장소 글자 → 통합 검색 첫 결과를 도착지로 ----------
+   구글 캘린더 장소는 지도에서 고르면 "서울역, 대한민국 서울특별시 용산구 한강대로 405" 처럼 "이름, 주소" 로 들어온다.
+   이 글자 그대로는 검색 결과가 0건이라(2026-11-13 확인) 이름 → 주소 → 원문 순으로 나눠서 찾는다 */
+function placeQueries(loc) {
+  const clean = (s) => s.replace(/대한민국|South Korea|Republic of Korea|\b\d{5}\b/gi, '').replace(/\s+/g, ' ').trim()
+  const parts = loc.split(/[,\n]/).map(clean).filter(Boolean)
+  return [...new Set([parts[0], parts.slice(1).join(' '), clean(loc.replace(/[,\n]/g, ' '))])].filter(Boolean)
+}
 async function resolvePlace(loc) {
   if (!loc) return null
-  try {
-    const r = await searchApi(loc, map.center.lat, map.center.lng)
-    const p = (r.places || [])[0]
-    if (p?.lat != null) return { name: p.name, lat: Number(p.lat), lng: Number(p.lng), type: 'PLACE' }
-    const s = (r.stops || [])[0]
-    if (s?.lat != null) return { name: `${s.name} 정류장`, lat: Number(s.lat), lng: Number(s.lng), type: 'STOP' }
-    const st = (r.stations || [])[0]
-    if (st?.lat != null) return { name: st.name, lat: Number(st.lat), lng: Number(st.lng), type: 'STATION' }
-  } catch (e) { /* 못 찾으면 비워 둔다 */ }
+  for (const q of placeQueries(loc)) {
+    try {
+      const r = await searchApi(q, map.center.lat, map.center.lng)
+      const p = (r.places || [])[0]
+      if (p?.lat != null) return { name: p.name, lat: Number(p.lat), lng: Number(p.lng), type: 'PLACE' }
+      const s = (r.stops || [])[0]
+      if (s?.lat != null) return { name: `${s.name} 정류장`, lat: Number(s.lat), lng: Number(s.lng), type: 'STOP' }
+      const st2 = (r.stations || [])[0]
+      if (st2?.lat != null) return { name: st2.name, lat: Number(st2.lat), lng: Number(st2.lng), type: 'STATION' }
+    } catch (e) { /* 이 검색어로 못 찾으면 다음 검색어 */ }
+  }
   return null
 }
-async function importPicked() {
-  const list = pickable.value.filter((e) => e.picked)
+async function importPicked(c) {
+  const list = pickable(c).filter((e) => e.picked)
   if (!list.length) return toast('가져올 일정을 골라 주세요')
-  importing.value = true
-  let n = 0, noPlace = 0
+  S(c).importing = true
+  let n = 0, noPlace = 0, failed = 0
   try {
     for (const [i, e] of list.entries()) {
       const to = await resolvePlace(e.loc)
-      if (!to) noPlace++
-      schedules.save({
-        title: e.title, color: SCHEDULE_COLORS[(i + 1) % SCHEDULE_COLORS.length], on: true,
-        date: e.date, time: e.time, from: null, to, itinerary: null, source: '', pre: null, lead: 5, src: 'google', gcalId: e.id,
-      })
-      n++
+      try {
+        await schedules.save({
+          title: e.title, color: SCHEDULE_COLORS[(i + 1) % SCHEDULE_COLORS.length], on: true,
+          date: e.date, time: e.time, from: null, to, itinerary: null, source: '', pre: null, lead: 5,
+          src: c.link.src, [c.link.idField]: e.id, gcalLoc: e.loc || null,
+        })
+        n++
+        if (!to) noPlace++
+      } catch (err) { failed++ }
     }
   } finally {
-    importing.value = false
+    S(c).importing = false
   }
-  toast(`일정 ${n}개를 가져왔어요${noPlace ? ` · ${noPlace}개는 도착지를 못 찾아 비워 뒀어요` : ''} · 각 일정에서 출발지와 경로를 골라 주세요`)
+  if (!n) return toast('일정을 저장하지 못했어요 · 잠시 뒤 다시 시도해 주세요')
+  toast(`일정 ${n}개를 가져왔어요${noPlace ? ` · ${noPlace}개는 도착지가 비어 있어요` : ''}${failed ? ` · ${failed}개는 저장 실패` : ''} · 각 일정에서 출발지와 경로를 골라 주세요`)
   router.push(`/schedules?date=${list[0].date}`)
 }
-const toggleAll = (on) => pickable.value.forEach((e) => (e.picked = on))
+const toggleAll = (c, on) => pickable(c).forEach((e) => (e.picked = on))
 const dateLabel = (iso) => { const d = new Date(iso + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()} ${['일', '월', '화', '수', '목', '금', '토'][d.getDay()]}` }
-const statusText = computed(() => {
-  if (busy.value) return '구글에서 불러오는 중…'
-  if (connected.value) return `연결됨${syncedAt.value ? ` · ${pad(syncedAt.value.getHours())}:${pad(syncedAt.value.getMinutes())} 동기화` : ' · 다시 불러오려면 새로고침'}`
-  return 'Google Calendar API · 읽기 전용'
-})
+function statusText(c) {
+  const s = S(c)
+  if (s.busy) return `${c.who}에서 불러오는 중…`
+  // 로그인(토큰)은 새로고침하거나 시간이 지나면 사라진다 — 예전에 연결했어도 이번에 읽은 적이 없으면 다시 불러와야 한다
+  if (c.link.connected.value) return s.syncedAt ? `연결됨 · ${pad(s.syncedAt.getHours())}:${pad(s.syncedAt.getMinutes())} 동기화` : '연결했던 계정 · 일정을 다시 불러와 주세요'
+  return c.link === google ? 'Google Calendar API · 가져오기 + 내 일정 등록' : '톡캘린더 API · 내 일정 등록 + 시간만 가져오기'
+}
 
-onMounted(() => { if (isHttp && clientId.value) loadGis().catch(() => {}) }) // 클릭 즉시 팝업을 띄울 수 있게 미리 로드
+// 이미 가져온 일정 표시(importedIds)를 위해 내 일정을 먼저 불러온다
+onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
 </script>
 
 <template>
@@ -215,71 +189,89 @@ onMounted(() => { if (isHttp && clientId.value) loadGis().catch(() => {}) }) // 
       <h1>캘린더 연동</h1>
     </div>
     <div class="scroll col" style="gap:12px;padding:4px 16px 24px">
-      <!-- Google 캘린더 카드 -->
-      <div class="card" style="gap:10px">
-        <div class="row" style="gap:12px">
-          <span class="gicon"><Icon name="cal" color="#4472B8" :size="20" /></span>
-          <span class="col" style="flex:1;min-width:0;gap:2px">
-            <span style="font-size:15px;font-weight:800">Google 캘린더</span>
-            <span style="font-size:12px" :style="connected ? 'color:#5C6A55;font-weight:700' : 'color:var(--sub)'">{{ statusText }}</span>
-          </span>
-          <span v-if="busy" style="font-size:12px;color:var(--sub);flex-shrink:0">잠시만요</span>
-          <div v-else-if="connected" class="row" style="gap:6px;flex-shrink:0">
-            <button type="button" class="iconbtn" aria-label="다시 불러오기" style="width:36px;height:36px;background:var(--surf)" @click="refresh"><Icon name="refresh" /></button>
-            <button type="button" class="sbtn" @click="disconnect">연결 해제</button>
-          </div>
-          <button v-else type="button" class="pbtn" @click="connect">구글 로그인</button>
-        </div>
-        <span style="font-size:12px;color:var(--sub);line-height:1.5">구글 계정으로 로그인해 앞으로 2주 일정을 가져와요. 캘린더의 일정을 고치거나 지우지 않아요.</span>
-
-        <!-- 클라이언트 ID 설정 -->
-        <div v-if="!isHttp" class="note warn"><b>http 주소로 열어야 돼요.</b> 파일로 직접 연 상태에서는 구글 로그인이 막혀요. <code>http://localhost:5173</code> 으로 여세요.</div>
-        <div v-else-if="editingId" class="note col" style="gap:8px">
-          <label for="gcid" style="font-size:12px;font-weight:700;color:var(--body)">OAuth 클라이언트 ID</label>
-          <div class="row" style="gap:6px">
-            <input id="gcid" v-model="clientDraft" class="inp" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false" @keydown.enter.prevent="saveClient" />
-            <button type="button" class="pbtn" style="height:40px" @click="saveClient">저장</button>
-            <button v-if="clientId" type="button" class="sbtn" style="height:40px" @click="editingId = false">취소</button>
-          </div>
-          <span style="font-size:11px;color:var(--sub);line-height:1.6">
-            Google Cloud 콘솔 → API 및 서비스 → <b>Google Calendar API 사용 설정</b> → OAuth 동의 화면(테스트 사용자에 본인 Gmail 추가) → 사용자 인증 정보 → <b>OAuth 클라이언트 ID(웹 애플리케이션)</b>.<br />
-            '승인된 JavaScript 원본'에 <b class="num" style="color:var(--navy)">{{ origin }}</b> 을 넣어 주세요. ID는 이 브라우저에만 저장돼요.
-          </span>
-        </div>
-        <div v-else class="row note" style="gap:8px;font-size:11px;color:var(--sub)">
-          <span class="ellipsis" style="flex:1;min-width:0">클라이언트 ID {{ clientId.slice(0, 14) }}… · 원본 {{ origin }}</span>
-          <button type="button" style="color:var(--primary);font-weight:700;flex-shrink:0" @click="changeClient">변경</button>
-        </div>
-        <div v-if="error" class="row note warn" style="gap:8px;align-items:flex-start"><Icon name="warn" /><span style="flex:1">{{ error }}</span></div>
-        <span v-if="connected && events.length" style="font-size:11px;color:var(--cap);line-height:1.5">앞으로 2주 일정을 읽었어요{{ allDaySkipped ? ` · 시간이 없는 종일 일정 ${allDaySkipped}개는 뺐어요` : '' }}. 로그인은 1시간 유지되고, 그 뒤 새로 불러올 때 구글 창이 잠깐 떠요.</span>
-      </div>
-
-      <!-- 가져올 일정 -->
-      <template v-if="connected && events.length">
-        <div class="row" style="justify-content:space-between;padding:4px 2px 0">
-          <span style="font-size:13px;font-weight:800">가져올 일정 <span style="font-weight:400;color:var(--sub)">· {{ pickedCount }}/{{ pickable.length }}</span></span>
-          <span class="row" style="gap:10px;font-size:12px;font-weight:700;color:var(--primary)">
-            <button type="button" @click="toggleAll(true)">모두 선택</button><button type="button" style="color:var(--sub)" @click="toggleAll(false)">해제</button>
-          </span>
-        </div>
-        <div class="card" style="padding:0;gap:0;overflow:hidden">
-          <button v-for="e in events" :key="e.id" type="button" class="row evrow" :class="{ done: imported.has(e.id) }" :disabled="imported.has(e.id)" @click="e.picked = !e.picked">
-            <Checkbox v-if="!imported.has(e.id)" :on="e.picked" />
-            <span v-else class="donechk"><Icon name="check" color="#3CA370" /></span>
+      <template v-for="c in cals" :key="c.link.key">
+        <!-- 캘린더 카드 -->
+        <div class="card" style="gap:10px">
+          <div class="row" style="gap:12px">
+            <span class="gicon"><Icon name="cal" :color="c.color" :size="20" /></span>
             <span class="col" style="flex:1;min-width:0;gap:2px">
-              <span class="row" style="gap:6px"><span class="ellipsis" style="font-size:14px;font-weight:700">{{ e.title }}</span><Pill v-if="e.repeat" bg="#DCE3F0" color="#4472B8" pill-style="padding:1px 6px;font-size:10px">반복</Pill></span>
-              <span class="num" style="font-size:12px;color:var(--sub)">{{ dateLabel(e.date) }} {{ e.time }}{{ e.loc ? ' · ' + e.loc : '' }}</span>
-              <span v-if="imported.has(e.id)" style="font-size:11px;color:#3CA370">이미 가져온 일정이에요</span>
-              <span v-else-if="e.note" style="font-size:11px;color:var(--cap)">{{ e.note }}</span>
+              <span style="font-size:15px;font-weight:800">{{ c.name }}</span>
+              <span style="font-size:12px" :style="c.link.connected.value ? 'color:#5C6A55;font-weight:700' : 'color:var(--sub)'">{{ statusText(c) }}</span>
             </span>
-          </button>
+            <span v-if="S(c).busy" style="font-size:12px;color:var(--sub);flex-shrink:0">잠시만요</span>
+            <div v-else-if="c.link.connected.value" class="row" style="gap:6px;flex-shrink:0">
+              <button v-if="!S(c).syncedAt" type="button" class="pbtn" @click="refresh(c)">일정 불러오기</button>
+              <button v-else type="button" class="iconbtn" aria-label="다시 불러오기" style="width:36px;height:36px;background:var(--surf)" @click="refresh(c)"><Icon name="refresh" /></button>
+              <button type="button" class="sbtn" @click="disconnect(c)">연결 해제</button>
+            </div>
+            <button v-else type="button" class="pbtn" @click="connect(c)">{{ c.who }} 로그인</button>
+          </div>
+          <span style="font-size:12px;color:var(--sub);line-height:1.5">{{ c.desc }}</span>
+
+          <div v-if="!isHttp" class="note warn"><b>http 주소로 열어야 돼요.</b> 파일로 직접 연 상태에서는 로그인이 막혀요. <code>http://localhost:5173</code> 으로 여세요.</div>
+          <!-- Google: 클라이언트 ID 설정 -->
+          <template v-else-if="c.link === google">
+            <div v-if="editingId" class="note col" style="gap:8px">
+              <label for="gcid" style="font-size:12px;font-weight:700;color:var(--body)">OAuth 클라이언트 ID</label>
+              <div class="row" style="gap:6px">
+                <input id="gcid" v-model="clientDraft" class="inp" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false" @keydown.enter.prevent="saveClient" />
+                <button type="button" class="pbtn" style="height:40px" @click="saveClient">저장</button>
+                <button v-if="clientId" type="button" class="sbtn" style="height:40px" @click="editingId = false">취소</button>
+              </div>
+              <span style="font-size:11px;color:var(--sub);line-height:1.6">
+                Google Cloud 콘솔 → API 및 서비스 → <b>Google Calendar API 사용 설정</b> → OAuth 동의 화면(테스트 사용자에 본인 Gmail 추가, 범위에 calendar.events) → 사용자 인증 정보 → <b>OAuth 클라이언트 ID(웹 애플리케이션)</b>.<br />
+                <b>'승인된 리디렉션 URI'</b>에 <b class="num" style="color:var(--navy)">{{ REDIRECT_URI }}</b> 을 넣어 주세요. ID는 이 브라우저에만 저장돼요.
+              </span>
+            </div>
+            <div v-else class="row note" style="gap:8px;font-size:11px;color:var(--sub)">
+              <span class="ellipsis" style="flex:1;min-width:0">클라이언트 ID {{ clientId.slice(0, 14) }}… · 리디렉션 URI {{ REDIRECT_URI }}</span>
+              <button type="button" style="color:var(--primary);font-weight:700;flex-shrink:0" @click="changeClient">변경</button>
+            </div>
+          </template>
+          <!-- 카카오: 키는 서버 설정 -->
+          <div v-else-if="!c.link.configured()" class="note warn">
+            <b>서버에 카카오 로그인 키가 없어요.</b> <code>backend/application-local.yml</code> 의 <code>kakao-login-rest-key</code>(REST API 키)와 <code>kakao-login-client-secret</code>(클라이언트 시크릿 코드)를 채우고 백엔드를 다시 켜 주세요.
+            카카오 디벨로퍼스의 리다이렉트 URI 는 <b class="num" style="color:var(--navy)">{{ REDIRECT_URI }}</b> 이에요.
+          </div>
+          <div v-else class="note" style="font-size:11px;color:var(--sub)">리다이렉트 URI {{ REDIRECT_URI }} · 권한 심사 전에는 카카오 앱 멤버 계정만 쓸 수 있어요</div>
+
+          <div v-if="S(c).error" class="row note warn" style="gap:8px;align-items:flex-start"><Icon name="warn" /><span style="flex:1">{{ S(c).error }}</span></div>
+          <span v-if="c.link.connected.value && S(c).events.length" style="font-size:11px;color:var(--cap);line-height:1.5">앞으로 2주 일정을 읽었어요{{ S(c).allDaySkipped ? ` · 시간이 없는 종일 일정 ${S(c).allDaySkipped}개는 뺐어요` : '' }}. 로그인은 {{ c.hours }} 유지되고, 그 뒤 새로 불러올 때 {{ c.who }} 창이 잠깐 떠요.</span>
         </div>
-        <button type="button" class="btn p" style="height:50px;border-radius:14px" :disabled="!pickedCount || importing" @click="importPicked">
-          {{ importing ? '장소를 찾는 중…' : `선택한 ${pickedCount}개 가져오기` }}
-        </button>
-        <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">가져온 일정은 캘린더의 시각을 <b>출발 시각</b>으로, 장소를 <b>도착지</b>로 둬요. 일정을 열어 출발지와 경로를 고르면 지도에 표시돼요.</p>
+
+        <!-- 가져올 일정 -->
+        <template v-if="c.link.connected.value && S(c).events.length">
+          <div class="row" style="justify-content:space-between;padding:4px 2px 0">
+            <span style="font-size:13px;font-weight:800">{{ c.name }}에서 가져올 일정 <span style="font-weight:400;color:var(--sub)">· {{ pickedCount(c) }}/{{ pickable(c).length }}</span></span>
+            <span class="row" style="gap:10px;font-size:12px;font-weight:700;color:var(--primary)">
+              <button type="button" @click="toggleAll(c, true)">모두 선택</button><button type="button" style="color:var(--sub)" @click="toggleAll(c, false)">해제</button>
+            </span>
+          </div>
+          <div class="card" style="padding:0;gap:0;overflow:hidden">
+            <button v-for="e in S(c).events" :key="e.id" type="button" class="row evrow" :class="{ done: imported(c).has(e.id) }" :disabled="imported(c).has(e.id)" @click="e.picked = !e.picked">
+              <Checkbox v-if="!imported(c).has(e.id)" :on="e.picked" />
+              <span v-else class="donechk"><Icon name="check" color="#3CA370" /></span>
+              <span class="col" style="flex:1;min-width:0;gap:2px">
+                <span class="row" style="gap:6px"><span class="ellipsis" style="font-size:14px;font-weight:700">{{ e.title }}</span><Pill v-if="e.repeat" bg="#DCE3F0" color="#4472B8" pill-style="padding:1px 6px;font-size:10px">반복</Pill></span>
+                <span class="num" style="font-size:12px;color:var(--sub)">{{ dateLabel(e.date) }} {{ e.time }}{{ e.loc ? ' · ' + e.loc : '' }}</span>
+                <span v-if="imported(c).has(e.id)" style="font-size:11px;color:#3CA370">이미 스케줄러에 있는 일정이에요</span>
+                <span v-else-if="e.note" style="font-size:11px;color:var(--cap)">{{ e.note }}</span>
+              </span>
+            </button>
+          </div>
+          <button type="button" class="btn p" style="height:50px;border-radius:14px" :disabled="!pickedCount(c) || S(c).importing" @click="importPicked(c)">
+            {{ S(c).importing ? '가져오는 중…' : `선택한 ${pickedCount(c)}개 가져오기` }}
+          </button>
+          <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">가져온 일정은 캘린더의 시각을 <b>출발 시각</b>으로, 장소를 <b>도착지</b>로 둬요. 일정을 열어 출발지와 경로를 고르면 지도에 표시돼요.</p>
+        </template>
+        <!-- 이번에 아직 읽지 않았으면 "일정 없음"이 아니라 다시 불러오라고 안내 (토큰은 새로고침하면 사라짐) -->
+        <div v-else-if="c.link.connected.value && !S(c).syncedAt && !S(c).busy" class="card" style="font-size:13px;color:var(--sub);line-height:1.5">
+          {{ c.who }} 로그인은 {{ c.hours }}이 지나거나 새로고침하면 끊겨요. 위의 <b>일정 불러오기</b>를 누르면 {{ c.who }} 로그인을 거쳐 앞으로 2주 일정을 다시 읽어 와요.
+        </div>
+        <div v-else-if="c.link.connected.value && !S(c).busy" class="card" style="font-size:13px;color:var(--sub);line-height:1.5">
+          앞으로 2주 안에 시간이 정해진 일정이 없어요.{{ S(c).allDaySkipped ? ` 시간이 없는 종일 일정 ${S(c).allDaySkipped}개는 가져올 수 없어 뺐어요.` : '' }}{{ c.link === google ? ' 기본 캘린더의 일정만 읽어요.' : '' }}
+        </div>
       </template>
-      <div v-else-if="connected && !busy" class="card" style="font-size:13px;color:var(--sub);line-height:1.5">앞으로 2주 안에 시간이 정해진 일정이 없어요.</div>
     </div>
   </div>
 </template>

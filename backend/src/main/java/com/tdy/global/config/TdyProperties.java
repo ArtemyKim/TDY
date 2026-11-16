@@ -69,6 +69,9 @@ public class TdyProperties {
         private String seoulSubwayKey = "";
         private String tmapKey = "";
         private String kakaoRestKey = "";
+        /** 톡캘린더 연동용 카카오 로그인 앱의 REST API 키(= OAuth client_id)와 클라이언트 시크릿. 경로 탐색 키(kakaoRestKey)와 다른 앱이어도 된다 */
+        private String kakaoLoginRestKey = "";
+        private String kakaoLoginClientSecret = "";
         public String getGyeonggiKey() { return gyeonggiKey; }
         public void setGyeonggiKey(String gyeonggiKey) { this.gyeonggiKey = gyeonggiKey; }
         public String getSeoulKey() { return seoulKey; }
@@ -81,6 +84,11 @@ public class TdyProperties {
         public String getKakaoRestKey() { return kakaoRestKey; }
         public void setKakaoRestKey(String kakaoRestKey) { this.kakaoRestKey = kakaoRestKey; }
         public boolean hasKakaoRestKey() { return !isBlank(kakaoRestKey); }
+        public String getKakaoLoginRestKey() { return kakaoLoginRestKey; }
+        public void setKakaoLoginRestKey(String kakaoLoginRestKey) { this.kakaoLoginRestKey = kakaoLoginRestKey; }
+        public boolean hasKakaoLoginRestKey() { return !isBlank(kakaoLoginRestKey); }
+        public String getKakaoLoginClientSecret() { return kakaoLoginClientSecret; }
+        public void setKakaoLoginClientSecret(String kakaoLoginClientSecret) { this.kakaoLoginClientSecret = kakaoLoginClientSecret; }
         public boolean hasSeoulSubwayKey() { return !isBlank(seoulSubwayKey); }
     }
 

@@ -2,6 +2,17 @@
 
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
+- 2026-11-13 · 기능: **카카오 톡캘린더 연동** — 스케줄러 일정을 톡캘린더에 등록·수정·삭제, 가져오기는 날짜·시각만(카카오가 제목·장소를 주지 않음). 키는 `application-local.yml` 의 `kakao-login-rest-key`·`kakao-login-client-secret`, 앱 멤버 계정만 사용 가능. 구글·카카오 공통 부분을 `calendarLink.js` 로 분리 · `V6__schedules_kakao.sql`, `KakaoLoginClient.java`, `POST /api/kakao/token`, `composables/useKcal.js`·`calendars.js`·`calendarLink.js`, `ScheduleSyncView.vue`
+- 2026-11-13 · 기능: 스케줄러에서 만든 일정을 **구글 캘린더에 등록·수정·삭제**("Google 캘린더에도 등록" 토글). 권한 범위가 읽기 전용 → `calendar.events` 로 바뀌어 다시 동의 필요. 구글에서 가져온 일정 원본은 건드리지 않음 · `composables/useGcal.js`, `ScheduleEditView.vue`, `SchedulesView.vue`, `ScheduleSyncView.vue`
+- 2026-11-13 · 수정: 캘린더 연동 화면을 다시 열면 일정을 읽지도 않고 "연결됨 · 일정이 없어요"로 보이던 문제 → "일정 불러오기" 버튼과 안내로 · `ScheduleSyncView.vue`
+- 2026-11-13 · 기능: 스케줄러 일정을 브라우저 저장에서 **계정별 서버 저장**으로(다른 PC 에서도 같은 일정, 탈퇴 시 삭제). 예전 브라우저 일정은 처음 열 때 그 계정으로 옮김 · `V5__schedules.sql`, `domain/schedule/`, `/api/schedules`, `stores/schedule.js`
+- 2026-11-13 · 수정: 스케줄러(`/schedules/*`)를 루틴·즐겨찾기처럼 로그인해야 들어가게 · `router/index.js`, `NavRail.vue`, `SideDrawer.vue`
+- 2026-11-13 · 수정: 구글 캘린더 장소가 "이름, 주소" 형식이면 도착지를 못 찾던 문제(이름 → 주소 → 원문 순으로 검색), 장소 원문을 일정 수정 화면에 표시 · `ScheduleSyncView.vue`, `ScheduleEditView.vue`
+- 2026-11-13 · Google 캘린더 로그인을 팝업에서 페이지 이동 방식으로 변경(팝업에서 토큰이 전달되지 않던 문제). 콘솔에 "승인된 리디렉션 URI" `…/schedules/sync` 등록 필요 · `ScheduleSyncView.vue`
+- 2026-11-13 · 수정: PC 에서 정류장을 연달아 눌러도 왼쪽 패널이 처음 정류장에 머물던 문제(id 변경 시 다시 불러오기), 화장실 카드를 PC 에서 지도 왼쪽 아래 카드로 · `StopDetailView.vue`, `desktop.css`
+- 2026-11-13 · WC 마커를 누르면 화장실 정보 카드(이름·종류·개방시간·주소·출처) 표시, 이례상황 팝업과 번갈아 열림 · `ToiletPopup.vue`, `MapMarkers.vue`, `MapView.vue`
+- 2026-11-13 · 정류장 300m 안 공중·개방화장실 13,388곳(서울·경기)을 지도에 "WC" 토글로 표시, 같은 좌표는 묶어서 개수 표시 · `build_toilets.py`, `V4__toilets.sql`, `/api/toilets`, `MapMarkers.vue`, `MapView.vue`
+
 ## v0.1 — 2026-11-13 · GitHub 첫 공유본 (PC 웹 버전)
 
 ### 들어 있는 기능

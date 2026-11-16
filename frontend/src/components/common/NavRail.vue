@@ -31,6 +31,7 @@ function isActive(it) {
 function go(it) {
   if (it.to === '/routines' && !auth.isLoggedIn) return router.push('/login?next=/routines')
   if (it.to === '/favorites' && !auth.isLoggedIn) return router.push('/login?next=/favorites')
+  if (it.to === '/schedules' && !auth.isLoggedIn) return router.push('/login?next=/schedules')
   router.push(it.to)
 }
 function logout() {
