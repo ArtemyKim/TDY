@@ -18,8 +18,9 @@ npm run preview          # 빌드 결과 미리보기 (PWA 테스트는 preview 
 ## 2. 설정 — 프론트엔드에는 키가 없습니다
 
 **모든 키·비밀번호는 `backend/application-local.yml` 한 파일에서 관리합니다.**
-TMAP 지도 앱키도 거기에 넣으면 앱 시작 시 `GET /api/config/public` 으로 받아 옵니다 (`src/composables/useTmap.js`).
-그래서 지도를 보려면 백엔드가 켜져 있어야 합니다. 키가 없으면 지도 자리에 "TMAP 앱키를 설정하면 지도가 표시됩니다" 안내가 뜨고, 시트·카드는 그대로 동작합니다.
+지도 키도 거기에 넣으면 앱 시작 시 `GET /api/config/public` 으로 받아 옵니다 (`src/composables/useMap.js`).
+지도는 TMAP(`tmap-key`) 또는 카카오맵(`kakao-js-key`) 중 서버 설정 `tdy.api.map-provider` 가 고른 쪽이 뜹니다 — 래퍼는 `useTmap.js` / `useKakaoMap.js`, 화면은 `useMap.js` 만 씁니다.
+그래서 지도를 보려면 백엔드가 켜져 있어야 합니다. 키가 없으면 지도 자리에 "TMAP 앱키를 설정하면 지도가 표시됩니다" 같은 안내가 뜨고, 시트·카드는 그대로 동작합니다.
 
 | 변수 | 설명 | 기본값 |
 | --- | --- | --- |

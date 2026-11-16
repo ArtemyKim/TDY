@@ -15,6 +15,8 @@ import com.tdy.domain.stop.mapper.StopMapper;
 import com.tdy.global.config.TdyProperties;
 import com.tdy.domain.transit.service.LegMatcher;
 import com.tdy.infra.external.gyeonggi.GyeonggiBusClient;
+import com.tdy.infra.external.kakao.KakaoGeocodeClient;
+import com.tdy.infra.external.kakao.KakaoPoiClient;
 import com.tdy.infra.external.kakao.KakaoTransitClient;
 import com.tdy.infra.external.mock.MockBusClient;
 import com.tdy.infra.external.mock.MockGeocodeClient;
@@ -35,7 +37,7 @@ import com.tdy.infra.external.tmap.TmapTransitClient;
  * - 지하철: SEOUL_SUBWAY_KEY 있으면 SeoulSubwayClient, 없으면 MockSubwayClient
  * - 경로탐색: tdy.transit.provider=kakao(기본) 이고 카카오 REST 키가 있으면 KakaoTransitClient, provider=tmap 이고 TMAP 키가 있으면 TMAP,
  *   둘 다 아니면 Mock (MockTransitClient 는 실패 시 폴백용으로 항상 빈으로 둔다)
- * - POI/역지오코딩: TMAP_APP_KEY 있으면 TMAP, 없으면 Mock (지도·장소 검색은 계속 TMAP)
+ * - POI/역지오코딩: tdy.api.search-provider (kakao | tmap). 비면 카카오 REST 키가 있으면 카카오, 없으면 TMAP, 둘 다 없으면 Mock
  * /api/health 의 dataSource 는 버스 기준(MOCK | LIVE)으로 표시한다.
  */
 @Configuration
@@ -102,14 +104,23 @@ public class ExternalClientConfig {
 
     @Bean
     public GeocodeClient geocodeClient(TdyProperties props, RestClient externalRestClient, ObjectMapper om) {
-        if (props.getApi().hasTmapKey()) return new TmapGeocodeClient(externalRestClient, om, props);
-        return new MockGeocodeClient();
+        return switch (props.getApi().effectiveSearchProvider()) {
+            case "kakao" -> new KakaoGeocodeClient(externalRestClient, om, props);
+            case "tmap" -> new TmapGeocodeClient(externalRestClient, om, props);
+            default -> new MockGeocodeClient();
+        };
     }
 
+    /** 장소 검색 — 앱 검색창과 SPATIC 집회 지명의 좌표 찾기가 같이 쓴다. 다른 회사 검색을 붙이려면 PoiClient 구현체를 만들고 여기에 분기를 추가 */
     @Bean
     public PoiClient poiClient(TdyProperties props, RestClient externalRestClient, ObjectMapper om) {
-        if (props.getApi().hasTmapKey()) return new TmapPoiClient(externalRestClient, om, props);
-        return new MockPoiClient();
+        String provider = props.getApi().effectiveSearchProvider();
+        log.info("[장소 검색] {} (tdy.api.search-provider)", provider);
+        return switch (provider) {
+            case "kakao" -> new KakaoPoiClient(externalRestClient, om, props);
+            case "tmap" -> new TmapPoiClient(externalRestClient, om, props);
+            default -> new MockPoiClient();
+        };
     }
 
     /** 행진 경유지를 보행로로 잇는 도보 경로 (SPATIC 이례상황, FR-11). 카카오 REST 키가 없으면 직선 대체 */

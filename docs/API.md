@@ -1,6 +1,6 @@
 # 탈때야(TDY) v3 API 계약서
 
-v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), 루틴은 **장소 → 장소 + 선택한 경로 스냅샷**. 지도·장소 검색·역지오코딩은 TMAP 유지.
+v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), 루틴은 **장소 → 장소 + 선택한 경로 스냅샷**. 지도는 TMAP 또는 카카오맵(`tdy.api.map-provider`), 장소 검색·역지오코딩은 카카오 또는 TMAP(`tdy.api.search-provider`, 기본은 카카오 REST 키가 있으면 카카오).
 
 프로토타입(`docs/prototype.html`, 20개 화면) 기준으로 다시 설계한 계약. 백엔드(Spring Boot)와 프론트엔드(Vue)가 **반드시 같이 따른다.**
 바꿀 때는 이 문서 → 양쪽 코드 순서.
@@ -14,7 +14,7 @@ v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), �
 | Method | Path | 응답 |
 | --- | --- | --- |
 | GET | `/health` | `{ status, dataSource:"MOCK"\|"LIVE", push:"ENABLED"\|"LOG_ONLY", transit:"TMAP"\|"MOCK", modelVersion, catalog:{routes,stops,routeStops,incidents}, serverTime }` |
-| GET | `/config/public` | `{ tmapAppKey, chatRadiusM:100, chatTtlHours:24, kakaoLoginClientId }` 브라우저 공개값만 (`kakaoLoginClientId` = 톡캘린더 연동용 카카오 로그인 REST 키, 비면 연동 꺼짐) |
+| GET | `/config/public` | `{ mapProvider:"tmap"\|"kakao", tmapAppKey, kakaoJsKey, kakaoLoginClientId, chatRadiusM:100, chatTtlHours:24 }` 브라우저 공개값만. `mapProvider` = 프론트가 띄울 지도 — `tdy.api.map-provider` 에 적은 쪽의 키가 있으면 그쪽, 아니면 키가 있는 쪽(둘 다 있으면 tmap). `kakaoLoginClientId` = 톡캘린더 연동용 카카오 로그인 REST 키, 비면 연동 꺼짐 |
 
 ## 1. 계정 (로그인·회원가입·비밀번호 찾기·설정 화면)
 | Method | Path | Body | 응답 |
@@ -40,7 +40,7 @@ User = { "id":1, "loginId":"kim", "nickname":"김탈때", "email":"k@x.com", "ro
 | Method | Path | Query | 응답 |
 | --- | --- | --- | --- |
 | GET | `/search` | `q`, `lat`,`lng`(거리순) | `{ routes:Route[], stops:Stop[], stations:Station[], places:Place[] }` 각 최대 20 |
-| GET | `/geocode/reverse` | `lat`,`lng` | `{ address, nearestStop: Stop\|null }` "지도에서 직접 찍기" 안내문. TMAP 키 없으면 address = "위도,경도" |
+| GET | `/geocode/reverse` | `lat`,`lng` | `{ address, nearestStop: Stop\|null }` "지도에서 직접 찍기" 안내문. 카카오 REST 키·TMAP 키가 둘 다 없으면 address = "위도,경도" |
 | GET 🔒 | `/recent-searches` | | `RecentSearch[]` 최근 10건 (비회원은 localStorage) |
 | POST 🔒 | `/recent-searches` | `{ targetType:"ROUTE"\|"STOP"\|"STATION"\|"PLACE", targetId?, name, sub?, lat?, lng? }` | `201` |
 | DELETE 🔒 | `/recent-searches/{id}` · `/recent-searches` (전체) | | `204` |

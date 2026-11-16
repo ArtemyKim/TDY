@@ -2,6 +2,15 @@
 
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
+## v0.2 — 2026-11-13 · 실시간 인파 (서울시 실시간 도시데이터)
+- 서울시 주요 장소 **121곳 전체**를 30분마다 조회해 **"붐빔"인 곳만 이례상황 종류 "인파"(CROWD)** 로 지도에 표시
+  - 장소 코드 POI001~POI140 을 차례로 조회 (이름 목록 불필요). 두 회차 연속 안 읽히는 번호는 없는 번호로 보고 그날은 건너뜀
+  - 호출 수: 121곳 × 48회 ≈ 하루 5,800번. `citydata-poll-minutes`(간격), `citydata-daily-max-calls`(상한)로 조절
+  - 붐빔 + 주변 도로 서행·정체 → "승차 혼잡 + 지연 가능", 붐빔 + 원활 → "승차 혼잡". 지연 분은 표시하지 않음
+  - 영향 범위: 서울시가 그 장소에 묶은 정류장들을 덮는 원 (250~800m)
+  - 인파는 **우회 추천에 쓰지 않음** (도로를 막는 이례상황만 경로를 바꿈)
+- 파일: `batch/CitydataCollectJob`, `domain/incident/citydata/*`, 설정 `tdy.incident.citydata-*` (키가 비면 topis-key 사용)
+- 확인 필요: 응답 필드 이름·장소 코드 조회는 서울시 안내 기준으로 작성 — 서버 로그 `[도시데이터] 장소 N곳 확인` 줄에서 N이 121 근처인지 확인
 - 2026-11-13 · 기능: **카카오 톡캘린더 연동** — 스케줄러 일정을 톡캘린더에 등록·수정·삭제, 가져오기는 날짜·시각만(카카오가 제목·장소를 주지 않음). 키는 `application-local.yml` 의 `kakao-login-rest-key`·`kakao-login-client-secret`, 앱 멤버 계정만 사용 가능. 구글·카카오 공통 부분을 `calendarLink.js` 로 분리 · `V6__schedules_kakao.sql`, `KakaoLoginClient.java`, `POST /api/kakao/token`, `composables/useKcal.js`·`calendars.js`·`calendarLink.js`, `ScheduleSyncView.vue`
 - 2026-11-13 · 기능: 스케줄러에서 만든 일정을 **구글 캘린더에 등록·수정·삭제**("Google 캘린더에도 등록" 토글). 권한 범위가 읽기 전용 → `calendar.events` 로 바뀌어 다시 동의 필요. 구글에서 가져온 일정 원본은 건드리지 않음 · `composables/useGcal.js`, `ScheduleEditView.vue`, `SchedulesView.vue`, `ScheduleSyncView.vue`
 - 2026-11-13 · 수정: 캘린더 연동 화면을 다시 열면 일정을 읽지도 않고 "연결됨 · 일정이 없어요"로 보이던 문제 → "일정 불러오기" 버튼과 안내로 · `ScheduleSyncView.vue`

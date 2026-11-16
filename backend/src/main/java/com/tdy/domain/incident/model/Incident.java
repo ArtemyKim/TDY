@@ -35,7 +35,7 @@ public class Incident {
         if (kind == null) return null;
         return switch (kind) {
             case "PROTEST" -> "집회"; case "ACCIDENT" -> "사고"; case "CONSTRUCTION" -> "공사";
-            case "EVENT" -> "행사"; case "CONTROL" -> "통제"; default -> kind;
+            case "EVENT" -> "행사"; case "CONTROL" -> "통제"; case "CROWD" -> "인파"; default -> kind;
         };
     }
 
@@ -43,6 +43,7 @@ public class Incident {
         if (source == null) return null;
         return switch (source) {
             case "SPATIC" -> "서울경찰청 교통정보센터 집회"; case "ITS" -> "ITS 돌발상황"; case "TOPIS" -> "서울시 실시간 돌발정보";
+            case "CITYDATA" -> "서울시 실시간 도시데이터";
             case "MANUAL" -> "운영자 입력"; default -> source;
         };
     }

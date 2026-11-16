@@ -114,6 +114,8 @@ function onVisible() {
 }
 
 /** 이례상황 종류별 색 (토글이 켜져 있을 때만). 범위(IncidentLayer)와 마커(MapMarkers)가 같은 함수를 쓴다 */
+/** 오른쪽 "루틴 경로 표시" 버튼을 보일지 — 로그인했고 루틴이 있을 때만 */
+const showRoutineFab = computed(() => auth.isLoggedIn && routines.list.length > 0)
 const incidentColorFn = computed(() => (ui.incidentColors ? (inc) => incidentColor(inc.kind, true) : null))
 /** 범례: 지금 화면에 있는 종류만 */
 const legendGroups = computed(() => {
@@ -425,7 +427,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="scr map" style="padding:0">
+  <!-- --fab-shift: 루틴 경로 버튼이 없을 때(비로그인·루틴 없음) 그 위의 버튼·범례를 한 칸(56px) 내려 빈 자리를 없앤다 -->
+  <div class="scr map" style="padding:0" :style="{ '--fab-shift': showRoutineFab ? '0px' : '56px' }">
     <TmapContainer ref="mapRef" :center="map.center" :zoom="15" @ready="onReady" @moveend="onMoveEnd" @click="onMapClick">
       <MapMarkers
         :map="tmap"
@@ -465,16 +468,16 @@ onBeforeUnmount(() => {
 
     <!-- 지도 타일 연하게 (라벨은 타일에 구워져 있어 숨길 수 없으므로 채도만 낮춤). 켜져 있으면 primary 테두리 -->
     <!-- 루틴 경로 표시/숨기기 (전체) — 루틴별 on/off 는 내 루틴 화면 -->
-    <FloatButton v-if="auth.isLoggedIn && routines.list.length" :label="ui.showRoutines ? '루틴 경로 숨기기' : '루틴 경로 표시'" :btn-style="'position:absolute;right:16px;bottom:294px;' + (ui.showRoutines ? '' : 'opacity:.55')" @click="ui.toggleRoutines()"><Icon name="routeMap" /></FloatButton>
+    <FloatButton v-if="showRoutineFab" :label="ui.showRoutines ? '루틴 경로 숨기기' : '루틴 경로 표시'" :btn-style="'position:absolute;right:16px;bottom:294px;' + (ui.showRoutines ? '' : 'opacity:.55')" @click="ui.toggleRoutines()"><Icon name="routeMap" /></FloatButton>
     <!-- 이례상황 종류별로 보기: 켜면 집회·시위/행사·통제/사고/공사 를 다른 색으로, 왼쪽에 범례 -->
-    <FloatButton :label="ui.incidentColors ? '이례상황 한 색으로 보기' : '이례상황 종류별로 보기'" :btn-style="'position:absolute;right:16px;bottom:350px;' + (ui.incidentColors ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentColors()">
+    <FloatButton :label="ui.incidentColors ? '이례상황 한 색으로 보기' : '이례상황 종류별로 보기'" :btn-style="'position:absolute;right:16px;bottom:calc(350px - var(--fab-shift));' + (ui.incidentColors ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentColors()">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="9" r="5" fill="#C8464E" opacity=".85"/><circle cx="15" cy="9" r="5" fill="#E8892B" opacity=".85"/><circle cx="11.5" cy="15" r="5" fill="#7B4FBF" opacity=".85"/></svg>
     </FloatButton>
     <div v-if="legendGroups.length" class="inc-legend" aria-label="이례상황 종류별 색">
       <span v-for="g in legendGroups" :key="g.key" class="row" style="gap:6px"><span class="dot8" :style="`background:${g.color}`"></span>{{ g.label }}</span>
     </div>
     <!-- 이례상황 시간대 필터: 버튼을 누르면 왼쪽에 칩(전체/지금/오전/오후/저녁·밤). 전체가 아니면 버튼에 primary 테두리 + 현재 필터 글자 -->
-    <FloatButton :label="'이례상황 시간대 필터' + (incidentTimeActive ? ' · ' + incidentTimeLabel(ui.incidentTime) : '')" :btn-style="'position:absolute;right:16px;bottom:406px;' + (incidentTimeActive || ui.incidentTimeOpen ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentTimeOpen()">
+    <FloatButton :label="'이례상황 시간대 필터' + (incidentTimeActive ? ' · ' + incidentTimeLabel(ui.incidentTime) : '')" :btn-style="'position:absolute;right:16px;bottom:calc(406px - var(--fab-shift));' + (incidentTimeActive || ui.incidentTimeOpen ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentTimeOpen()">
       <Icon name="clock" :color="incidentTimeActive ? '#4472B8' : '#10294E'" />
     </FloatButton>
     <span v-if="incidentTimeActive && !ui.incidentTimeOpen" class="inc-time-tag num">{{ incidentTimeLabel(ui.incidentTime) }}</span>
@@ -567,7 +570,7 @@ onBeforeUnmount(() => {
 .big { font-size: 26px; font-weight: 800; line-height: 1.1; }
 .big small { font-size: 13px; font-weight: 500; margin-left: 2px; }
 .big .cap { font-size: 18px; font-weight: 600; color: var(--sub); }
-.inc-time { position: absolute; right: 72px; bottom: 408px; width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
+.inc-time { position: absolute; right: 72px; bottom: calc(408px - var(--fab-shift)); width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
 .inc-time-title { font-size: 11px; font-weight: 700; color: var(--cap); padding: 2px 6px 4px; }
 .inc-time-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--navy); text-align: left; }
 .inc-time-chip small { font-size: 10px; font-weight: 500; color: var(--cap); }
@@ -575,6 +578,6 @@ onBeforeUnmount(() => {
 .inc-time-chip:hover { background: var(--surf); }
 .inc-time-chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
 .inc-time-chip[aria-pressed="true"] small, .inc-time-chip[aria-pressed="true"] b { color: rgba(255,255,255,.85); }
-.inc-time-tag { position: absolute; right: 72px; bottom: 420px; padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
-.inc-legend { position: absolute; right: 72px; bottom: 352px; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); font-size: 12px; font-weight: 700; color: var(--navy); }
+.inc-time-tag { position: absolute; right: 72px; bottom: calc(420px - var(--fab-shift)); padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
+.inc-legend { position: absolute; right: 72px; bottom: calc(352px - var(--fab-shift)); display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); font-size: 12px; font-weight: 700; color: var(--navy); }
 </style>
