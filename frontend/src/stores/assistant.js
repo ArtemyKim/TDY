@@ -4,13 +4,15 @@
 import { defineStore } from 'pinia'
 import { getAssistantFaq, searchStops, getAssistantArrival } from '@/api/assistant'
 import { getStop } from '@/api/stop'
-import { findRoutes, getRoute } from '@/api/route'
+import { findRoutes, getRoute, getRouteIncidents } from '@/api/route'
+import { listIncidents } from '@/api/incident'
+import { placeWords } from '@/assistant/intent'
 
 /** 결과 목록 최대 개수 (정류장·노선 각각) */
 const MAX_RESULTS = 5
 
 /** 대화 한 턴 = { user: 사용자 말풍선(없으면 null), screen, id?, candidates?, ... }
- *  screen: home|category|guide|feature|candidates|unknown|busSearch|busResults|stopRoutes|routeStops|arrival|error */
+ *  screen: home|category|guide|feature|candidates|unknown|busSearch|busResults|stopRoutes|routeStops|arrival|incidents|error */
 const homeTurn = () => ({ user: null, screen: 'home' })
 
 export const useAssistantStore = defineStore('assistant', {
@@ -83,11 +85,23 @@ export const useAssistantStore = defineStore('assistant', {
     pickRoute(route) {
       return this.fetchTurn(`${route.number}번`, async () => ({ screen: 'routeStops', route, stops: (await getRoute(route.routeId)).stops || [], filter: '' }))
     },
-    /** 노선 + 정류장 → 도착 카드 */
+    /** 노선 + 정류장 → 도착 카드 (+ 오늘 이 노선 이례상황, DB) */
     pickArrival(route, stop) {
-      return this.fetchTurn(`${route.number}번 · ${stop.name}`, async () => ({
-        screen: 'arrival', route, stop, data: await getAssistantArrival(route.routeId, stop.stopId),
-      }))
+      return this.fetchTurn(`${route.number}번 · ${stop.name}`, async () => {
+        const [data, impacts] = await Promise.all([getAssistantArrival(route.routeId, stop.stopId), getRouteIncidents(route.routeId)])
+        const seen = new Set()
+        const incidents = impacts.filter((i) => !seen.has(i.incidentId) && seen.add(i.incidentId)) // 이례상황 하나에 영향 구간이 여럿일 수 있어 한 번씩만
+        return { screen: 'arrival', route, stop, data, incidents }
+      })
+    },
+    /** 오늘 이례상황 (DB, 지나간 것 제외). 입력에 장소 단어가 있으면 제목·장소에 그 단어가 든 것만 */
+    showIncidents(user, text = '') {
+      return this.fetchTurn(user, async () => {
+        const all = await listIncidents({ active: true })
+        const words = placeWords(text)
+        const items = words.length ? all.filter((i) => words.some((w) => `${i.title || ''} ${i.placeText || ''}`.includes(w))) : all
+        return { screen: 'incidents', words, items, all }
+      })
     },
     /** 도착 카드 [새로고침] — 같은 턴을 갱신 (새 턴을 만들지 않음) */
     async refreshArrival(turn) {

@@ -8,6 +8,7 @@
 - 2026-11-14 · **익명 메신저 개편** — 필터 칩을 "내 위치 100m 안 정류장"으로, 원탭 메시지 버튼, 검색·지도 시트에 게시판 아이콘, 폰 폭 지원(`body.chat-route`), 서버 도배 방지(`CHAT_TOO_FAST`)·200자 제한·입력 보안 처리, `GET /chat/messages?stopIds=` 추가
   · `MessengerView.vue` `QuickMessages.vue` `ChatInput.vue` `stores/chat.js` `api/chat.js` `SearchRow.vue` `WebSearchPanel.vue` `MapView.vue` `NavRail.vue` `App.vue` `styles/desktop.css` `router/index.js` / `ChatService.java` `ChatController.java` `ChatMapper.java` `ChatMapper.xml` `TdyProperties.java` `ErrorCode.java` / `docs/API.md` `docs/DESIGN.md`
 ## v0.2 — 2026-11-13 · 실시간 인파 (서울시 실시간 도시데이터)
+- 2026-11-17 · 기능: **챗봇 2-2 이례상황 조회** — 입력 키워드(집회·사고·통제 등)·기능 안내 버튼으로 오늘 이례상황 목록(장소 단어가 있으면 관련된 것만, 없으면 건수 안내 + [오늘 전체 보기]), 도착 카드에 "오늘 이 노선 이례상황 n건". 기존 이례상황 API(DB)만 사용 · `AssistantWindow.vue`, `stores/assistant.js`, `assistant/intent.js`·`flows.js`
 - 2026-11-16 · 기능: **챗봇 2-1 버스·정류장 조회** — 정류장 이름·노선 번호 검색(DB 전용) → 노선/정류장 고르기 → 도착 카드(첫 차·다음 차, 광역은 실시간 잔여·AI 예측 좌석, 일반은 혼잡도, 조회 시각 + 새로고침). 도착은 고른 노선 1개만 실시간 등록 · `GET /api/assistant/arrival`, `AssistantService`, `AssistantWindow.vue`, `stores/assistant.js`
 - 2026-11-16 · 기능: **챗봇(TDY 교통 도우미) 1단계** — 지도 우측 하단 아이콘 + 떠 있는 창, 대분류 4개(경로 찾기·버스·정류장 조회·루틴 브리핑은 기존 화면으로 연결), 기능 안내 5개, 이전·처음으로, 입력창 키워드 연결(후보가 여럿이면 버튼). 외부 API 호출 없음 · `GET /api/assistant/faq`, `resources/assistant/faq.json`, `domain/assistant/`, `components/assistant/AssistantWindow.vue`, `stores/assistant.js`, `assistant/flows.js`·`intent.js`, `App.vue`
 - 서울시 주요 장소 **121곳 전체**를 30분마다 조회해 **"붐빔"인 곳만 이례상황 종류 "인파"(CROWD)** 로 지도에 표시

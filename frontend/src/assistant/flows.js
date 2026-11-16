@@ -21,11 +21,11 @@ export const CATEGORY_SCREENS = {
   },
 }
 
-/** 기능 안내 상세의 화면 이동 버튼 (faq.json 의 id 기준). 화면 경로는 프론트 라우터 값이라 서버 파일에 두지 않는다 */
+/** 기능 안내 상세의 버튼 (faq.json 의 id 기준). to = 화면 이동, action = 챗봇 안 동작. 화면 경로는 프론트 라우터 값이라 서버 파일에 두지 않는다 */
 export const FEATURE_ACTIONS = {
   routine: [{ label: '내 루틴으로 이동', to: '/routines' }],
   'seat-prediction': [{ label: '예측 방식 보기', to: '/about/prediction' }],
-  incident: [],
+  incident: [{ label: '오늘 이례상황 보기', action: 'incidents' }], // 화면 이동이 아니라 챗봇 안에서 목록을 보여 준다 (to 대신 action)
   scheduler: [
     { label: '스케줄러로 이동', to: '/schedules' },
     { label: 'Google 캘린더 가져오기', to: '/schedules/sync' },

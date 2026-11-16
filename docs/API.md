@@ -268,6 +268,7 @@ Feature = { "id":"scheduler", "title":"스케줄러", "description":"...", "stat
 AssistantArrival = { "stopId", "stopName", "arrival": Arrival, "updatedAt", "stale" }
 // arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
 // 챗봇 검색은 DB 전용 GET /stops?q= · /routes?number= 를 쓰고, 고른 뒤 /stops/{id}(노선 목록) · /routes/{id}(정류장 목록) 을 쓴다
+// 챗봇 이례상황은 기존 §8 GET /incidents?active=true · /routes/{id}/incidents 를 쓴다 (DB, 외부 호출 없음. 장소 거르기는 프론트에서)
 ```
 
 ## 13. 오류 코드

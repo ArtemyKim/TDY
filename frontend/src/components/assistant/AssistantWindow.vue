@@ -1,7 +1,8 @@
 <!-- 챗봇(TDY 교통 도우미) — 지도 스테이지 우측 하단 아이콘 + 떠 있는 창 (화면 구성안 Main·Guide 보드)
      · 버튼형 대화: 대분류 → 소분류/기능 안내 → 화면 이동. 이전(마지막 턴 지우기)·처음으로
      · 입력창은 1단계에서 키워드 규칙(assistant/intent.js)으로 후보를 찾는다. 외부 API 호출 없음 (기능 안내만 /api/assistant/faq)
-     · 버스·정류장 조회(2-1): 말풍선 안 검색칸 → 정류장/노선 → 도착 카드. 검색·목록은 DB, 도착은 고른 노선 1개만 실시간 -->
+     · 버스·정류장 조회(2-1): 말풍선 안 검색칸 → 정류장/노선 → 도착 카드. 검색·목록은 DB, 도착은 고른 노선 1개만 실시간
+     · 이례상황(2-2): 입력 키워드·기능 안내 버튼 → 오늘 이례상황(DB). 장소 단어가 있으면 관련된 것만 -->
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -10,6 +11,7 @@ import { useAssistantStore } from '@/stores/assistant'
 import { CATEGORIES, CATEGORY_SCREENS, FEATURE_ACTIONS, EXAMPLES } from '@/assistant/flows'
 import { matchIntent } from '@/assistant/intent'
 import { etaText, nextText, whereText, isArriving } from '@/utils/format'
+import { incidentColor } from '@/utils/incidents'
 
 const store = useAssistantStore()
 const router = useRouter()
@@ -43,6 +45,12 @@ function hhmm(iso) {
   return iso ? new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''
 }
 
+/** 후보 하나로 이동. 이례상황은 불러와야 해서 따로 (원래 입력 text 에서 장소 단어를 뽑는다) */
+function openTarget(user, target, text) {
+  if (target.screen === 'incidents') store.showIncidents(user, text)
+  else store.go(user, target.screen, { id: target.id })
+}
+
 /** 입력·예시 질문: 후보 0개 → 못 알아들음, 1개 → 바로 이동, 여러 개 → 버튼으로 고르게 */
 function ask(q) {
   const s = q.trim()
@@ -50,9 +58,23 @@ function ask(q) {
   text.value = ''
   const found = matchIntent(s)
   if (found.length === 0) store.go(s, 'unknown')
-  else if (found.length === 1) store.go(s, found[0].screen, { id: found[0].id })
+  else if (found.length === 1) openTarget(s, found[0], s)
   else store.go(s, 'candidates', { candidates: found })
 }
+
+/** 기능 안내 버튼: to 는 화면 이동, action 은 챗봇 안 동작 */
+function runAction(a) {
+  if (a.to) router.push(a.to)
+  else if (a.action === 'incidents') store.showIncidents(a.label)
+}
+
+/** 이례상황 시간 "10:00~18:00" (끝 시각 없으면 "10:00~") */
+function timeRange(i) {
+  return `${hhmm(i.startsAt)}~${hhmm(i.endsAt)}`
+}
+
+/** 이례상황 목록은 앞쪽 5개만 (나머지는 지도에서) */
+const MAX_INCIDENTS = 5
 
 // 새 턴이 생기거나 불러오는 중 표시가 뜨면 맨 아래로
 watch(() => [store.log.length, store.busy], async () => {
@@ -127,7 +149,7 @@ watch(() => [store.log.length, store.busy], async () => {
             </div>
             <div v-if="featureOf(t.id).status" class="status"><b>현재 상태</b><span>{{ featureOf(t.id).status }}</span></div>
             <div v-if="FEATURE_ACTIONS[t.id]?.length" class="acts">
-              <button v-for="(a, k) in FEATURE_ACTIONS[t.id]" :key="a.to" type="button" class="act" :class="{ ghost: k > 0 }" @click="router.push(a.to)">{{ a.label }}</button>
+              <button v-for="(a, k) in FEATURE_ACTIONS[t.id]" :key="a.label" type="button" class="act" :class="{ ghost: k > 0 }" @click="runAction(a)">{{ a.label }}</button>
             </div>
           </article>
         </template>
@@ -136,7 +158,7 @@ watch(() => [store.log.length, store.busy], async () => {
         <template v-else-if="t.screen === 'candidates'">
           <div class="bub-bot">어떤 걸 찾으세요?</div>
           <div class="list">
-            <button v-for="c in t.candidates" :key="c.label" type="button" class="item" @click="store.go(c.label, c.screen, { id: c.id })">{{ c.label }}</button>
+            <button v-for="c in t.candidates" :key="c.label" type="button" class="item" @click="openTarget(c.label, c, t.user)">{{ c.label }}</button>
           </div>
         </template>
 
@@ -210,6 +232,9 @@ watch(() => [store.log.length, store.busy], async () => {
             <p v-if="t.data.arrival.nextArrivalSec != null" class="sub">{{ nextText(t.data.arrival.nextArrivalSec) }}</p>
           </template>
           <p v-else>{{ t.data.arrival.status === 'DEPOT' ? '차고지에서 출발을 기다리고 있어요.' : '지금 이 정류장으로 오는 차가 없어요.' }}</p>
+          <div v-if="t.incidents?.length" class="status">
+            <b>이례상황</b><span>오늘 이 노선에 {{ t.incidents.length }}건 · {{ t.incidents[0].title }}<template v-if="t.incidents.length > 1"> 외 {{ t.incidents.length - 1 }}건</template></span>
+          </div>
           <p class="sub">
             {{ hhmm(t.data.updatedAt) }} 기준<template v-if="t.data.stale"> · 최신 정보가 아닐 수 있어요</template>
             <template v-if="t.error"> · {{ t.error }}</template>
@@ -219,6 +244,27 @@ watch(() => [store.log.length, store.busy], async () => {
             <button type="button" class="act ghost" @click="router.push(`/stops/${t.data.stopId}`)">정류장 상세로</button>
           </div>
         </article>
+
+        <!-- 오늘 이례상황 (DB): 장소 단어가 있으면 관련된 것만, 관련이 없으면 건수만 알리고 [오늘 전체 보기] -->
+        <template v-else-if="t.screen === 'incidents'">
+          <div class="bub-bot">
+            <template v-if="!t.all.length">오늘 등록된 이례상황이 없어요.</template>
+            <template v-else-if="t.words.length && !t.items.length">‘{{ t.words.join(' ') }}’ 관련 이례상황은 없어요.</template>
+            <template v-else-if="t.words.length">오늘 ‘{{ t.words.join(' ') }}’ 관련 이례상황 {{ t.items.length }}건이에요.</template>
+            <template v-else>오늘 이례상황 {{ t.items.length }}건이에요.</template>
+            <div v-if="t.words.length && !t.items.length && t.all.length" class="acts gap">
+              <button type="button" class="act ghost" @click="store.go('오늘 전체 보기', 'incidents', { words: [], items: t.all, all: t.all })">오늘 전체 보기 ({{ t.all.length }}건)</button>
+            </div>
+          </div>
+          <article v-for="i in t.items.slice(0, MAX_INCIDENTS)" :key="i.id" class="card inc">
+            <div class="row-item">
+              <span class="kind" :style="{ background: incidentColor(i.kind) }">{{ i.kindLabel }}</span><b class="ellip">{{ i.title }}</b>
+            </div>
+            <p class="sub">{{ [i.placeText, timeRange(i), i.affectedRouteIds?.length ? `영향 노선 ${i.affectedRouteIds.length}개` : null].filter(Boolean).join(' · ') }}</p>
+            <div class="acts"><button type="button" class="act ghost" @click="router.push(`/transit/incident/${i.id}`)">지도에서 보기</button></div>
+          </article>
+          <span v-if="t.items.length > MAX_INCIDENTS" class="label">외 {{ t.items.length - MAX_INCIDENTS }}건은 지도에서 확인해 주세요.</span>
+        </template>
 
         <div v-else-if="t.screen === 'error'" class="bub-bot">불러오지 못했어요. ({{ t.message }})<br />이전으로 돌아가 다시 시도해 주세요.</div>
       </template>
@@ -293,6 +339,9 @@ watch(() => [store.log.length, store.busy], async () => {
 .seat { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .warn { font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--navy); }
 .act:disabled { opacity: .5; }
+/* 이례상황 (2-2) */
+.card.inc { gap: 6px; }
+.kind { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 700; }
 .as-foot { padding: 10px 12px 12px; border-top: 1px solid var(--line2); display: flex; flex-direction: column; gap: 8px; }
 .hint { font-size: 11px; color: var(--sub); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
