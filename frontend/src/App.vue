@@ -11,9 +11,11 @@ import LogoutConfirm from '@/components/common/LogoutConfirm.vue'
 import Toast from '@/components/common/Toast.vue'
 import MapView from '@/views/MapView.vue'
 import { useAlarmHotkey } from '@/composables/useAlarmHotkey'
+import { useRoutineAlarmWatcher } from '@/composables/useRoutineAlarmWatcher'
 
 const route = useRoute()
 useAlarmHotkey() // 비상 알림 단축키: A·S·D 동시에 누르면 루틴 출발 알림이 지금 울림
+useRoutineAlarmWatcher() // 앱이 열려 있는 동안: 서버가 출발 알림을 보내면 푸시와 별개로 화면에서 울림
 /** 자체 지도 화면: 패널 대신 스테이지 전체에 */
 const isStage = computed(() => !!route.meta.stage && route.path !== '/map')
 /** 사용자가 패널 오른쪽 탭으로 접었는지 (네이버 지도의 "패널 접기") */

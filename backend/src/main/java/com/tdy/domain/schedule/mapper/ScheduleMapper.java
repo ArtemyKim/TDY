@@ -15,4 +15,11 @@ public interface ScheduleMapper {
     int insert(Schedule s);
     int update(Schedule s);
     int delete(@Param("id") long id, @Param("userId") long userId);
+
+    /** 알림을 켠 일정 중 보낼 알림이 남은 것 (모든 사용자). from/to = YYYY-MM-DD */
+    List<Schedule> findAlarmCandidates(@Param("from") String from, @Param("to") String to);
+    /** 미리 알림 보냄 표시 — 이미 표시돼 있으면 0 */
+    int markPreSent(@Param("id") long id);
+    /** 출발 알림 보냄 표시 — 이미 표시돼 있으면 0 */
+    int markLeadSent(@Param("id") long id);
 }

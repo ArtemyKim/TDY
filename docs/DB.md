@@ -67,6 +67,7 @@ schedules (
   src VARCHAR(10) DEFAULT '직접',                               -- 직접 | google | kakao (어디서 온 일정인지)
   gcal_id VARCHAR(300), gcal_loc VARCHAR(500),                  -- 구글 캘린더 일정 id · 가져온 캘린더의 장소 원문
   kcal_id VARCHAR(300),                                         -- V6. 카카오 톡캘린더 일정 id
+  pre_sent_at TIMESTAMPTZ, lead_sent_at TIMESTAMPTZ,            -- V7. 미리 알림·출발 알림을 보낸 시각 (일정당 한 번, 날짜·시각·알림 분을 바꾸면 비워짐)
   created_at, updated_at, INDEX(user_id, date)
 )
 ```

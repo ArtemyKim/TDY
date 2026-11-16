@@ -422,6 +422,9 @@ watch(() => map.focus, (f) => { if (f && tmap.value) applyFocus(f) })
    내 루틴 화면에 들어가기 전까지 경로도 버튼도 안 보인다 → 로그인 상태가 바뀔 때마다 확인한다 */
 watch(() => auth.isLoggedIn, (on) => {
   if (on && !routines.loaded) routines.load().catch(() => {})
+  // 스케줄러 일정도 여기서 불러온다 — 일정이 계정별 서버 저장으로 바뀐 뒤로는, 안 불러오면 스케줄러 화면에 들어가기 전까지
+  // 지도에 일정 경로가 안 그려진다 (로그아웃하면 ensureLoaded 가 목록을 비운다)
+  schedules.ensureLoaded().catch(() => {})
 }, { immediate: true })
 
 onMounted(async () => {

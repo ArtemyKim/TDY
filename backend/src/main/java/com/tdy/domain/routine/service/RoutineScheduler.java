@@ -27,8 +27,8 @@ import com.tdy.infra.push.PushPayload;
  * 루틴 알람 스케줄러 (FR-07, FR-11, API.md §9·§10). 매 60초, Asia/Seoul 기준.
  *  - 오늘 요일에 해당하는 enabled 루틴마다 대상 버스를 결정(RoutineService.resolveToday)
  *  - 도착 30분 전부터 선택 경로의 노선을 활성 등록해 실시간 보정이 되도록 한다
- *  - DEPART: alarmAt 분이 되면(놓쳤으면 3분 안에) 하루 1회 — routine_daily.depart_sent_at
- *      "10분 내 출발하세요 — 08:55 도착 · 예상 좌석 2석"
+ *  - DEPART: alarmAt 이 되면 하루 1회 — routine_daily.depart_sent_at. 놓쳤어도 대상 버스가 오기 전이면 늦게라도 보낸다 (departDue).
+ *      "10분 내 출발하세요 — 08:55 도착 · 예상 좌석 2석". 루틴을 고쳐 알림 시각이 바뀌면 그날 기록을 지워 다시 울린다 (RoutineService.update)
  *  - BOARDING_CHECK: 대상 도착 시각에 하루 1회 — routine_daily.boarding_check_sent_at ("08:55 1004번에 탔나요?")
  *  - INCIDENT: 선택 경로의 버스 구간에 새 이례상황이 걸리면 하루 1회 (메모리 기록, 재시작 시 다시 보낼 수 있음)
  * 사용자 설정(settings.push / departAlarm / boardingCheck)이 꺼져 있으면 보내지 않는다. 알람 시각은 이례상황으로 당기지 않는다.
@@ -71,12 +71,15 @@ public class RoutineScheduler {
         }
     }
 
-    /** 출발 알림 본문: "10분 내 출발하세요 — 08:40 1004번 도착 · 예상 좌석 2석" */
-    private static String departBody(Routine r, RoutineTarget t) {
+    /**
+     * 출발 알림 본문: "10분 내 출발하세요 — 08:40 1004번 도착 · 예상 좌석 2석".
+     * minutesLeft = 집에서 나가야 하는 시각까지 남은 분. 알림이 늦게 나가 1분도 안 남았으면 "지금 출발하세요".
+     */
+    static String departBody(Routine r, RoutineTarget t, long minutesLeft) {
         RouteEstimate e = t.targetRoute();
         String what = e != null ? e.route().getNumber() + "번 도착" : "열차 (" + (t.target() != null ? t.target().itinerary().getSummary() : "") + ")";
         StringBuilder body = new StringBuilder()
-                .append(r.getNotifyMin()).append("분 내 출발하세요 — ")
+                .append(minutesLeft >= 1 ? minutesLeft + "분 내 출발하세요 — " : "지금 출발하세요 — ")
                 .append(t.targetArrival().format(TimeUtil.HHMM)).append(" ").append(what);
         if (e != null && e.live() != null && e.live().predictedSeat() != null) {
             body.append(" · 예상 좌석 ").append(e.live().predictedSeat()).append("석");
@@ -98,7 +101,8 @@ public class RoutineScheduler {
         try {
             RoutineDaily d = routineService.daily(r.getId(), now.toLocalDate());
             RoutineTarget t = r.getItineraries().isEmpty() ? null : routineService.resolveToday(r, d);
-            body = t != null ? departBody(r, t) : "지금 출발하세요 — " + r.getFromName() + " → " + r.getToName();
+            body = t != null ? departBody(r, t, r.getNotifyMin() == null ? 0 : r.getNotifyMin())
+                    : "지금 출발하세요 — " + r.getFromName() + " → " + r.getToName();
         } catch (Exception e) {
             log.debug("비상 알림 대상 계산 실패 id={}: {}", routineId, e.toString());
             body = "지금 출발하세요 — " + r.getFromName() + " → " + r.getToName();
@@ -130,11 +134,11 @@ public class RoutineScheduler {
         }
         if (!user.pushEnabled()) return;
 
-        // 1) 출발 알림
+        // 1) 출발 알림 — 알림 시각부터 대상 버스가 정류장에 올 때까지, 하루 1회 (departDue 참고)
         if (Boolean.TRUE.equals(r.getDepartAlarm()) && user.departAlarmEnabled()
-                && due(now, t.alarmAt()) && d.getDepartSentAt() == null) {
+                && departDue(now, t.alarmAt(), t.targetArrival()) && d.getDepartSentAt() == null) {
             if (routineService.markDepartSent(r.getId(), t)) {
-                String body = departBody(r, t);
+                String body = departBody(r, t, java.time.Duration.between(now, t.departBy()).toMinutes());
                 pushService.send(r.getUserId(), PushPayload.depart(r.getId(), "출발 알림 · " + r.getName(), body));
                 log.info("[루틴 DEPART] id={} user={} {}", r.getId(), r.getUserId(), body);
             }
@@ -165,6 +169,18 @@ public class RoutineScheduler {
             pushService.send(r.getUserId(), PushPayload.incident(r.getId(), title, body));
             log.info("[루틴 INCIDENT] id={} user={} {}", r.getId(), r.getUserId(), body);
         }
+    }
+
+    /**
+     * 출발 알림을 지금 보내야 하는가: 알림 시각이 됐고, 대상 버스(열차)가 아직 정류장에 오지 않았을 때.
+     * 예전에는 "알림 시각 + 3분" 안에서만 보냈는데, 그러면 이런 경우에 그날 알림이 아예 안 갔다:
+     *  - 루틴을 만들거나 고친 시점에 알림 시각이 이미 지나 있을 때 (시연에서 탑승 시각을 몇 분 뒤로 잡는 경우)
+     *  - 실시간 보정으로 버스 도착이 당겨져 알림 시각이 한 번에 3분 넘게 앞으로 옮겨갔을 때
+     *  - 그 3분 동안 서버가 꺼져 있었을 때
+     * 버스가 오기 전이면 늦게라도 한 번 보내는 편이 낫다 (문구는 남은 시간에 맞춘다). 버스가 지나간 뒤에는 보내지 않는다.
+     */
+    public static boolean departDue(ZonedDateTime now, ZonedDateTime alarmAt, ZonedDateTime targetArrival) {
+        return !now.isBefore(alarmAt.withSecond(0).withNano(0)) && now.isBefore(targetArrival);
     }
 
     /** now 가 at 의 분과 같거나, at 을 LATE_TOLERANCE_MIN 안으로 지났을 때 */

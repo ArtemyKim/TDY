@@ -28,7 +28,8 @@ registerRoute(
 )
 
 // ---------- 푸시 수신 (API.md §10) ----------
-// payload: { type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"TEST", title, body, routineId, url:"/notification/{routineId}" }
+// payload: { type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"SCHEDULE_PRE"|"SCHEDULE_DEPART"|"TEST", title, body, routineId, url }
+//          루틴 알림 url = "/notification/{routineId}", 일정 알림 url = "/schedules/{id}/map" (경로 없으면 "/schedules")
 self.addEventListener('push', (event) => {
   let data = {}
   try {
@@ -42,7 +43,8 @@ self.addEventListener('push', (event) => {
     body: data.body || '',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
-    tag: data.type ? `tdy-${data.type}-${data.routineId || ''}` : 'tdy',
+    // 루틴 알림은 루틴마다, 일정 알림(routineId 없음)은 가는 주소마다 하나씩 — 같은 tag 는 브라우저가 하나로 합친다
+    tag: data.type ? `tdy-${data.type}-${data.routineId || (String(data.type).startsWith('SCHEDULE_') ? url : '')}` : 'tdy',
     renotify: true,
     data: { url, type: data.type, routineId: data.routineId },
     // 탑승 확인 푸시는 바로 답할 수 있게 액션 버튼 제공 (Android Chrome)

@@ -162,7 +162,7 @@ IncidentImpact = { "incidentId","kindLabel","title","startsAt","endsAt","routeId
 | POST | `/routines/candidates` | `{ from:Place, to:Place }` | `TransitResponse` (§7, 버스 시작 먼저) — 등록 화면 2단계. **카카오 호출은 여기서만** |
 | POST | `/routines/preview` | `RoutineInput` | `RoutinePreview` 등록 화면 "예상 알림" (저장 안 함, 시간표 기준) |
 | POST | `/routines` | `RoutineInput` | `201 Routine` |
-| PUT | `/routines/{id}` | `RoutineInput` | `Routine` (장소를 바꾸면 프론트가 candidates 를 다시 받아 재선택) |
+| PUT | `/routines/{id}` | `RoutineInput` | `Routine` (장소를 바꾸면 프론트가 candidates 를 다시 받아 재선택). 탑승 시각·요일·알림 분·도보 보정·경로가 바뀌어 알림 시각이 달라지면 오늘의 발송 기록을 지워 알림이 다시 울린다 |
 | PATCH | `/routines/{id}/enabled` | `{ enabled }` | `Routine` |
 | PATCH | `/routines/{id}/show-on-map` | `{ showOnMap }` | `Routine` 지도 메인에 이 루틴 경로를 항상 표시 (루틴별 on/off, 전체 on/off 는 프론트가 루틴마다 호출) |
 | DELETE | `/routines/{id}` | | `204` |
@@ -179,7 +179,9 @@ RoutineInput = { "name":"출근", "from":Place, "to":Place,
   "boardTime":"09:00", "walkAdjustMin":0, "notifyMin":10, "days":["MON","TUE","WED","THU","FRI"],
   "widgetStartTime":"08:30", "departAlarm":true, "boardingCheck":true, "failoverTransit":true, "alightAlarm":true, "showOnMap":true, "enabled":true }
   itineraries[].itinerary 는 candidates 응답을 그대로 쓰되, 버스 구간 routes[] 에 /routes/candidates/legs 로 받은 LegRoute 를 더 넣을 수 있다 (사용자 수정)
-Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alarmTime":"08:40", "incidents": IncidentImpact[] (오늘 탑승 구간에 걸린 이례상황 — 목록 카드·드로어 표시),
+Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alarmTime":"08:40",
+  "departSentAt":"2026-11-16T08:40:00+09:00"|null (오늘 출발 알림을 보낸 시각 — 앱이 열려 있으면 이 값을 보고 푸시와 별개로 화면에서 울린다),
+  "incidents": IncidentImpact[] (오늘 탑승 구간에 걸린 이례상황 — 목록 카드·드로어 표시),
   "itineraries":[ RoutineItinerary ] }
 RoutineItinerary = { "id", "priority", "firstMode", "summary":"1004 · 환승 0회", "totalMin","transfers","fare",
   "walkToFirstMin","walkFromLastMin", "firstStopId","lastStopId","lastLat","lastLng", "itinerary":Itinerary, "selectedRouteIds":{...} }
@@ -213,9 +215,12 @@ RoutineStatus = { "routine":Routine, "today":"2026-11-03",
 Schedule = { "id", "title"(필수, ≤60), "color", "on"(알림 받기), "date":"YYYY-MM-DD", "time":"HH:mm"(출발 시각),
              "from":{name,lat,lng,...}|null, "to":{...}|null, "itinerary": Itinerary|null(고른 경로 스냅샷), "source":"KAKAO"|"TMAP"|"MOCK"|null,
              "pre": 분|null(미리 알림), "lead": 분(0~120, 기본 5), "src":"직접"|"google"|"kakao"(어디서 온 일정인지),
-             "gcalId"?(구글 캘린더 일정 id), "kcalId"?(톡캘린더 일정 id), "gcalLoc"?(가져온 캘린더의 장소 원문), "createdAt" }
+             "gcalId"?(구글 캘린더 일정 id), "kcalId"?(톡캘린더 일정 id), "gcalLoc"?(가져온 캘린더의 장소 원문), "createdAt",
+             "preSentAt": ISO|null(미리 알림을 보낸 시각), "leadSentAt": ISO|null(출발 알림을 보낸 시각) — 응답 전용, 서버가 채움 }
 ```
-from/to/itinerary 는 서버가 해석하지 않고 보낸 JSON 그대로 저장·반환한다. 알림 발송은 아직 없다(설정값만 저장).
+from/to/itinerary 는 서버가 해석하지 않고 보낸 JSON 그대로 저장·반환한다.
+알림(`ScheduleAlarmScheduler`, 매분): `on` 이 켜진 일정에 미리 알림(출발 `pre` 분 전, 놓치면 10분 안에만)과 출발 알림(출발 `lead` 분 전, 놓쳐도 출발 5분 뒤까지)을 각각 한 번 보낸다.
+같은 시각이면 출발 알림 하나만. PUT 으로 날짜·시각·`pre`·`lead` 를 바꾸면 그 알림의 발송 기록이 지워져 다시 울린다. 전달은 웹 푸시(§10) + 앱이 열려 있으면 프론트가 `preSentAt`/`leadSentAt` 을 보고 화면에서 울린다.
 gcalId/kcalId: 그 캘린더에서 **가져온** 일정(src 가 그 캘린더)이면 원본 id(중복 가져오기 방지), 아니면 우리가 그 캘린더에 **등록한** 일정의 id(수정·삭제에 사용).
 캘린더 읽기·쓰기 자체는 프론트가 구글·카카오 API 를 직접 부른다 (`composables/useGcal.js`, `useKcal.js`).
 
@@ -229,7 +234,9 @@ gcalId/kcalId: 그 캘린더에서 **가져온** 일정(src 가 그 캘린더)�
 
 ## 10. 푸시 🔒
 | GET | `/push/vapid-public-key` · POST/DELETE `/push/subscriptions` · POST `/push/test` | 기존과 동일 |
-payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"TEST", title, body, routineId, url:"/notification/{routineId}" }`
+payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"SCHEDULE_PRE"|"SCHEDULE_DEPART"|"TEST", title, body, routineId, url }`
+루틴 알림은 `url:"/notification/{routineId}"`. 일정 알림(`SCHEDULE_*`)은 `routineId` 가 null 이고 `url:"/schedules/{id}/map"`(경로를 안 고른 일정은 `"/schedules"`).
+푸시는 그 계정으로 알림을 켠 브라우저(구독)가 있어야 전달된다. 로그인할 때 브라우저에 알림 권한이 이미 있으면 프론트가 자동으로 구독을 등록한다.
 
 ## 11. 즐겨찾기 🔒 (즐겨찾기 화면: 정류장·노선·장소 3그룹, 편집 모드, 실행취소)
 | GET | `/favorites` | `{ stops: FavStop[], routes: FavRoute[], places: FavPlace[] }` |

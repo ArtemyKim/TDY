@@ -33,4 +33,7 @@ public interface RoutineMapper {
     /** 없을 때만 빈 행 생성 (ON CONFLICT DO NOTHING) */
     int insertDailyIfAbsent(@Param("routineId") long routineId, @Param("date") LocalDate date);
     int updateDaily(RoutineDaily d);
+
+    /** 그날의 알림 발송·출발·탑승 기록과 "오늘만 바꾼 대상"을 지운다 (루틴을 고쳐 알림 시각이 바뀌었을 때 다시 울리게) */
+    int resetDailyAlarms(@Param("routineId") long routineId, @Param("date") LocalDate date);
 }
