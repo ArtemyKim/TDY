@@ -7,7 +7,7 @@ const RULES = [
   { words: ['집회', '시위', '사고', '통제', '행진', '공사', '이례', '돌발'], label: '오늘 이례상황 보기', screen: 'incidents', id: 'incidents' },
   { words: ['스케줄', '일정', '캘린더'], label: '스케줄러 (기능 안내)', screen: 'feature', id: 'scheduler' },
   { words: ['메신저', '메시지'], label: '정류장 메신저 (기능 안내)', screen: 'feature', id: 'messenger' },
-  { words: ['경로', '길찾기'], label: '경로 찾기', screen: 'category', id: 'route' },
+  { words: ['경로', '길찾기'], label: '경로 찾기', screen: 'routeStart', id: 'route' },
   { words: ['버스', '정류장', '도착'], label: '버스·정류장 조회', screen: 'busSearch', id: 'bus' },
   { words: ['브리핑', '출근', '퇴근'], label: '루틴 브리핑', screen: 'category', id: 'briefing' },
 ]
