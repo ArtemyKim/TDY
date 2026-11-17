@@ -1,20 +1,23 @@
 <!-- 챗봇(TDY 교통 도우미) — 지도 스테이지 우측 하단 아이콘 + 떠 있는 창 (화면 구성안 Main·Guide 보드)
-     · 버튼형 대화: 대분류 → 소분류/기능 안내 → 화면 이동. 이전(마지막 턴 지우기)·처음으로
+     · 버튼형 대화: 대분류 → 소분류/기능 안내 → 화면 이동. 이전(마지막 턴 지우기)·메뉴(지난 대화는 두고 첫 화면 메뉴를 다시 띄움)
      · 입력창은 1단계에서 키워드 규칙(assistant/intent.js)으로 후보를 찾는다. 외부 API 호출 없음 (기능 안내만 /api/assistant/faq)
      · 버스·정류장 조회(2-1): 말풍선 안 검색칸 → 정류장/노선 → 도착 카드. 검색·목록은 DB, 도착은 고른 노선 1개만 실시간
      · 이례상황(2-2): 입력 키워드·기능 안내 버튼 → 오늘 이례상황(DB). 장소 단어가 있으면 관련된 것만
-     · 경로 찾기(2-3): 출발·도착 입력 → 후보 고르기 → 경로를 찾아 간단히 요약 (자세히는 길찾기 결과 화면). 비로그인도 가능 -->
+     · 경로 찾기(2-3): 출발·도착 입력 → 후보 고르기 → 경로를 찾아 간단히 요약 (자세히는 길찾기 결과 화면). 비로그인도 가능
+     · 루틴 브리핑(3단계): 로그인 필요. 루틴 고르기(1개면 바로) → 출발 시각·노선을 간단히 요약 -->
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import RouteBadge from '@/components/common/RouteBadge.vue'
-import { useAssistantStore } from '@/stores/assistant'
-import { CATEGORIES, CATEGORY_SCREENS, FEATURE_ACTIONS, EXAMPLES } from '@/assistant/flows'
+import { useAssistantStore, routineOff } from '@/stores/assistant'
+import { useAuthStore } from '@/stores/auth'
+import { CATEGORIES, FEATURE_ACTIONS, EXAMPLES } from '@/assistant/flows'
 import { matchIntent } from '@/assistant/intent'
 import { etaText, nextText, whereText, isArriving } from '@/utils/format'
 import { incidentColor } from '@/utils/incidents'
 
 const store = useAssistantStore()
+const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 const text = ref('')
@@ -51,8 +54,29 @@ function hhmm(iso) {
 function openTarget(user, target, text) {
   if (target.screen === 'incidents') store.showIncidents(user, text)
   else if (target.screen === 'routeStart') store.startRoute(user)
+  else if (target.screen === 'briefing') store.startBriefing(user)
   else store.go(user, target.screen, { id: target.id })
 }
+
+/** 루틴 고르기 목록의 보조 문구: "탑승 08:10 · 꺼짐" */
+const OFF_TEXT = { disabled: '꺼짐', rest: '오늘 쉬는 요일' }
+function routineSub(r) {
+  return [`탑승 ${(r.boardTime || '').slice(0, 5)}`, OFF_TEXT[routineOff(r)]].filter(Boolean).join(' · ')
+}
+
+/** 브리핑·도착 카드 [이례상황 n건] → 챗봇 안 이례상황 목록. 카드를 만들 때 받은 내용으로 보여 준다 (추가 호출 없음) */
+function showImpactIncidents(t) {
+  const items = t.incidents.map((i) => ({ id: i.incidentId, kind: i.kind, kindLabel: i.kindLabel, title: i.title }))
+  store.go(`이례상황 ${items.length}건`, 'incidents', { words: [], items, all: items, direct: true })
+}
+
+// 로그인 안내에서 로그인하고 돌아오면 그 자리에서 바로 브리핑 (메뉴로 돌아가 다시 누르지 않게)
+watch(() => auth.isLoggedIn, (on) => {
+  const last = store.log[store.log.length - 1]
+  if (!on || last?.screen !== 'briefingLogin') return
+  store.back()
+  store.startBriefing(last.user)
+})
 
 /** 내 위치에서 출발 */
 const ME = { name: '내 위치', type: 'ME' }
@@ -89,11 +113,6 @@ async function openIncidentMap(id) {
   router.push(to)
 }
 
-/** 이례상황 시간 "10:00~18:00" (끝 시각 없으면 "10:00~") */
-function timeRange(i) {
-  return `${hhmm(i.startsAt)}~${hhmm(i.endsAt)}`
-}
-
 /** 이례상황 목록은 앞쪽 5개만 (나머지는 지도에서) */
 const MAX_INCIDENTS = 5
 
@@ -122,9 +141,6 @@ watch(() => [store.log.length, store.busy], async () => {
         <b>TDY 교통 도우미</b>
         <span>정류장 메신저와는 다른 안내 도우미예요</span>
       </div>
-      <button type="button" class="as-homebtn" aria-label="처음으로" @click="store.home()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z" /></svg>
-      </button>
     </header>
 
     <div ref="body" class="as-body">
@@ -133,6 +149,7 @@ watch(() => [store.log.length, store.busy], async () => {
 
         <!-- 첫 화면 · 못 알아들었을 때: 대분류 카드 -->
         <template v-if="t.screen === 'home' || t.screen === 'unknown'">
+          <div v-if="i > 0 && t.screen === 'home'" class="menu-div" role="separator"><span>메뉴</span></div>
           <div class="bub-bot">
             <template v-if="t.screen === 'home'">무엇을 도와드릴까요?<br />아래에서 고르거나 직접 물어보세요.</template>
             <template v-else>아직 이해하지 못했어요.<br />아래에서 골라 주세요.</template>
@@ -142,14 +159,6 @@ watch(() => [store.log.length, store.busy], async () => {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="CAT_ICONS[c.id]"></svg>
               <b>{{ c.title }}</b><span>{{ c.desc }}</span>
             </button>
-          </div>
-        </template>
-
-        <!-- 대분류 (1단계: 기존 화면으로 연결) -->
-        <template v-else-if="t.screen === 'category'">
-          <div class="bub-bot">{{ CATEGORY_SCREENS[t.id].message }}</div>
-          <div class="acts">
-            <button v-for="a in CATEGORY_SCREENS[t.id].actions" :key="a.to" type="button" class="act" @click="router.push(a.to)">{{ a.label }}</button>
           </div>
         </template>
 
@@ -174,10 +183,10 @@ watch(() => [store.log.length, store.busy], async () => {
               <ol><li v-for="h in featureOf(t.id).howTo" :key="h">{{ h }}</li></ol>
             </div>
             <div v-if="featureOf(t.id).status" class="status"><b>현재 상태</b><span>{{ featureOf(t.id).status }}</span></div>
-            <div v-if="FEATURE_ACTIONS[t.id]?.length" class="acts">
-              <button v-for="(a, k) in FEATURE_ACTIONS[t.id]" :key="a.label" type="button" class="act" :class="{ ghost: k > 0 }" @click="runAction(a)">{{ a.label }}</button>
-            </div>
           </article>
+          <div v-if="featureOf(t.id) && FEATURE_ACTIONS[t.id]?.length" class="acts">
+            <button v-for="(a, k) in FEATURE_ACTIONS[t.id]" :key="a.label" type="button" class="act" :class="{ ghost: k > 0 }" @click="runAction(a)">{{ a.label }}</button>
+          </div>
         </template>
 
         <!-- 입력이 여러 후보에 걸림: 사용자가 고른다 -->
@@ -244,32 +253,34 @@ watch(() => [store.log.length, store.busy], async () => {
           </div>
         </template>
 
-        <!-- 도착 카드: 실시간과 AI 예측을 나눠 보여 준다. 자동 갱신 없음 -->
-        <article v-else-if="t.screen === 'arrival'" class="card">
-          <div class="row-item"><RouteBadge :route="t.data.arrival" :size="12" /><b>{{ t.data.stopName }}</b></div>
-          <template v-if="isArriving(t.data.arrival)">
-            <p class="eta">{{ etaText(t.data.arrival.arrivalSec) }}{{ t.data.arrival.arrivalSec >= 60 ? ' 후 도착' : '' }}<small class="sub">{{ whereText(t.data.arrival) }}</small></p>
-            <p v-if="t.data.arrival.typeGroup === 'EXPRESS'" class="seat">
-              <span>실시간 잔여 <b>{{ t.data.arrival.remainSeat ?? '–' }}</b>석</span>
-              <span>AI 예측 <b>{{ t.data.arrival.predictedSeat ?? '–' }}</b>석</span>
-              <em v-if="t.data.arrival.warn" class="warn">만석 임박</em>
-            </p>
-            <p v-else class="seat"><span>혼잡도 <b>{{ t.data.arrival.congestion || '정보 없음' }}</b></span></p>
-            <p v-if="t.data.arrival.nextArrivalSec != null" class="sub">{{ nextText(t.data.arrival.nextArrivalSec) }}</p>
-          </template>
-          <p v-else>{{ t.data.arrival.status === 'DEPOT' ? '차고지에서 출발을 기다리고 있어요.' : '지금 이 정류장으로 오는 차가 없어요.' }}</p>
-          <div v-if="t.incidents?.length" class="status">
-            <b>이례상황</b><span>오늘 이 노선에 {{ t.incidents.length }}건 · {{ t.incidents[0].title }}<template v-if="t.incidents.length > 1"> 외 {{ t.incidents.length - 1 }}건</template></span>
-          </div>
-          <p class="sub">
-            {{ hhmm(t.data.updatedAt) }} 기준<template v-if="t.data.stale"> · 최신 정보가 아닐 수 있어요</template>
-            <template v-if="t.error"> · {{ t.error }}</template>
-          </p>
-          <div class="acts">
-            <button type="button" class="act" :disabled="store.busy" @click="store.refreshArrival(t)">새로고침</button>
-            <button type="button" class="act ghost" @click="router.push(`/stops/${t.data.stopId}`)">정류장 상세로</button>
-          </div>
-        </article>
+        <!-- 도착 카드: 실시간과 AI 예측을 나눠 보여 준다. 자동 갱신 없음 (머리줄 ↻ 로만). 화면 이동 버튼은 카드 밖 -->
+        <template v-else-if="t.screen === 'arrival'">
+          <article class="card">
+            <div class="row-item">
+              <RouteBadge :route="t.data.arrival" :size="12" /><b>{{ t.data.stopName }}</b>
+              <span class="sub head-time">
+                {{ hhmm(t.data.updatedAt) }} 기준
+                <button type="button" class="refresh" aria-label="새로고침" :disabled="store.busy" @click="store.refreshArrival(t)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
+                </button>
+              </span>
+            </div>
+            <template v-if="isArriving(t.data.arrival)">
+              <p class="eta">{{ etaText(t.data.arrival.arrivalSec) }}{{ t.data.arrival.arrivalSec >= 60 ? ' 후 도착' : '' }}<small class="sub">{{ whereText(t.data.arrival) }}</small></p>
+              <p v-if="t.data.arrival.typeGroup === 'EXPRESS'" class="seat">
+                <span>실시간 잔여 <b>{{ t.data.arrival.remainSeat ?? '–' }}</b>석</span>
+                <span>AI 예측 <b>{{ t.data.arrival.predictedSeat ?? '–' }}</b>석</span>
+                <em v-if="t.data.arrival.warn" class="warn">만석 임박</em>
+              </p>
+              <p v-else class="seat"><span>혼잡도 <b>{{ t.data.arrival.congestion || '정보 없음' }}</b></span></p>
+              <p v-if="t.data.arrival.nextArrivalSec != null" class="sub">{{ nextText(t.data.arrival.nextArrivalSec) }}</p>
+            </template>
+            <p v-else>{{ t.data.arrival.status === 'DEPOT' ? '차고지에서 출발을 기다리고 있어요.' : '지금 이 정류장으로 오는 차가 없어요.' }}</p>
+            <div v-if="t.incidents?.length" class="acts"><button type="button" class="act ghost sm" @click="showImpactIncidents(t)">이례상황 {{ t.incidents.length }}건</button></div>
+            <p v-if="t.data.stale || t.error" class="sub">{{ [t.data.stale && '최신 정보가 아닐 수 있어요', t.error].filter(Boolean).join(' · ') }}</p>
+          </article>
+          <div class="acts"><button type="button" class="act ghost" @click="router.push(`/stops/${t.data.stopId}`)">정류장 상세로</button></div>
+        </template>
 
         <!-- 오늘 이례상황 (DB): 장소 관련 것이 있으면 그것만 바로, 그 밖에는 건수만 알리고 [오늘 전체 보기]를 먼저 (버튼으로 연 경우 direct 는 바로 목록) -->
         <template v-else-if="t.screen === 'incidents'">
@@ -283,14 +294,13 @@ watch(() => [store.log.length, store.busy], async () => {
               <button type="button" class="act ghost" @click="store.go('오늘 전체 보기', 'incidents', { words: [], items: t.all, all: t.all, direct: true })">오늘 전체 보기 ({{ t.all.length }}건)</button>
             </div>
           </div>
-          <article v-for="i in (showIncidentList(t) ? t.items.slice(0, MAX_INCIDENTS) : [])" :key="i.id" class="card inc">
-            <div class="row-item">
-              <span class="kind" :style="{ background: incidentColor(i.kind) }">{{ i.kindLabel }}</span><b class="ellip">{{ i.title }}</b>
-            </div>
-            <p class="sub">{{ [i.placeText, timeRange(i), i.affectedRouteIds?.length ? `영향 노선 ${i.affectedRouteIds.length}개` : null].filter(Boolean).join(' · ') }}</p>
-            <div class="acts"><button type="button" class="act ghost" @click="openIncidentMap(i.id)">지도에서 보기</button></div>
-          </article>
-          <span v-if="showIncidentList(t) && t.items.length > MAX_INCIDENTS" class="label">외 {{ t.items.length - MAX_INCIDENTS }}건은 지도에서 확인해 주세요.</span>
+          <!-- 이례상황은 자세히 풀지 않고 버튼(종류 + 제목)으로. 누르면 이례상황 지도 -->
+          <div v-if="showIncidentList(t) && t.items.length" class="list">
+            <button v-for="i in t.items.slice(0, MAX_INCIDENTS)" :key="i.id" type="button" class="item row-item" @click="openIncidentMap(i.id)">
+              <span class="kind" :style="{ background: incidentColor(i.kind) }">{{ i.kindLabel }}</span><span class="ellip">{{ i.title }}</span>
+            </button>
+            <span class="label">누르면 지도에서 볼 수 있어요.<template v-if="t.items.length > MAX_INCIDENTS"> 외 {{ t.items.length - MAX_INCIDENTS }}건은 지도에서 확인해 주세요.</template></span>
+          </div>
         </template>
 
         <!-- 경로 찾기: 출발지·도착지 입력 (출발지는 내 위치도) -->
@@ -318,18 +328,69 @@ watch(() => [store.log.length, store.busy], async () => {
         </template>
 
         <!-- 경로 요약: 소요 시간 먼저, 그다음 노선·호선 -->
-        <article v-else-if="t.screen === 'routeSummary'" class="card rs">
-          <div class="rs-head"><b>{{ t.from }} → {{ t.to }}</b><span class="sub">경로 {{ t.total }}개</span></div>
-          <p v-if="!t.items.length" class="sub">찾은 경로가 없어요.</p>
-          <div v-for="(it, k) in t.items" :key="k" class="rs-row">
-            <b class="rs-time">{{ minText(it.totalMin) }}</b>
-            <span class="rs-steps">
-              <template v-for="(s, j) in it.steps" :key="j"><span v-if="j" class="rs-arrow">→</span><span class="rs-chip">{{ s }}</span></template>
-              <span v-if="!it.steps.length" class="sub">도보</span>
-            </span>
-          </div>
+        <template v-else-if="t.screen === 'routeSummary'">
+          <article class="card rs">
+            <div class="rs-head"><b>{{ t.from }} → {{ t.to }}</b><span class="sub">경로 {{ t.total }}개</span></div>
+            <p v-if="!t.items.length" class="sub">찾은 경로가 없어요.</p>
+            <div v-for="(it, k) in t.items" :key="k" class="rs-row">
+              <b class="rs-time">{{ minText(it.totalMin) }}</b>
+              <span class="rs-steps">
+                <template v-for="(s, j) in it.steps" :key="j"><span v-if="j" class="rs-arrow">→</span><span class="rs-chip">{{ s }}</span></template>
+                <span v-if="!it.steps.length" class="sub">도보</span>
+              </span>
+            </div>
+          </article>
           <div class="acts"><button type="button" class="act" @click="router.push('/transit')">길찾기에서 자세히 보기</button></div>
-        </article>
+        </template>
+
+        <!-- 루틴 브리핑: 비로그인 안내 -->
+        <div v-else-if="t.screen === 'briefingLogin'" class="bub-bot">
+          로그인하면 내 루틴을 브리핑해 드려요.
+          <div class="acts gap"><button type="button" class="act" @click="router.push({ path: '/login', query: { next: route.fullPath } })">로그인</button></div>
+        </div>
+
+        <!-- 루틴 브리핑: 루틴 고르기 -->
+        <template v-else-if="t.screen === 'briefingPick'">
+          <div class="bub-bot">
+            {{ t.routines.length ? '어떤 루틴을 볼까요?' : '등록된 루틴이 없어요.' }}
+            <div v-if="!t.routines.length" class="acts gap"><button type="button" class="act ghost" @click="router.push('/routines/new')">루틴 등록하기</button></div>
+          </div>
+          <div v-if="t.routines.length" class="list">
+            <button v-for="r in t.routines" :key="r.id" type="button" class="item" @click="store.pickBriefing(r)">
+              {{ r.name }}<small class="sub">{{ routineSub(r) }}</small>
+            </button>
+          </div>
+        </template>
+
+        <!-- 루틴 브리핑 카드: 머리줄 오른쪽에 조회 시각 + 새로고침, 본문은 출발 시각 → 노선·호선. 실시간일 때만 좌석·도착 문구.
+             화면 이동 버튼은 카드 밖에 둔다 -->
+        <template v-else-if="t.screen === 'briefing'">
+          <article class="card rs br">
+            <div class="rs-head">
+              <b>{{ t.routine.name }}</b><span class="sub">탑승 {{ (t.routine.boardTime || '').slice(0, 5) }}</span>
+              <span v-if="!t.off && !t.done" class="sub head-time">
+                {{ hhmm(t.updatedAt) }} 기준
+                <button type="button" class="refresh" aria-label="새로고침" :disabled="store.busy" @click="store.refreshBriefing(t)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
+                </button>
+              </span>
+            </div>
+            <p v-if="t.off" class="br-line">{{ t.off === 'disabled' ? '꺼져 있는 루틴이에요.' : '오늘은 쉬는 요일이에요.' }}</p>
+            <p v-else-if="t.done" class="br-line">오늘 탑승 시간이 지났어요.</p>
+            <template v-else>
+              <div class="rs-row">
+                <b class="rs-time">{{ t.departBy ? `${hhmm(t.departBy)} 출발` : '출발 시각 미정' }}</b>
+                <span class="rs-steps">
+                  <template v-for="(s, j) in t.steps" :key="j"><span v-if="j" class="rs-arrow">→</span><span class="rs-chip">{{ s }}</span></template>
+                </span>
+              </div>
+              <p v-if="t.seat" class="sub">{{ t.seat }}</p>
+              <p v-if="t.stale || t.error" class="sub">{{ [t.stale && '최신 정보가 아닐 수 있어요', t.error].filter(Boolean).join(' · ') }}</p>
+              <div v-if="t.incidents.length" class="acts"><button type="button" class="act ghost sm" @click="showImpactIncidents(t)">이례상황 {{ t.incidents.length }}건</button></div>
+            </template>
+          </article>
+          <div class="acts"><button type="button" class="act ghost" @click="router.push('/routines')">내 루틴에서 보기</button></div>
+        </template>
 
         <div v-else-if="t.screen === 'error'" class="bub-bot">불러오지 못했어요. ({{ t.message }})<br />이전으로 돌아가 다시 시도해 주세요.</div>
       </template>
@@ -345,7 +406,7 @@ watch(() => [store.log.length, store.busy], async () => {
       </template>
       <div v-else class="chips">
         <button type="button" class="chip" @click="store.back()">← 이전</button>
-        <button type="button" class="chip" @click="store.home()">처음으로</button>
+        <button type="button" class="chip" @click="store.menu()">메뉴</button>
       </div>
       <form class="as-input" @submit.prevent="ask(text)">
         <input v-model="text" type="text" placeholder="궁금한 정보를 입력하세요." aria-label="궁금한 정보 입력" />
@@ -362,12 +423,11 @@ watch(() => [store.log.length, store.busy], async () => {
 .as-fab { position: absolute; right: 12px; bottom: 24px; z-index: 7; width: 56px; height: 56px; border: 0; border-radius: 18px; background: #fff; color: var(--navy); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-float); }
 .as-fab:hover { background: var(--surf); }
 .as-win { position: absolute; right: 80px; bottom: 24px; z-index: 7; width: 380px; height: 600px; max-height: calc(100% - 48px); border-radius: 20px; background: #fff; box-shadow: 0 10px 30px rgba(16,41,78,.22), 0 0 0 1px rgba(16,41,78,.08); display: flex; flex-direction: column; overflow: hidden; color: var(--navy); }
-.as-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 12px 16px; border-bottom: 1px solid var(--line2); }
+.as-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line2); }
 .as-head img { flex-shrink: 0; }
 .as-title { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
 .as-title b { font-size: 15px; }
 .as-title span { font-size: 11px; color: var(--sub); }
-.as-homebtn { width: 36px; height: 36px; border: 0; border-radius: 10px; background: var(--surf); color: var(--navy); display: flex; align-items: center; justify-content: center; }
 .as-body { flex: 1; overflow: auto; padding: 16px; background: var(--surf); display: flex; flex-direction: column; gap: 10px; }
 .bub-bot { align-self: flex-start; max-width: 85%; padding: 10px 12px; border-radius: 4px 14px 14px 14px; background: #fff; box-shadow: var(--shadow-card); font-size: 14px; line-height: 1.5; color: var(--body); }
 .bub-me { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 4px 14px 14px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 500; }
@@ -404,8 +464,6 @@ watch(() => [store.log.length, store.busy], async () => {
 .seat { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .warn { font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--navy); }
 .act:disabled { opacity: .5; }
-/* 이례상황 (2-2) */
-.card.inc { gap: 6px; }
 /* 경로 요약 (2-3): 왼쪽 정렬, 소요 시간 → 노선·호선 칩 */
 .rs { gap: 0; }
 .rs-head { display: flex; align-items: baseline; gap: 6px; padding-bottom: 6px; }
@@ -416,6 +474,21 @@ watch(() => [store.log.length, store.busy], async () => {
 .rs-chip { padding: 2px 8px; border-radius: 999px; background: var(--surf); border: 1px solid var(--line2); font-size: 12px; color: var(--body); }
 .rs-arrow { font-size: 11px; color: var(--sub); }
 .rs .acts { padding-top: 8px; }
+/* 루틴 브리핑 (3단계): 경로 요약 카드 모양 그대로, 줄 사이만 띄운다 */
+.rs .br-line { padding: 10px 0; border-top: 1px solid var(--line2); }
+.rs > p.sub { padding-top: 4px; }
+/* 카드 머리줄 오른쪽: 조회 시각 + ↻ 새로고침 (브리핑·도착 카드) */
+.card .head-time { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 2px; }
+.br .rs-chip { padding: 3px 10px; font-size: 13px; }
+.act.sm { padding: 4px 9px; font-size: 12px; }
+/* 질문·응답 한 세트 사이 간격: 세트는 사용자 말풍선(또는 [메뉴]로 다시 띄운 메뉴)에서 시작한다 */
+.bub-me { margin-top: 22px; }
+/* [메뉴]로 다시 띄운 메뉴 위 구분선 */
+.menu-div { display: flex; align-items: center; gap: 8px; margin-top: 22px; font-size: 11px; color: var(--sub); }
+.menu-div::before, .menu-div::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.refresh { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--sub); display: inline-flex; align-items: center; justify-content: center; }
+.refresh:hover { background: var(--surf); color: var(--primary); }
+.refresh:disabled { opacity: .4; }
 .kind { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 700; }
 .as-foot { padding: 10px 12px 12px; border-top: 1px solid var(--line2); display: flex; flex-direction: column; gap: 8px; }
 .hint { font-size: 11px; color: var(--sub); }

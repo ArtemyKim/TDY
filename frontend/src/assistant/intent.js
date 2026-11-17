@@ -9,7 +9,7 @@ const RULES = [
   { words: ['메신저', '메시지'], label: '정류장 메신저 (기능 안내)', screen: 'feature', id: 'messenger' },
   { words: ['경로', '길찾기'], label: '경로 찾기', screen: 'routeStart', id: 'route' },
   { words: ['버스', '정류장', '도착'], label: '버스·정류장 조회', screen: 'busSearch', id: 'bus' },
-  { words: ['브리핑', '출근', '퇴근'], label: '루틴 브리핑', screen: 'category', id: 'briefing' },
+  { words: ['브리핑', '출근', '퇴근'], label: '루틴 브리핑', screen: 'briefing', id: 'briefing' },
 ]
 
 /** 입력 문장에 걸리는 후보 목록 (없으면 빈 배열) */

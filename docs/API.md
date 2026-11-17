@@ -270,6 +270,7 @@ AssistantArrival = { "stopId", "stopName", "arrival": Arrival, "updatedAt", "sta
 // 챗봇 검색은 DB 전용 GET /stops?q= · /routes?number= 를 쓰고, 고른 뒤 /stops/{id}(노선 목록) · /routes/{id}(정류장 목록) 을 쓴다
 // 챗봇 이례상황은 기존 §8 GET /incidents?active=true · /routes/{id}/incidents 를 쓴다 (DB, 외부 호출 없음. 장소 거르기는 프론트에서)
 // 챗봇 경로 찾기: 장소는 GET /stations?q= · /stops?q= (DB) 먼저, 둘 다 없을 때만 /search (TMAP POI 1회). 경로는 도착지를 고르면 POST /transit/routes 1회 (길찾기 화면과 같은 함수)
+// 챗봇 루틴 브리핑(로그인): 기존 §9 GET /routines (DB) 로 고르고, 고른 루틴 1개만 GET /routines/{id}/status. 꺼짐·오늘 쉬는 요일이면 status 조회 안 함 (실시간 보정은 탑승 30분 전~10분 후만, 서버 규칙 그대로)
 ```
 
 ## 13. 오류 코드

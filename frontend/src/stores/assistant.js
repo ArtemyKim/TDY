@@ -1,7 +1,8 @@
-// 챗봇(TDY 교통 도우미) 스토어 — 창 열림, 대화 기록(이전·처음으로), 기능 안내 목록 (API.md §12-1)
+// 챗봇(TDY 교통 도우미) 스토어 — 창 열림, 대화 기록(이전·메뉴), 기능 안내 목록 (API.md §12-1)
 // 기능 안내는 사용자가 기능 안내를 처음 볼 때 한 번만 받아 둔다 (창을 여는 것만으로는 호출하지 않음)
 // 버스·정류장 조회(2-1): 검색·목록은 DB 전용, 도착은 고른 노선 1개만. 자동 재조회 없음 (새로고침 버튼만)
 // 경로 찾기(2-3): 출발·도착을 입력받아 장소를 찾고(역·정류장 DB 먼저, 없을 때만 /search = TMAP 1회) 경로를 찾아(1회) 간단히 요약. 비로그인도 가능
+// 루틴 브리핑(3단계): 로그인 필요. 루틴 목록(GET /routines, DB) → 고른 루틴 1개만 오늘 상태(GET /routines/{id}/status). 꺼짐·쉬는 요일이면 상태 조회 안 함
 import { defineStore } from 'pinia'
 import { getAssistantFaq, searchStops, getAssistantArrival } from '@/api/assistant'
 import { searchStations } from '@/api/station'
@@ -12,6 +13,8 @@ import { listIncidents } from '@/api/incident'
 import { placeWords } from '@/assistant/intent'
 import { useSearchStore, MY_LOCATION } from '@/stores/search'
 import { useGeolocation } from '@/composables/useGeolocation'
+import { listRoutines, getStatus } from '@/api/routine'
+import { useAuthStore } from '@/stores/auth'
 
 /** 결과 목록 최대 개수 (정류장·노선 각각) */
 const MAX_RESULTS = 5
@@ -26,9 +29,45 @@ function legLabel(l) {
   return /\d$/.test(n) ? `${n}번` : n
 }
 
+/** 요일 코드 (서버 루틴 days 값과 같은 형식, getDay() 순서) */
+const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+
+/** 오늘 브리핑할 수 없는 이유: 'disabled'(꺼짐) | 'rest'(오늘 쉬는 요일) | null(오늘 실행) */
+export function routineOff(r) {
+  if (!r.enabled) return 'disabled'
+  return (r.days || []).includes(DAY_CODES[new Date().getDay()]) ? null : 'rest'
+}
+
+/** 루틴 오늘 상태 → 브리핑 카드 내용: 출발 시각, 오늘 탈 경로의 노선·호선, (실시간이면) 좌석·도착 문구, 이례상황 */
+function briefingOf(st) {
+  const cand = (st.candidates || []).find((c) => c.target) || st.candidates?.[0]
+  const opt = cand?.routes?.find((x) => x.target) // 오늘 탈 노선 (첫 버스 구간)
+  const it = (st.routine.itineraries || []).find((x) => x.id === cand?.itineraryId)
+  const steps = (it?.itinerary?.legs || []).filter((l) => l.mode !== 'WALK')
+    .map((l, k) => (k === 0 && l.mode === 'BUS' && opt ? legLabel({ number: opt.number }) : legLabel(l)))
+  const seen = new Set()
+  const incidents = (st.incidents || []).filter((i) => !seen.has(i.incidentId) && seen.add(i.incidentId))
+  return {
+    done: st.phase === 'DONE',
+    departBy: st.departBy,
+    steps,
+    seat: opt?.live ? opt.reason : null, // 탑승 30분 전부터(실시간)만 좌석·도착 문구
+    incidents,
+    updatedAt: st.updatedAt,
+    stale: st.stale,
+  }
+}
+
+/** 고른 루틴의 브리핑 턴. 꺼짐·쉬는 요일이면 상태를 조회하지 않는다 */
+async function briefingTurn(r) {
+  const off = routineOff(r)
+  if (off) return { screen: 'briefing', routine: r, off }
+  return { screen: 'briefing', routine: r, off: null, ...briefingOf(await getStatus(r.id)) }
+}
+
 /** 대화 한 턴 = { user: 사용자 말풍선(없으면 null), screen, id?, candidates?, ... }
- *  screen: home|category|guide|feature|candidates|unknown|busSearch|busResults|stopRoutes|routeStops|arrival|incidents
- *          |routeInput|routePlaces|routeSummary|error */
+ *  screen: home|guide|feature|candidates|unknown|busSearch|busResults|stopRoutes|routeStops|arrival|incidents
+ *          |routeInput|routePlaces|routeSummary|briefingLogin|briefingPick|briefing|error */
 const homeTurn = () => ({ user: null, screen: 'home' })
 
 export const useAssistantStore = defineStore('assistant', {
@@ -51,8 +90,9 @@ export const useAssistantStore = defineStore('assistant', {
     back() {
       if (this.log.length > 1) this.log.pop()
     },
-    home() {
-      this.log = [homeTurn()]
+    /** [메뉴]: 지난 대화는 그대로 두고 맨 아래에 첫 화면 메뉴를 다시 띄운다 (바로 위가 이미 메뉴면 그대로) */
+    menu() {
+      if (this.log[this.log.length - 1].screen !== 'home') this.log.push(homeTurn())
     },
     async loadFaq() {
       if (this.features || this.faqLoading) return
@@ -182,6 +222,29 @@ export const useAssistantStore = defineStore('assistant', {
           items: list.slice(0, MAX_SUMMARY).map((it) => ({ totalMin: it.totalMin, steps: (it.legs || []).filter((l) => l.mode !== 'WALK').map(legLabel) })),
         }
       })
+    },
+    /** 루틴 브리핑 시작: 비로그인 → 로그인 안내, 루틴이 1개면 바로 브리핑, 아니면 고르기 */
+    startBriefing(user) {
+      if (!useAuthStore().isLoggedIn) return this.go(user, 'briefingLogin')
+      return this.fetchTurn(user, async () => {
+        const routines = await listRoutines()
+        return routines.length === 1 ? briefingTurn(routines[0]) : { screen: 'briefingPick', routines }
+      })
+    },
+    pickBriefing(r) {
+      return this.fetchTurn(r.name, () => briefingTurn(r))
+    },
+    /** 브리핑 카드 [새로고침] — 같은 턴을 갱신 */
+    async refreshBriefing(turn) {
+      if (this.busy) return
+      this.busy = true
+      try {
+        Object.assign(turn, briefingOf(await getStatus(turn.routine.id)), { error: null })
+      } catch (e) {
+        turn.error = e.message || '새로고침하지 못했어요'
+      } finally {
+        this.busy = false
+      }
     },
   },
 })
