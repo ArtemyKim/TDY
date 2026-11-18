@@ -385,6 +385,10 @@ watch(liveIncidents, (list) => {
 function goStop() {
   if (map.selected) router.push(`/stops/${map.selected.stopId}`)
 }
+/** 정류장 시트의 익명 게시판 아이콘 — 이 아이콘을 눌렀을 때만 메신저로 간다 (정류장 선택 동작은 그대로) */
+function goChat() {
+  if (map.selected) router.push(`/chat/${map.selected.stopId}`)
+}
 function pickRoute(a) {
   map.mapRouteOverride = String(a.routeId)
 }
@@ -567,7 +571,10 @@ onBeforeUnmount(() => {
               </div>
               <IncidentChip v-if="shownIncident" :incident="shownIncident" @click.stop="onIncidentClick(shownIncident)" />
             </button>
-            <button type="button" class="detailbtn" @click="goStop">정류장 상세 보기<Icon name="chev" color="#4472B8" :size="14" /></button>
+            <div class="row" style="gap:8px">
+              <button type="button" class="detailbtn" style="flex:1" @click="goStop">정류장 상세 보기<Icon name="chev" color="#4472B8" :size="14" /></button>
+              <button type="button" class="sheetchat" aria-label="이 정류장 익명 메신저" @click="goChat"><Icon name="chat" color="#4472B8" /><span>익명 메신저</span></button>
+            </div>
           </div>
         </div>
       </template>
@@ -592,6 +599,8 @@ onBeforeUnmount(() => {
 .sheetbody { max-height: 0; overflow: hidden; transition: max-height .28s ease, opacity .2s ease; opacity: 0; }
 .mainsheet.open .sheetbody { max-height: 420px; opacity: 1; }
 .detailbtn { display: flex; align-items: center; justify-content: center; gap: 4px; height: 36px; font-size: 13px; font-weight: 700; color: var(--primary); }
+/* 익명 게시판 바로가기 (정류장 선택 동작은 그대로 두고 아이콘만 추가) */
+.sheetchat { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--surf2); font-size: 12.5px; font-weight: 700; color: var(--primary); flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .sheetbody, .chev { transition: none } }
 .card.plain { border-radius: 20px; padding: 16px 18px; box-shadow: none; border: 1px solid var(--line2); }
 .tile { border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }

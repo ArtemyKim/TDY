@@ -99,7 +99,9 @@ incident_routes (incident_id FK CASCADE, route_id FK routes, from_seq INT, to_se
 favorites (id, user_id FK CASCADE, target_type STOP|ROUTE|PLACE, target_id VARCHAR(20), name, address, lat, lng, sort_order, created_at,
            UNIQUE(user_id, target_type, target_id))   -- PLACE 는 target_id = NULL, name+lat+lng
 recent_searches (id, user_id FK CASCADE, target_type, target_id, name, sub, lat, lng, searched_at)   -- 10건 유지
-chat_messages (id, stop_id FK stops, user_id FK SET NULL, nickname VARCHAR(20), avatar_color VARCHAR(9), content VARCHAR(300), created_at)
+chat_messages (id, stop_id FK stops, user_id FK SET NULL, nickname VARCHAR(20), avatar_color VARCHAR(9), content VARCHAR(300), created_at,
+               kind VARCHAR(8) DEFAULT 'FREE', like_count INT, notified_likes INT,   -- V7: 글 종류(유효시간)·👍 집계·도움 알림 기록
+               typed BOOLEAN DEFAULT FALSE)   -- V8: 직접 쓴 글(원탭 문구와 글자가 다름) — 자유글 제한을 거는 기준
 chat_nicknames (user_id, stop_id, date, nickname, avatar_color, PK(user_id, stop_id, date))   -- 하루·정류장 단위 랜덤 닉네임 유지
 bus_snapshots (id, route_id, vehicle_id, stop_seq, stop_id, remain_seat, congestion, lat, lng, collected_at)  -- 예측 학습용
 ```
@@ -126,3 +128,17 @@ bus_snapshots (id, route_id, vehicle_id, stop_seq, stop_id, remain_seat, congest
 | lat, lng | WGS84 변환값 (`TmProjection`) |
 | acc_info | 원문 |
 | first_seen_at / last_seen_at / cleared_at | 처음·마지막 수집 시각, 목록에서 사라진 시각(해제 추정, 다시 나오면 NULL) |
+
+## 메신저 참여·신뢰도 (V7) — 👍 도움됐어요, 신뢰도 0~100
+규칙 문서 "정류장 메신저 참여·신뢰도 규칙"(2026-11-17) / `docs/API.md §12-1`.
+
+```
+chat_likes (message_id, user_id FK users CASCADE, author_id, kind, created_at, PK(message_id, user_id))
+chat_trust (user_id PK FK users CASCADE, score DEFAULT 50, write_block_until, last_penalty_at,
+            recovered_on, recovered_today, week_start, week_posts, updated_at)
+```
+
+- `chat_likes.message_id` 에는 **FK 를 걸지 않는다.** 글은 24시간 뒤 삭제되지만 광고 제거권은 최근 7·30일의 👍 을 세야 해서, 글이 지워져도 👍 기록은 남아야 한다. `author_id` 를 함께 두는 것도 같은 이유(글이 없어도 누가 받은 👍 인지 알 수 있게). `kind` 는 지금 집계에 쓰지 않지만(종류를 가리지 않고 센다) 나중에 종류별로 보려고 남겨 둔다. 31일이 지난 👍 은 `ChatCleanupJob` 이 지운다
+- `chat_trust.week_posts` 는 주간 요약("제보 n건")용 카운터 — 글이 24시간 뒤 사라지므로 셀 때마다 올려 둔다. 매주 월요일 `ChatWeeklyJob` 이 요약을 보내고 0으로 초기화한다
+- `score` 는 **사용자에게 보여 주지 않는다.** 구간(80+/50+/30+/그 외)이 자유글 한도와 말풍선 표시(✓·접기)만 정하고, 글 순서는 항상 최신순이다
+

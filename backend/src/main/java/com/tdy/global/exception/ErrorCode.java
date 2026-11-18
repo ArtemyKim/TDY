@@ -23,6 +23,10 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     CHAT_TOO_FAR(HttpStatus.BAD_REQUEST, "정류장에서 100m 이내에서만 글을 쓸 수 있습니다."),
+    CHAT_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "메시지를 너무 자주 보내고 있어요. 잠시 후 다시 시도해 주세요."),
+    CHAT_WRITE_BLOCKED(HttpStatus.TOO_MANY_REQUESTS, "같은 내용을 반복해서 올려 잠시 글쓰기가 제한됐어요."),
+    CHAT_FREE_LIMIT(HttpStatus.FORBIDDEN, "지금은 원탭 제보만 올릴 수 있어요."),
+    CHAT_LIKE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "이 글에는 도움됐어요를 누를 수 없어요."),
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "입력값이 올바르지 않습니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 

@@ -165,14 +165,63 @@ public class TdyProperties {
         public void setLiveDiscovery(boolean v) { this.liveDiscovery = v; }
     }
 
-    /** 익명 메신저 (API.md §12): 글쓰기 허용 거리, 글 보관 시간 */
+    /** 익명 메신저 (API.md §12): 글쓰기 허용 거리, 글 보관 시간, 글자 수·도배 방지 */
     public static class Chat {
         private int radiusM = 100;   // 정류장에서 몇 m 안에서만 글을 쓸 수 있는지
         private int ttlHours = 24;   // 몇 시간 지난 글을 숨기고 삭제하는지
+        private int maxLength = 200; // 메시지 최대 글자 수 (프론트 maxlength 와 같은 값)
+        private int minIntervalSeconds = 3; // 같은 사용자의 연속 전송 최소 간격 (원탭 메시지 연타 방지)
+        private int maxPerMinute = 10;      // 같은 사용자의 분당 최대 전송 건수
+        private int sameContentSeconds = 60; // 같은 내용을 다시 보낼 수 있을 때까지의 시간
+        // ── 참여·신뢰도 규칙 (2026-11-17 규칙 문서). 모두 초기값이고 베타 운영 후 조정한다 ──
+        private int spamWindowSeconds = 300;  // 도배 판정 창 (5분)
+        private int spamCount = 3;            // 그 안에 같은 내용 몇 번이면 제재인지
+        private int spamBlockMinutes = 30;    // 도배 제재 — 글쓰기 제한 시간
+        private int spamPenalty = 5;          // 도배 제재 — 신뢰도 차감
+        private int helpfulStep = 10;         // 👍 몇 개 단위로 "n명에게 도움이 됐어요" 알림을 보내는지
+        private int adFreeWeekLikes = 30;     // 최근 7일 👍 이만큼이면 광고 제거
+        private int adFreeMonthLikes = 100;   // 최근 30일 👍 이만큼이면 광고 제거
+        private int adFreeNearLikes = 10;     // 광고 제거까지 남은 수가 이 이하면 알림에 함께 알려 준다
+        private int freePostsLimited = 3;     // 신뢰도 30~49 구간의 자유글 하루 허용 수
+        private int recoverDailyMax = 5;      // 제보 검증 회복(+1)의 하루 상한
+        private int noPenaltyDays = 7;        // 패널티 없이 며칠을 보내면 회복 보너스를 주는지
+        private int noPenaltyBonus = 3;       // 그때 올려 주는 점수
         public int getRadiusM() { return radiusM; }
         public void setRadiusM(int radiusM) { this.radiusM = radiusM; }
         public int getTtlHours() { return ttlHours; }
         public void setTtlHours(int ttlHours) { this.ttlHours = ttlHours; }
+        public int getMaxLength() { return maxLength; }
+        public void setMaxLength(int maxLength) { this.maxLength = maxLength; }
+        public int getMinIntervalSeconds() { return minIntervalSeconds; }
+        public void setMinIntervalSeconds(int v) { this.minIntervalSeconds = v; }
+        public int getMaxPerMinute() { return maxPerMinute; }
+        public void setMaxPerMinute(int v) { this.maxPerMinute = v; }
+        public int getSameContentSeconds() { return sameContentSeconds; }
+        public void setSameContentSeconds(int v) { this.sameContentSeconds = v; }
+        public int getSpamWindowSeconds() { return spamWindowSeconds; }
+        public void setSpamWindowSeconds(int v) { this.spamWindowSeconds = v; }
+        public int getSpamCount() { return spamCount; }
+        public void setSpamCount(int v) { this.spamCount = v; }
+        public int getSpamBlockMinutes() { return spamBlockMinutes; }
+        public void setSpamBlockMinutes(int v) { this.spamBlockMinutes = v; }
+        public int getSpamPenalty() { return spamPenalty; }
+        public void setSpamPenalty(int v) { this.spamPenalty = v; }
+        public int getHelpfulStep() { return helpfulStep; }
+        public void setHelpfulStep(int v) { this.helpfulStep = v; }
+        public int getAdFreeWeekLikes() { return adFreeWeekLikes; }
+        public void setAdFreeWeekLikes(int v) { this.adFreeWeekLikes = v; }
+        public int getAdFreeMonthLikes() { return adFreeMonthLikes; }
+        public void setAdFreeMonthLikes(int v) { this.adFreeMonthLikes = v; }
+        public int getAdFreeNearLikes() { return adFreeNearLikes; }
+        public void setAdFreeNearLikes(int v) { this.adFreeNearLikes = v; }
+        public int getFreePostsLimited() { return freePostsLimited; }
+        public void setFreePostsLimited(int v) { this.freePostsLimited = v; }
+        public int getRecoverDailyMax() { return recoverDailyMax; }
+        public void setRecoverDailyMax(int v) { this.recoverDailyMax = v; }
+        public int getNoPenaltyDays() { return noPenaltyDays; }
+        public void setNoPenaltyDays(int v) { this.noPenaltyDays = v; }
+        public int getNoPenaltyBonus() { return noPenaltyBonus; }
+        public void setNoPenaltyBonus(int v) { this.noPenaltyBonus = v; }
     }
 
     /** 이례상황 수집 (FR-11): 원천별 on/off 와 ITS 키 */
