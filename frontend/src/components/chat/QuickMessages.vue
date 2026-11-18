@@ -1,8 +1,11 @@
-<!-- 원탭 메시지 — 입력창 바로 위 가로 스크롤 버튼. 정류장 종류에 따라 구성이 달라진다 (API.md §12)
-     · 일반 정류장(광역버스 없음): "정류장에 사람이 많아요" "정류장이 한산해요" — 누르면 바로 전송
-     · 광역버스 정류장: 위 둘 + "만석이에요" "줄이 길어요" — 이 둘은 그 정류장에 정차하는 광역(EXPRESS) 노선을 먼저 고르고
-       "{노선번호}번 만석이에요" 형태로 바로 전송 (확인 절차 없음)
-     중복 전송 방지: 전송 중(sending)이거나 글쓰기 불가(canWrite=false)면 모두 비활성 -->
+<!-- 원탭 메시지 — 입력창 바로 위 가로 스크롤 버튼. 문구 목록은 **서버가 준다** (GET /chat/templates, API.md §12)
+     서버가 소유하는 이유: 글 종류(혼잡도·좌석·통과)와 유효시간을 서버가 정하고, "칩 제보만 가능" 같은
+     신뢰도 제한도 서버가 글 내용으로 판정하기 때문. 프론트는 받은 문구를 그대로 보낸다
+     누르면 **바로 전송하지 않고 입력창에 문구를 넣는다** — 그대로 보내도 되고, 덧붙여 쓸 수도 있다
+     · needsRoute 가 아닌 문구: 그 문구를 그대로 입력창에
+     · needsRoute 문구("만석이에요" 등): 그 정류장에 정차하는 광역(EXPRESS) 노선을 먼저 고르면
+       "{노선번호}번 {문구}" 가 입력창에 들어간다. 광역버스가 서지 않는 정류장에서는 보이지 않는다
+     전송 중(sending)이거나 글쓰기 불가(canWrite=false)면 모두 비활성 -->
 <script setup>
 import { ref, computed, watch } from 'vue'
 import RouteBadge from '@/components/common/RouteBadge.vue'
@@ -15,19 +18,14 @@ const props = defineProps({
   expressRoutes: { type: Array, default: () => [] },
   /** 노선 선택 창 제목에 쓰는 정류장 이름 */
   stopName: { type: String, default: '' },
+  /** 서버가 준 문구 [{ kind, label, needsRoute, validMin }] */
+  templates: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['send'])
-
-/** 모든 정류장에서 쓰는 문구 (바로 전송) */
-const COMMON = ['정류장에 사람이 많아요', '정류장이 한산해요']
-/** 광역버스 정류장에서만 쓰는 문구 (노선을 고른 뒤 "{번호}번 {문구}" 로 전송) */
-const EXPRESS_ONLY = ['만석이에요', '줄이 길어요']
+const emit = defineEmits(['pick'])
 
 const hasExpress = computed(() => props.expressRoutes.length > 0)
-const items = computed(() => [
-  ...COMMON.map((label) => ({ label, needsRoute: false })),
-  ...(hasExpress.value ? EXPRESS_ONLY.map((label) => ({ label, needsRoute: true })) : []),
-])
+/** 노선을 골라야 하는 문구는 광역버스가 서는 정류장에서만 */
+const items = computed(() => props.templates.filter((t) => !t.needsRoute || hasExpress.value))
 
 /** 노선 선택 창에서 고르는 중인 문구 (null 이면 닫힘) */
 const picking = ref(null)
@@ -38,14 +36,14 @@ function tap(item) {
     picking.value = item.label
     return
   }
-  emit('send', item.label)
+  emit('pick', item.label)
 }
-/** 노선을 고르면 창을 닫고 바로 전송 */
+/** 노선을 고르면 창을 닫고 "{번호}번 {문구}" 를 입력창에 넣는다 */
 function pickRoute(route) {
   const label = picking.value
   picking.value = null
   if (!label || !props.canWrite || props.sending) return
-  emit('send', `${route.number}번 ${label}`)
+  emit('pick', `${route.number}번 ${label}`)
 }
 function cancel() {
   picking.value = null
@@ -73,7 +71,7 @@ watch(() => props.canWrite, (v) => { if (!v) picking.value = null })
       <span class="handle"></span>
       <div class="col" style="gap:2px">
         <strong class="pt">어느 버스인가요?</strong>
-        <span class="ps">{{ stopName }}에 정차하는 광역버스 · 고르면 “{{ picking }}” 로 바로 올라가요</span>
+        <span class="ps">{{ stopName }}에 정차하는 광역버스 · 고르면 “{{ picking }}” 가 입력창에 들어가요</span>
       </div>
       <div class="plist">
         <button v-for="r in expressRoutes" :key="r.routeId || r.number" type="button" class="prow" @click="pickRoute(r)">

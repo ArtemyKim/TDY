@@ -9,6 +9,15 @@ export const listMessagesOf = (stopIds) =>
   http.get('/chat/messages', { params: { stopIds: (stopIds || []).join(',') } }).then((r) => r.data)
 export const activeStops = () => http.get('/chat/stops/active').then((r) => r.data) // [{ stopId, name, count }]
 
+/** 글쓰기 선택지 — { kinds: [{kind,label,validMin}], templates: [{kind,label,needsRoute,validMin}] } */
+export const templates = () => http.get('/chat/templates').then((r) => r.data)
+/** 👍 도움됐어요 🔒 → { id, likeCount, liked } */
+export const likeMessage = (id) => http.post(`/chat/messages/${id}/like`).then((r) => r.data)
+/** 👍 취소 🔒 (한 번 더 누르면) → { id, likeCount, liked:false } */
+export const unlikeMessage = (id) => http.delete(`/chat/messages/${id}/like`).then((r) => r.data)
+/** 내 참여 상태 🔒 → { band, freePostsLeft, writeBlockUntil, adFree, adFreeNeed, likes7d, likes30d, weekPosts, weekHelped } */
+export const myChatStatus = () => http.get('/chat/me').then((r) => r.data)
+
 /** API base(http://host/api) 에서 STOMP WebSocket 주소(ws://host/ws) 를 만든다 */
 export const brokerUrl = () => {
   try {
