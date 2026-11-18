@@ -1,15 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!-- chat_messages / chat_nicknames (익명 메신저, API.md §12) -->
+<!-- chat_messages / chat_likes / chat_nicknames / chat_trust (익명 메신저, API.md §12) -->
 <mapper namespace="com.tdy.domain.chat.mapper.ChatMapper">
 
   <select id="findRecent" resultType="com.tdy.domain.chat.dto.ChatMessage">
-    SELECT m.id, m.stop_id, s.name AS stop_name, m.user_id, m.nickname, m.avatar_color, m.content, m.created_at
-    FROM chat_messages m LEFT JOIN stops s ON s.stop_id = m.stop_id
+    SELECT m.id, m.stop_id, s.name AS stop_name, s.stop_number, m.user_id, m.nickname, m.avatar_color,
+           m.content, m.created_at, m.kind, m.like_count,
+           COALESCE(t.score, 50) AS author_score
+    <!-- 로그인한 사람에게는 자기가 👍 을 누른 글을 표시해 준다 -->
+    <if test="viewerId != null">
+      , EXISTS (SELECT 1 FROM chat_likes l WHERE l.message_id = m.id AND l.user_id = #{viewerId}) AS liked
+    </if>
+    FROM chat_messages m
+    LEFT JOIN stops s ON s.stop_id = m.stop_id
+    LEFT JOIN chat_trust t ON t.user_id = m.user_id
     WHERE m.created_at &gt;= #{since}
     <if test="stopId != null">AND m.stop_id = #{stopId}</if>
+    <if test="stopIds != null and stopIds.size() > 0">
+      AND m.stop_id IN <foreach item="s" collection="stopIds" open="(" separator="," close=")">#{s}</foreach>
+    </if>
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT #{limit}
+  </select>
+
+  <select id="findById" resultType="com.tdy.domain.chat.dto.ChatMessage">
+    SELECT m.id, m.stop_id, s.name AS stop_name, s.stop_number, m.user_id, m.nickname, m.avatar_color,
+           m.content, m.created_at, m.kind, m.like_count, m.notified_likes
+    FROM chat_messages m LEFT JOIN stops s ON s.stop_id = m.stop_id
+    WHERE m.id = #{id}
   </select>
 
   <select id="findActiveStops" resultType="com.tdy.domain.chat.dto.ActiveChatStop">
@@ -21,13 +39,107 @@
   </select>
 
   <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-    INSERT INTO chat_messages (stop_id, user_id, nickname, avatar_color, content)
-    VALUES (#{stopId}, #{userId}, #{nickname}, #{avatarColor}, #{content})
+    INSERT INTO chat_messages (stop_id, user_id, nickname, avatar_color, content, kind, typed)
+    VALUES (#{stopId}, #{userId}, #{nickname}, #{avatarColor}, #{content}, #{kind}, #{typed})
   </insert>
 
   <delete id="deleteBefore">
     DELETE FROM chat_messages WHERE created_at &lt; #{before}
   </delete>
+
+  <select id="countTypedSince" resultType="int">
+    SELECT COUNT(*) FROM chat_messages
+    WHERE user_id = #{userId} AND typed AND created_at &gt;= #{since}
+  </select>
+
+  <update id="updateLikes">
+    UPDATE chat_messages SET like_count = #{likeCount}, notified_likes = #{notifiedLikes} WHERE id = #{id}
+  </update>
+
+  <!-- ===== 👍 도움됐어요 ===== -->
+  <insert id="insertLike">
+    INSERT INTO chat_likes (message_id, user_id, author_id, kind)
+    VALUES (#{messageId}, #{userId}, #{authorId}, #{kind})
+    ON CONFLICT (message_id, user_id) DO NOTHING
+  </insert>
+
+  <delete id="deleteLike">
+    DELETE FROM chat_likes WHERE message_id = #{messageId} AND user_id = #{userId}
+  </delete>
+
+  <select id="countLikes" resultType="int">
+    SELECT COUNT(*) FROM chat_likes WHERE message_id = #{messageId}
+  </select>
+
+  <!-- 받은 👍 전부 (원탭이든 직접 쓴 글이든). 잡담은 👍 를 못 받으므로 저절로 걸러진다.
+       서로 주고받은 짝만 제외한다 -->
+  <select id="countLikesReceived" resultType="int">
+    SELECT COUNT(*) FROM chat_likes l
+    WHERE l.author_id = #{authorId}
+      AND l.created_at &gt;= #{since}
+      AND NOT EXISTS (
+        SELECT 1 FROM chat_likes r WHERE r.author_id = l.user_id AND r.user_id = l.author_id
+      )
+  </select>
+
+  <delete id="deleteLikesBefore">
+    DELETE FROM chat_likes WHERE created_at &lt; #{before}
+  </delete>
+
+  <!-- ===== 신뢰도 ===== -->
+  <select id="findTrust" resultType="com.tdy.domain.chat.dto.ChatTrust">
+    SELECT user_id, score, write_block_until, last_penalty_at, recovered_on, recovered_today,
+           week_start, week_posts
+    FROM chat_trust WHERE user_id = #{userId}
+  </select>
+
+  <insert id="insertTrustIfAbsent">
+    INSERT INTO chat_trust (user_id, score) VALUES (#{userId}, #{score})
+    ON CONFLICT (user_id) DO NOTHING
+  </insert>
+
+  <update id="penalize">
+    UPDATE chat_trust
+       SET score = GREATEST(0, score - #{penalty}),
+           write_block_until = now() + make_interval(mins =&gt; #{blockMinutes}),
+           last_penalty_at = now(),
+           updated_at = now()
+     WHERE user_id = #{userId}
+  </update>
+
+  <!-- 하루 상한에 걸리면 WHERE 가 걸러 0건이 되고 점수는 그대로 -->
+  <update id="recoverVerified">
+    UPDATE chat_trust
+       SET score = LEAST(100, score + 1),
+           recovered_today = CASE WHEN recovered_on = #{today} THEN recovered_today + 1 ELSE 1 END,
+           recovered_on = #{today},
+           updated_at = now()
+     WHERE user_id = #{userId}
+       AND (recovered_on IS DISTINCT FROM #{today} OR recovered_today &lt; #{dailyMax})
+  </update>
+
+  <update id="bonusNoPenalty">
+    UPDATE chat_trust
+       SET score = LEAST(#{startScore}, score + #{bonus}), updated_at = now()
+     WHERE score &lt; #{startScore}
+       AND (last_penalty_at IS NULL OR last_penalty_at &lt; #{before})
+  </update>
+
+  <update id="bumpWeekPosts">
+    UPDATE chat_trust
+       SET week_posts = CASE WHEN week_start = #{weekStart} THEN week_posts + 1 ELSE 1 END,
+           week_start = #{weekStart},
+           updated_at = now()
+     WHERE user_id = #{userId}
+  </update>
+
+  <select id="findWeeklyTargets" resultType="com.tdy.domain.chat.dto.ChatTrust">
+    SELECT user_id, score, week_start, week_posts FROM chat_trust WHERE week_posts &gt; 0
+  </select>
+
+  <update id="resetWeekPosts">
+    UPDATE chat_trust SET week_posts = 0, week_start = #{weekStart}, updated_at = now() WHERE week_posts &gt; 0
+  </update>
 
   <!-- ===== 닉네임 ===== -->
   <select id="findNickname" resultType="com.tdy.domain.chat.dto.ChatNickname">

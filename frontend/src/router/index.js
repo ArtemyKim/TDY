@@ -17,6 +17,8 @@ const routes = [
   { path: '/stations/:id', name: 'station', component: () => import('@/views/StationDetailView.vue') },
   { path: '/routes/:id', name: 'route', component: () => import('@/views/RouteDetailView.vue') },
   { path: '/routes/:id/map', name: 'routeMap', component: () => import('@/views/RouteMapView.vue'), meta: { stage: true } },
+  // 주변 모드(/chat): 100m 안의 정류장들, 정류장 모드(/chat/:stopId): 검색·지도의 게시판 아이콘으로 진입
+  { path: '/chat', name: 'chatNear', component: () => import('@/views/MessengerView.vue') },
   { path: '/chat/:stopId', name: 'chat', component: () => import('@/views/MessengerView.vue') },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
   { path: '/signup', name: 'signup', component: () => import('@/views/SignupView.vue') },
@@ -27,12 +29,12 @@ const routes = [
   { path: '/routines', name: 'routines', component: () => import('@/views/RoutinesView.vue'), meta: { requiresAuth: true } },
   { path: '/routines/new', name: 'routine-new', component: () => import('@/views/RoutineEditView.vue'), meta: { requiresAuth: true } },
   { path: '/routines/:id', name: 'routine-edit', component: () => import('@/views/RoutineEditView.vue'), meta: { requiresAuth: true } },
-  // 스케줄러 (시연용, 브라우저 저장 — 로그인 불필요)
-  { path: '/schedules', name: 'schedules', component: () => import('@/views/SchedulesView.vue') },
-  { path: '/schedules/new', name: 'schedule-new', component: () => import('@/views/ScheduleEditView.vue') },
-  { path: '/schedules/sync', name: 'schedule-sync', component: () => import('@/views/ScheduleSyncView.vue') },
-  { path: '/schedules/:id', name: 'schedule-edit', component: () => import('@/views/ScheduleEditView.vue') },
-  { path: '/schedules/:id/map', name: 'schedule-map', component: () => import('@/views/ScheduleMapView.vue'), meta: { stage: true } },
+  // 스케줄러 (시연용, 일정은 브라우저 저장) — 루틴·즐겨찾기처럼 로그인한 사용자만
+  { path: '/schedules', name: 'schedules', component: () => import('@/views/SchedulesView.vue'), meta: { requiresAuth: true } },
+  { path: '/schedules/new', name: 'schedule-new', component: () => import('@/views/ScheduleEditView.vue'), meta: { requiresAuth: true } },
+  { path: '/schedules/sync', name: 'schedule-sync', component: () => import('@/views/ScheduleSyncView.vue'), meta: { requiresAuth: true } },
+  { path: '/schedules/:id', name: 'schedule-edit', component: () => import('@/views/ScheduleEditView.vue'), meta: { requiresAuth: true } },
+  { path: '/schedules/:id/map', name: 'schedule-map', component: () => import('@/views/ScheduleMapView.vue'), meta: { stage: true, requiresAuth: true } },
   { path: '/notification/:routineId', name: 'notification', component: () => import('@/views/NotificationView.vue'), meta: { requiresAuth: true } },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]

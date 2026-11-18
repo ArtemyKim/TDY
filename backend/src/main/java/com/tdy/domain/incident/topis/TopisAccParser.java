@@ -154,16 +154,23 @@ public final class TopisAccParser {
         return i;
     }
 
-    /** 대분류·세부 이름과 내용 글자로 앱의 kind 를 정한다: CONSTRUCTION | PROTEST | EVENT | ACCIDENT | CONTROL */
+    /**
+     * 대분류·세부 이름과 내용 글자로 앱의 kind 를 정한다: CONSTRUCTION | PROTEST | EVENT | ACCIDENT | CONTROL.
+     * 집회·행사는 세부 분류(10B02 집회 / 10B03 행사 / 10B01 훈련)로 가른다 — 대분류 이름이 "집회및행사" 라서
+     * 대분류까지 넣고 "집회" 를 찾으면 "차 없는 거리" 같은 행사가 전부 집회로 잡힌다.
+     */
     public static String kindOf(TopisAcc a) {
-        String names = nz(a.getAccTypeNm()) + " " + nz(a.getAccDtypeNm());
-        String all = names + " " + nz(a.getAccInfo());
+        String main = nz(a.getAccTypeNm()), sub = nz(a.getAccDtypeNm()), info = nz(a.getAccInfo());
+        String names = main + " " + sub;
         if (P_CONSTRUCTION.matcher(names).find()) return "CONSTRUCTION";
-        if (P_PROTEST.matcher(all).find()) return "PROTEST";
-        if (P_EVENT.matcher(all).find()) return "EVENT";
+        if (P_PROTEST.matcher(sub).find()) return "PROTEST";
+        if (P_EVENT.matcher(sub).find() || sub.contains("훈련")) return "EVENT";
+        if (P_PROTEST.matcher(info).find()) return "PROTEST";   // 세부 분류가 없을 때: 내용 글자로
+        if (P_EVENT.matcher(info).find()) return "EVENT";
+        if (P_EVENT.matcher(main).find()) return "EVENT";       // 대분류 "집회및행사" 뿐이고 내용에 단서가 없으면 행사로
         if (P_ACCIDENT.matcher(names).find()) return "ACCIDENT";
-        if (P_CONSTRUCTION.matcher(all).find()) return "CONSTRUCTION";
-        if (P_ACCIDENT.matcher(all).find()) return "ACCIDENT";
+        if (P_CONSTRUCTION.matcher(info).find()) return "CONSTRUCTION";
+        if (P_ACCIDENT.matcher(info).find()) return "ACCIDENT";
         return "CONTROL";
     }
 

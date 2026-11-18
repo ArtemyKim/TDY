@@ -20,6 +20,7 @@ const incidentRoutineCount = computed(() => (auth.isLoggedIn ? routines.list.fil
 const items = computed(() => [
   { to: '/', icon: 'search', label: '검색', match: ['/', '/stops', '/stations', '/place', '/routes'] },
   { to: '/directions', icon: 'route', label: '길찾기', match: ['/directions', '/transit'] },
+  { to: '/chat', icon: 'chat', label: '메신저', match: ['/chat'] }, // 내 주변 100m 정류장 익명 메신저
   { to: '/routines', icon: 'clock', label: '내 루틴', match: ['/routines', '/notification'], badge: incidentRoutineCount.value },
   { to: '/schedules', icon: 'routeMap', label: '스케줄러', match: ['/schedules'] },
   { to: '/favorites', icon: 'star', label: '즐겨찾기', match: ['/favorites'] },
@@ -31,6 +32,7 @@ function isActive(it) {
 function go(it) {
   if (it.to === '/routines' && !auth.isLoggedIn) return router.push('/login?next=/routines')
   if (it.to === '/favorites' && !auth.isLoggedIn) return router.push('/login?next=/favorites')
+  if (it.to === '/schedules' && !auth.isLoggedIn) return router.push('/login?next=/schedules')
   router.push(it.to)
 }
 function logout() {
@@ -86,4 +88,15 @@ function logout() {
 .item.on .lbl { color: var(--primary); }
 .item .avatar { background: var(--surf2); border-radius: 50%; width: 36px; }
 .badge { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+/* 세로가 짧은 화면 (노트북 + 윈도우 배율 150~200%): 원래 크기는 세로 640px 쯤부터 아래 버튼(설정·로그인)이 잘린다 → 간격을 줄이고, 더 짧으면 글자를 숨긴다 */
+@media (max-height: 680px) {
+  .rail { gap: 6px; padding: 10px 10px 8px; }
+  .brand { padding: 2px 0 8px; }
+  .brand-t small { display: none; }
+  .item { gap: 2px; padding: 4px 2px 3px; }
+  .item .ic { height: 30px; }
+}
+@media (max-height: 520px) {
+  .brand-t, .item .lbl { display: none; }
+}
 </style>

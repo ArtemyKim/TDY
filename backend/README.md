@@ -64,12 +64,15 @@ copy application-local.yml.example application-local.yml
 | `tdy.transit.provider` | `kakao` | `tmap` 이면 TMAP 대중교통 API 로 경로 (TMAP 키 필요) |
 | `tdy.subway.headway-min` | 5 | 지하철 시작 루틴의 임시 배차 간격 (`HeadwaySubwayTimetable`) |
 | `tdy.api.tmap-key` | 주소 "위도,경도" · 장소검색 [] | TMAP 앱키 — POI·역지오코딩과 **프론트 지도(JS SDK)** 가 같이 사용 (`/api/config/public` 으로 내려줌) |
+| `tdy.api.kakao-js-key` | 카카오 지도 안 씀 | 카카오 **JavaScript 키**(REST 키와 다른 값) — 프론트 지도를 카카오맵으로 띄울 때. 콘솔의 Web 사이트 도메인에 접속 주소 등록 필요 |
+| `tdy.api.map-provider` | 키가 있는 쪽 (둘 다 있으면 `tmap`) | 프론트 지도 고르기: `tmap` \| `kakao` |
+| `tdy.api.search-provider` | 카카오 REST 키가 있으면 `kakao`, 없으면 `tmap` | 장소 검색·역지오코딩 고르기: `kakao`(`KakaoPoiClient`·`KakaoGeocodeClient`, REST 키 사용) \| `tmap`. 앱 검색창과 SPATIC 집회 지명 좌표 찾기가 같이 쓴다 |
 | `tdy.push.vapid-public / vapid-private` | LOG_ONLY | Web Push 키 (VapidKeyGenerator 로 생성) |
 | `tdy.incident.its-key` | ITS 수집 안 함 | 국가교통정보센터 돌발상황 키 (§6) |
 | `tdy.cors.allowed-origins` | `http://localhost:5173, http://localhost` | 휴대폰 테스트 시 PC IP 추가 |
 
 `application.yml` 의 `spring.config.import: optional:file:./application-local.yml` 이 이 파일을 불러오고, 그 값이 기본값보다 우선한다.
-프론트엔드는 비밀값을 갖지 않는다. 브라우저에 노출돼도 되는 값만 `GET /api/config/public` (`ClientConfigController`: `tmapAppKey, chatRadiusM, chatTtlHours`) 으로 내려 준다. **여기에 비밀값을 추가하지 말 것 (NFR-03).**
+프론트엔드는 비밀값을 갖지 않는다. 브라우저에 노출돼도 되는 값만 `GET /api/config/public` (`ClientConfigController`: `mapProvider, tmapAppKey, kakaoJsKey, chatRadiusM, chatTtlHours`) 으로 내려 준다. **여기에 비밀값을 추가하지 말 것 (NFR-03).**
 
 ## 4. MOCK 모드 vs LIVE 모드
 
@@ -79,7 +82,7 @@ copy application-local.yml.example application-local.yml
 | 버스 데이터 | `MockBusClient` 가 요청된 노선마다 가상 차량 3대를 시뮬레이션 (90초마다 한 정류장 전진, 좌석 감소) | 공공데이터 API. 노선 region 에 따라 경기도/서울 클라이언트로 분기 |
 | 지하철 | `MockSubwayClient` | `seoul-subway-key` 있으면 실시간 API |
 | 경로탐색 | `MockTransitClient` — 프로토타입처럼 3개 경로(최소 환승 / 좌석 여유 / 지하철 환승), 실제 정류장 좌표·노선 사용 | `kakao-rest-key` 있으면 카카오(`KakaoTransitClient` → `KakaoTransitParser` → `LegMatcher` 로 DB 노선·정류장 매칭), 실패 시 MOCK 폴백 |
-| 장소검색 / 역지오코딩 | `[]` / 주소 = "위도,경도" | TMAP POI / 역지오코딩 |
+| 장소검색 / 역지오코딩 | `[]` / 주소 = "위도,경도" | 카카오 로컬 검색(기본) 또는 TMAP POI / 역지오코딩 — `tdy.api.search-provider` |
 | 일일 배치 | 노선·역사·공휴일 동기화 no-op | 03:10 노선 보완(일일 상한 `tdy.sync.daily-limit`), 03:30 역사, 04:00 공휴일 |
 
 API 호출 실패 시에는 마지막 정상값을 `stale: true` 로 돌려준다 (NFR-02). 실시간 폴링은 **최근 5분 안에 조회된 노선 + 루틴이 도착 30분 전인 노선**만 30초마다 호출해 API 한도를 아낀다.
