@@ -1,10 +1,11 @@
 <!-- 챗봇(TDY 교통 도우미) — 지도 스테이지 우측 하단 아이콘 + 떠 있는 창 (화면 구성안 Main·Guide 보드)
-     · 버튼형 대화: 대분류 → 소분류/기능 안내 → 화면 이동. 이전(마지막 턴 지우기)·메뉴(지난 대화는 두고 첫 화면 메뉴를 다시 띄움)
+     · 버튼형 대화: 대분류 → 소분류/기능 안내 → 화면 이동. 머리줄 메뉴(지난 대화는 두고 첫 화면 메뉴를 다시 띄움), 창을 닫으면 대화 초기화
      · 입력창은 1단계에서 키워드 규칙(assistant/intent.js)으로 후보를 찾는다. 외부 API 호출 없음 (기능 안내만 /api/assistant/faq)
      · 버스·정류장 조회(2-1): 말풍선 안 검색칸 → 정류장/노선 → 도착 카드. 검색·목록은 DB, 도착은 고른 노선 1개만 실시간
      · 이례상황(2-2): 입력 키워드·기능 안내 버튼 → 오늘 이례상황(DB). 장소 단어가 있으면 관련된 것만
      · 경로 찾기(2-3): 출발·도착 입력 → 후보 고르기 → 경로를 찾아 간단히 요약 (자세히는 길찾기 결과 화면). 비로그인도 가능
-     · 루틴 브리핑(3단계): 로그인 필요. 루틴 고르기(1개면 바로) → 출발 시각·노선을 간단히 요약 -->
+     · 루틴 브리핑(3단계): 로그인 필요. 루틴 고르기(1개면 바로) → 출발 시각·노선을 간단히 요약
+     · AI(4단계): 문장은 AI(로컬 Ollama)가 먼저 기능·이름을 골라 위 흐름으로 보낸다(경로는 입력 카드에 채우기만). 한 낱말·AI 모름·실패는 키워드 규칙 -->
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -12,7 +13,7 @@ import RouteBadge from '@/components/common/RouteBadge.vue'
 import { useAssistantStore, routineOff } from '@/stores/assistant'
 import { useAuthStore } from '@/stores/auth'
 import { CATEGORIES, FEATURE_ACTIONS, EXAMPLES } from '@/assistant/flows'
-import { matchIntent } from '@/assistant/intent'
+import { matchIntent, greetingOf } from '@/assistant/intent'
 import { etaText, nextText, whereText, isArriving } from '@/utils/format'
 import { incidentColor } from '@/utils/incidents'
 
@@ -81,17 +82,54 @@ watch(() => auth.isLoggedIn, (on) => {
 /** 내 위치에서 출발 */
 const ME = { name: '내 위치', type: 'ME' }
 
+/** 경로 찾기 입력 카드 제출: 출발(또는 내 위치)과 도착이 다 있어야 찾는다 */
+function submitRoute(t) {
+  const o = (t.oq || '').trim()
+  const d = (t.dq || '').trim()
+  if (!d || (!t.useMe && !o)) return
+  store.findPlaces(t.useMe ? ME : o, d)
+}
+
+/** 경로 후보 안내 문구: 못 찾은 쪽이 있으면 그 이름을, 아니면 고르라는 안내 */
+function placesText(t) {
+  const missing = Object.values(t.sides).filter((s) => !s.me && !s.items.length).map((s) => `'${s.q}'`)
+  if (missing.length) return `${missing.join(', ')}(을)를 찾지 못했어요. 위 입력칸을 고쳐 다시 찾아 주세요.`
+  if (t.origin && t.dest) return '출발지와 도착지를 찾았어요.'
+  const fromPlaces = Object.values(t.sides).some((s) => s.fromPlaces)
+  return fromPlaces ? '역·정류장에서 못 찾은 곳은 장소 검색 결과로 보여 드려요. 골라 주세요.' : '출발지와 도착지를 골라 주세요.'
+}
+
 /** 분 → "45분" / "1시간 5분" */
 function minText(m) {
   return m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`
 }
 
 
-/** 입력·예시 질문: 후보 0개 → 못 알아들음, 1개 → 바로 이동, 여러 개 → 버튼으로 고르게 */
-function ask(q) {
+/** AI 결과 → 기존 흐름. 경로는 입력 카드에 채워 사용자가 확인하고 누른다. 모름이면 false (키워드 규칙으로) */
+function openIntent(user, ai) {
+  if (ai.type === 'route') store.startRoute(user, ai.from || '', ai.to || '')
+  else if (ai.type === 'bus') {
+    const q = ai.route || ai.place // 번호가 있으면 번호로 (노선 → 정류장 고르기)
+    if (q) store.searchBus(q, user)
+    else store.go(user, 'busSearch')
+  } else if (ai.type === 'incident') store.showIncidents(user, ai.place || '')
+  else if (ai.type === 'briefing') store.startBriefing(user)
+  else if (ai.type === 'guide') store.go(user, 'guide')
+  else return false
+  return true
+}
+
+/** 입력·예시 질문: 인사는 바로 대답, 문장은 AI 먼저 (한 낱말은 키워드 규칙만). AI 가 모름·실패면 키워드 규칙:
+ *  후보 0개 → 못 알아들음, 1개 → 바로 이동, 여러 개 → 버튼으로 고르게 */
+async function ask(q) {
   const s = q.trim()
-  if (!s) return
+  if (!s || store.thinking) return
   text.value = ''
+  const greet = greetingOf(s)
+  if (greet) return store.go(s, greet) // hello | thanks
+  const ai = /\s/.test(s) ? await store.understand(s) : null
+  if (!store.open) return // 생각하는 동안 창을 닫았으면 버린다
+  if (ai && openIntent(s, ai)) return
   const found = matchIntent(s)
   if (found.length === 0) store.go(s, 'unknown')
   else if (found.length === 1) openTarget(s, found[0], s)
@@ -121,8 +159,8 @@ function showIncidentList(t) {
   return t.direct || (t.words.length > 0 && t.items.length > 0)
 }
 
-// 새 턴이 생기거나 불러오는 중 표시가 뜨면 맨 아래로
-watch(() => [store.log.length, store.busy], async () => {
+// 새 턴이 생기거나 불러오는 중·생각하는 중 표시가 뜨면 맨 아래로
+watch(() => [store.log.length, store.busy, store.thinking], async () => {
   await nextTick()
   if (body.value) body.value.scrollTop = body.value.scrollHeight
 })
@@ -141,17 +179,24 @@ watch(() => [store.log.length, store.busy], async () => {
         <b>TDY 교통 도우미</b>
         <span>정류장 메신저와는 다른 안내 도우미예요</span>
       </div>
+      <!-- 머리줄 오른쪽: 메뉴 다시 띄우기 (대화 지우기는 창 닫기로) -->
+      <div class="as-tools">
+        <button type="button" class="as-tool" title="메뉴" aria-label="메뉴" @click="store.menu()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>
+        </button>
+      </div>
     </header>
 
     <div ref="body" class="as-body">
       <template v-for="(t, i) in store.log" :key="i">
         <div v-if="t.user" class="bub-me">{{ t.user }}</div>
 
-        <!-- 첫 화면 · 못 알아들었을 때: 대분류 카드 -->
-        <template v-if="t.screen === 'home' || t.screen === 'unknown'">
+        <!-- 첫 화면 · 못 알아들었을 때 · 인사(안녕): 대분류 카드 -->
+        <template v-if="t.screen === 'home' || t.screen === 'unknown' || t.screen === 'hello'">
           <div v-if="i > 0 && t.screen === 'home'" class="menu-div" role="separator"><span>메뉴</span></div>
           <div class="bub-bot">
             <template v-if="t.screen === 'home'">무엇을 도와드릴까요?<br />아래에서 고르거나 직접 물어보세요.</template>
+            <template v-else-if="t.screen === 'hello'">안녕하세요! 무엇을 도와드릴까요?<br />아래에서 고르거나 직접 물어보세요.</template>
             <template v-else>아직 이해하지 못했어요.<br />아래에서 골라 주세요.</template>
           </div>
           <div class="cats">
@@ -303,28 +348,37 @@ watch(() => [store.log.length, store.busy], async () => {
           </div>
         </template>
 
-        <!-- 경로 찾기: 출발지·도착지 입력 (출발지는 내 위치도) -->
+        <!-- 경로 찾기: 출발지·도착지를 한 카드에서 같이 입력 (출발지는 내 위치도) -->
         <div v-else-if="t.screen === 'routeInput'" class="bub-bot wide">
-          {{ t.step === 'origin' ? '출발지를 입력해 주세요.' : `도착지를 입력해 주세요. (출발: ${t.origin.name})` }}
-          <form class="mini-form" @submit.prevent="(t.q || '').trim() && store.findPlaces(t, t.q.trim())">
-            <input v-model="t.q" type="text" placeholder="예: 강남역, 광화문" :aria-label="t.step === 'origin' ? '출발지' : '도착지'" />
-            <button type="submit" class="act">찾기</button>
+          출발지와 도착지를 입력해 주세요.
+          <form class="route-form" @submit.prevent="submitRoute(t)">
+            <div class="rf-row">
+              <span class="rf-label">출발</span>
+              <span v-if="t.useMe" class="rf-me">내 위치</span>
+              <input v-else v-model="t.oq" type="text" class="mini-input" placeholder="예: 광화문" aria-label="출발지" />
+              <button type="button" class="act ghost sm" @click="t.useMe = !t.useMe">{{ t.useMe ? '직접 입력' : '내 위치' }}</button>
+            </div>
+            <div class="rf-row">
+              <span class="rf-label">도착</span>
+              <input v-model="t.dq" type="text" class="mini-input" placeholder="예: 강남역" aria-label="도착지" />
+            </div>
+            <button type="submit" class="act" :disabled="store.busy">경로 찾기</button>
           </form>
-          <div v-if="t.step === 'origin'" class="acts"><button type="button" class="act ghost" @click="store.pickPlace(t, ME)">내 위치에서 출발</button></div>
         </div>
 
-        <!-- 경로 찾기: 장소 후보 (역·정류장 DB, 없으면 장소 검색) -->
+        <!-- 경로 찾기: 출발·도착 후보 (쪽마다 역·정류장 DB, 없으면 장소 검색). 후보가 하나면 이미 고른 것으로 표시 -->
         <template v-else-if="t.screen === 'routePlaces'">
-          <div class="bub-bot">
-            <template v-if="!t.items.length">찾지 못했어요. 이전으로 돌아가 다른 이름으로 입력해 주세요.</template>
-            <template v-else-if="t.fromPlaces">역·정류장에서 찾지 못해 장소 검색 결과를 보여 드려요.</template>
-            <template v-else>{{ t.step === 'origin' ? '어디에서 출발하세요?' : '어디로 가세요?' }}</template>
-          </div>
-          <div v-if="t.items.length" class="list">
-            <button v-for="(p, k) in t.items" :key="k" type="button" class="item" @click="store.pickPlace(t, p)">
-              {{ p.name }}<small class="sub">{{ [p.badge, p.sub].filter(Boolean).join(' · ') }}</small>
-            </button>
-          </div>
+          <div class="bub-bot">{{ placesText(t) }}</div>
+          <template v-if="Object.values(t.sides).every((s) => s.me || s.items.length)">
+            <template v-for="side in ['origin', 'dest']" :key="side">
+              <span class="label">{{ side === 'origin' ? '출발' : '도착' }}<template v-if="t.sides[side].me"> · 내 위치</template></span>
+              <div v-if="!t.sides[side].me" class="list">
+                <button v-for="(p, k) in t.sides[side].items" :key="k" type="button" class="item" :class="{ on: t[side] === p }" @click="store.pickPlace(t, side, p)">
+                  {{ p.name }}<small class="sub">{{ [p.badge, p.sub].filter(Boolean).join(' · ') }}</small>
+                </button>
+              </div>
+            </template>
+          </template>
         </template>
 
         <!-- 경로 요약: 소요 시간 먼저, 그다음 노선·호선 -->
@@ -392,9 +446,15 @@ watch(() => [store.log.length, store.busy], async () => {
           <div class="acts"><button type="button" class="act ghost" @click="router.push('/routines')">내 루틴에서 보기</button></div>
         </template>
 
-        <div v-else-if="t.screen === 'error'" class="bub-bot">불러오지 못했어요. ({{ t.message }})<br />이전으로 돌아가 다시 시도해 주세요.</div>
+        <div v-else-if="t.screen === 'thanks'" class="bub-bot">천만에요. 더 궁금한 게 있으면 언제든 물어보세요.</div>
+
+        <div v-else-if="t.screen === 'error'" class="bub-bot">불러오지 못했어요. ({{ t.message }})<br />잠시 후 다시 시도해 주세요.</div>
       </template>
       <div v-if="store.busy" class="bub-bot">불러오는 중…</div>
+      <template v-if="store.thinking">
+        <div class="bub-me">{{ store.thinking }}</div>
+        <div class="bub-bot">생각하는 중…</div>
+      </template>
     </div>
 
     <footer class="as-foot">
@@ -404,10 +464,6 @@ watch(() => [store.log.length, store.busy], async () => {
           <button v-for="q in EXAMPLES" :key="q" type="button" class="chip" @click="ask(q)">{{ q }}</button>
         </div>
       </template>
-      <div v-else class="chips">
-        <button type="button" class="chip" @click="store.back()">← 이전</button>
-        <button type="button" class="chip" @click="store.menu()">메뉴</button>
-      </div>
       <form class="as-input" @submit.prevent="ask(text)">
         <input v-model="text" type="text" placeholder="궁금한 정보를 입력하세요." aria-label="궁금한 정보 입력" />
         <button type="submit" class="send" aria-label="보내기">
@@ -423,11 +479,14 @@ watch(() => [store.log.length, store.busy], async () => {
 .as-fab { position: absolute; right: 12px; bottom: 24px; z-index: 7; width: 56px; height: 56px; border: 0; border-radius: 18px; background: #fff; color: var(--navy); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-float); }
 .as-fab:hover { background: var(--surf); }
 .as-win { position: absolute; right: 80px; bottom: 24px; z-index: 7; width: 380px; height: 600px; max-height: calc(100% - 48px); border-radius: 20px; background: #fff; box-shadow: 0 10px 30px rgba(16,41,78,.22), 0 0 0 1px rgba(16,41,78,.08); display: flex; flex-direction: column; overflow: hidden; color: var(--navy); }
-.as-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line2); }
+.as-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 12px 16px; border-bottom: 1px solid var(--line2); }
 .as-head img { flex-shrink: 0; }
 .as-title { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
 .as-title b { font-size: 15px; }
 .as-title span { font-size: 11px; color: var(--sub); }
+.as-tools { display: flex; gap: 4px; }
+.as-tool { width: 36px; height: 36px; border: 0; border-radius: 10px; background: var(--surf); color: var(--navy); display: flex; align-items: center; justify-content: center; }
+.as-tool:hover { color: var(--primary); }
 .as-body { flex: 1; overflow: auto; padding: 16px; background: var(--surf); display: flex; flex-direction: column; gap: 10px; }
 .bub-bot { align-self: flex-start; max-width: 85%; padding: 10px 12px; border-radius: 4px 14px 14px 14px; background: #fff; box-shadow: var(--shadow-card); font-size: 14px; line-height: 1.5; color: var(--body); }
 .bub-me { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 4px 14px 14px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 500; }
@@ -455,6 +514,12 @@ watch(() => [store.log.length, store.busy], async () => {
 .mini-form { display: flex; gap: 6px; }
 .mini-form input, .mini-input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; outline: none; }
 .mini-form input:focus, .mini-input:focus { border-color: var(--primary); }
+/* 경로 찾기 입력 카드: 윗줄 출발, 아랫줄 도착 */
+.route-form { display: flex; flex-direction: column; gap: 6px; }
+.rf-row { display: flex; align-items: center; gap: 6px; }
+.rf-label { flex-shrink: 0; width: 28px; font-size: 12px; font-weight: 700; color: var(--sub); }
+.rf-me { flex: 1; height: 36px; display: flex; align-items: center; padding: 0 10px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--primary); }
+.item.on { border-color: var(--primary); background: var(--surf); }
 .label { font-size: 12px; font-weight: 700; color: var(--sub); }
 .sub { display: block; font-size: 12px; font-weight: 400; color: var(--sub); }
 .row-item { display: flex; align-items: center; gap: 8px; }
@@ -484,7 +549,7 @@ watch(() => [store.log.length, store.busy], async () => {
 /* 질문·응답 한 세트 사이 간격: 세트는 사용자 말풍선(또는 [메뉴]로 다시 띄운 메뉴)에서 시작한다 */
 .bub-me { margin-top: 22px; }
 /* [메뉴]로 다시 띄운 메뉴 위 구분선 */
-.menu-div { display: flex; align-items: center; gap: 8px; margin-top: 22px; font-size: 11px; color: var(--sub); }
+.menu-div { display: flex; align-items: center; gap: 8px; margin-top: 56px; font-size: 11px; color: var(--sub); }
 .menu-div::before, .menu-div::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .refresh { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--sub); display: inline-flex; align-items: center; justify-content: center; }
 .refresh:hover { background: var(--surf); color: var(--primary); }

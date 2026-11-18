@@ -18,6 +18,16 @@ export function matchIntent(text) {
   return RULES.filter((r) => r.words.some((w) => t.includes(w)))
 }
 
+/** 인사 — 문장 전체가 인사말일 때만 (다른 말이 붙으면 인사로 보지 않음). 끝의 !?.~ ㅎㅎ ㅋㅋ 는 무시 */
+const HELLO = /^(안녕(하세요)?|하이|헬로|반가워(요)?|반갑습니다|ㅎㅇ)$/
+const THANKS = /^(고마워(요)?|고맙습니다|감사(해|해요|합니다)?|땡큐|ㄱㅅ)$/
+
+/** 'hello' | 'thanks' | null */
+export function greetingOf(text) {
+  const t = text.replace(/\s/g, '').replace(/[?!.,~ㅎㅋ^]+$/, '')
+  return HELLO.test(t) ? 'hello' : THANKS.test(t) ? 'thanks' : null
+}
+
 /** 장소로 보지 않을 말 (이 말이 들어간 단어는 뺀다) */
 const NOT_PLACE = ['오늘', '지금', '내일', '집회', '시위', '사고', '통제', '행진', '공사', '이례', '돌발', '상황', '있', '났', '줘', '알려', '어디', '어때', '교통', '기능', '알림']
 /** 단어 끝 조사 (한 번만 뗀다) */

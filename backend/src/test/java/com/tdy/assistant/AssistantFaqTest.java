@@ -18,7 +18,7 @@ class AssistantFaqTest {
 
     @Test
     void 기능_안내_5개와_스케줄러_상태_문구() throws Exception {
-        JsonNode features = new AssistantController(new ObjectMapper(), null).faq().get("features"); // 기능 안내만 보므로 서비스는 null
+        JsonNode features = new AssistantController(new ObjectMapper(), null, null).faq().get("features"); // 기능 안내만 보므로 서비스·AI 는 null
 
         List<String> ids = new ArrayList<>();
         for (JsonNode f : features) {

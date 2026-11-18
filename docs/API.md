@@ -260,6 +260,7 @@ ChatMessage = { "id","stopId","stopName","nickname","avatarColor","content","cre
 | --- | --- | --- |
 | GET | `/assistant/faq` | `{ features: Feature[] }` 기능 안내. 서버 파일 `resources/assistant/faq.json` 그대로, 외부 API 호출 없음 |
 | GET | `/assistant/arrival?routeId&stopId` | `AssistantArrival` 노선 하나·정류장 하나의 가장 빠른 차 1건. **이 노선만** 실시간 활성 등록(`/stops/{id}/arrivals` 는 정류장의 모든 노선). 정류장을 지나지 않는 노선이면 `VALIDATION_ERROR` |
+| GET | `/assistant/understand?text` | `AssistantIntent` 문장에서 기능·이름 (4단계 AI, 서버와 같은 PC의 Ollama, 질문당 1회, 비로그인 가능). Ollama 가 꺼져 있거나 실패하면 **204**(본문 없음) |
 
 ```json
 Feature = { "id":"scheduler", "title":"스케줄러", "description":"...", "status":"일정에 맞춘 출발 알림은 준비 중이에요." }
@@ -269,8 +270,11 @@ AssistantArrival = { "stopId", "stopName", "arrival": Arrival, "updatedAt", "sta
 // arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
 // 챗봇 검색은 DB 전용 GET /stops?q= · /routes?number= 를 쓰고, 고른 뒤 /stops/{id}(노선 목록) · /routes/{id}(정류장 목록) 을 쓴다
 // 챗봇 이례상황은 기존 §8 GET /incidents?active=true · /routes/{id}/incidents 를 쓴다 (DB, 외부 호출 없음. 장소 거르기는 프론트에서)
-// 챗봇 경로 찾기: 장소는 GET /stations?q= · /stops?q= (DB) 먼저, 둘 다 없을 때만 /search (TMAP POI 1회). 경로는 도착지를 고르면 POST /transit/routes 1회 (길찾기 화면과 같은 함수)
+// 챗봇 경로 찾기: 출발·도착을 한 번에 입력. 장소는 쪽마다 GET /stations?q= · /stops?q= (DB) 먼저, 둘 다 없을 때만 /search (TMAP POI, 쪽마다 1회). 경로는 출발·도착이 다 정해지면 POST /transit/routes 1회 (길찾기 화면과 같은 함수)
 // 챗봇 루틴 브리핑(로그인): 기존 §9 GET /routines (DB) 로 고르고, 고른 루틴 1개만 GET /routines/{id}/status. 꺼짐·오늘 쉬는 요일이면 status 조회 안 함 (실시간 보정은 탑승 30분 전~10분 후만, 서버 규칙 그대로)
+AssistantIntent = { "type", "route", "from", "to", "place" }
+// type: route | bus | incident | briefing | guide | unknown. 기능마다 쓰는 칸만 채우고 나머지 null (route: from·to / bus: route·place / incident: place)
+// 챗봇은 문장(띄어쓰기 있음)만 보내고, 한 낱말·unknown·204 는 키워드 규칙으로. route 는 입력 카드에 채우기만 (경로 찾기는 사용자가 누름)
 ```
 
 ## 13. 오류 코드

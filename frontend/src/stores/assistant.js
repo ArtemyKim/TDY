@@ -1,10 +1,11 @@
-// 챗봇(TDY 교통 도우미) 스토어 — 창 열림, 대화 기록(이전·메뉴), 기능 안내 목록 (API.md §12-1)
+// 챗봇(TDY 교통 도우미) 스토어 — 창 열림, 대화 기록(메뉴, 닫으면 초기화), 기능 안내 목록 (API.md §12-1)
 // 기능 안내는 사용자가 기능 안내를 처음 볼 때 한 번만 받아 둔다 (창을 여는 것만으로는 호출하지 않음)
 // 버스·정류장 조회(2-1): 검색·목록은 DB 전용, 도착은 고른 노선 1개만. 자동 재조회 없음 (새로고침 버튼만)
-// 경로 찾기(2-3): 출발·도착을 입력받아 장소를 찾고(역·정류장 DB 먼저, 없을 때만 /search = TMAP 1회) 경로를 찾아(1회) 간단히 요약. 비로그인도 가능
+// 경로 찾기(2-3): 출발·도착을 한 카드에서 같이 입력받아 장소를 찾고(쪽마다 역·정류장 DB 먼저, 없을 때만 /search = TMAP 1회) 경로를 찾아(1회) 간단히 요약. 비로그인도 가능
 // 루틴 브리핑(3단계): 로그인 필요. 루틴 목록(GET /routines, DB) → 고른 루틴 1개만 오늘 상태(GET /routines/{id}/status). 꺼짐·쉬는 요일이면 상태 조회 안 함
+// AI(4단계): 입력 문장을 GET /assistant/understand 에 한 번 보내 기능·이름을 받는다. 실패·꺼짐이면 null (화면은 키워드 규칙으로)
 import { defineStore } from 'pinia'
-import { getAssistantFaq, searchStops, getAssistantArrival } from '@/api/assistant'
+import { getAssistantFaq, searchStops, getAssistantArrival, getAssistantIntent } from '@/api/assistant'
 import { searchStations } from '@/api/station'
 import { search as searchAll } from '@/api/search'
 import { getStop } from '@/api/stop'
@@ -58,6 +59,20 @@ function briefingOf(st) {
   }
 }
 
+/** 입력한 이름으로 장소 후보 — 역·정류장(DB) 먼저, 하나도 없을 때만 장소 검색(/search, TMAP POI 1회) */
+async function placesOf(q) {
+  const [stations, stops] = await Promise.all([searchStations(q), searchStops(q)])
+  const items = [
+    ...stations.map((x) => ({ name: x.name, badge: '지하철', sub: x.line, p: { name: `${x.name}(지하철)`, lat: x.lat, lng: x.lng, type: 'STATION' } })),
+    ...stops.map((x) => ({ name: x.name, badge: '정류장', sub: [x.stopNumber, x.direction && `${x.direction} 방면`].filter(Boolean).join(' · '), p: { name: `${x.name} 정류장`, lat: x.lat, lng: x.lng, type: 'STOP' } })),
+  ].filter((i) => i.p.lat != null && i.p.lng != null).slice(0, MAX_RESULTS)
+  if (items.length) return { items, fromPlaces: false }
+  const r = await searchAll(q)
+  const places = (r.places || []).filter((x) => x.lat != null && x.lng != null).slice(0, MAX_RESULTS)
+    .map((x) => ({ name: x.name, badge: '장소', sub: x.address, p: { name: x.name, lat: x.lat, lng: x.lng, type: 'PLACE' } }))
+  return { items: places, fromPlaces: places.length > 0 }
+}
+
 /** 고른 루틴의 브리핑 턴. 꺼짐·쉬는 요일이면 상태를 조회하지 않는다 */
 async function briefingTurn(r) {
   const off = routineOff(r)
@@ -67,7 +82,7 @@ async function briefingTurn(r) {
 
 /** 대화 한 턴 = { user: 사용자 말풍선(없으면 null), screen, id?, candidates?, ... }
  *  screen: home|guide|feature|candidates|unknown|busSearch|busResults|stopRoutes|routeStops|arrival|incidents
- *          |routeInput|routePlaces|routeSummary|briefingLogin|briefingPick|briefing|error */
+ *          |routeInput|routePlaces|routeSummary|briefingLogin|briefingPick|briefing|hello|thanks|error */
 const homeTurn = () => ({ user: null, screen: 'home' })
 
 export const useAssistantStore = defineStore('assistant', {
@@ -78,10 +93,17 @@ export const useAssistantStore = defineStore('assistant', {
     faqLoading: false,
     faqError: false,
     busy: false, // 버스·정류장 조회 중 (연달아 눌러도 한 번만)
+    thinking: null, // AI 가 생각하는 중인 질문 (없으면 null)
   }),
   actions: {
+    /** 창 열기·닫기. 닫으면 대화를 처음으로 되돌린다 (다시 열면 첫 화면) */
     toggle() {
       this.open = !this.open
+      if (!this.open) this.reset()
+    },
+    /** 대화를 처음 화면으로 (창을 닫을 때) */
+    reset() {
+      this.log = [homeTurn()]
     },
     go(user, screen, extra = {}) {
       this.log.push({ user, screen, ...extra })
@@ -119,9 +141,20 @@ export const useAssistantStore = defineStore('assistant', {
         this.busy = false
       }
     },
-    /** 정류장 이름·노선 번호 검색 (DB 전용) */
-    searchBus(q) {
-      return this.fetchTurn(q, async () => {
+    /** AI 로 문장 해석 (질문당 1회). 실패하면 null */
+    async understand(text) {
+      this.thinking = text
+      try {
+        return await getAssistantIntent(text)
+      } catch (e) {
+        return null
+      } finally {
+        this.thinking = null
+      }
+    },
+    /** 정류장 이름·노선 번호 검색 (DB 전용). user = 말풍선 문구 (AI 로 왔으면 원래 문장) */
+    searchBus(q, user = q) {
+      return this.fetchTurn(user, async () => {
         const [found, routes] = await Promise.all([searchStops(q), findRoutes(q)])
         let stops = found
         let retried = null
@@ -173,36 +206,35 @@ export const useAssistantStore = defineStore('assistant', {
         this.busy = false
       }
     },
-    /** 경로 찾기 시작: 출발지 입력 (내 위치 버튼도) */
-    startRoute(user) {
-      this.go(user, 'routeInput', { step: 'origin' })
+    /** 경로 찾기 시작: 출발지·도착지를 한 카드에서 같이 입력 (출발지는 내 위치도). oq·dq = AI 가 뽑은 이름을 미리 채움 */
+    startRoute(user, oq = '', dq = '') {
+      this.go(user, 'routeInput', { oq, dq, useMe: false })
     },
-    /** 입력한 이름으로 장소 후보 — 역·정류장(DB) 먼저, 하나도 없을 때만 장소 검색(/search, TMAP POI 1회) */
-    findPlaces(turn, q) {
-      return this.fetchTurn(q, async () => {
-        const [stations, stops] = await Promise.all([searchStations(q), searchStops(q)])
-        let items = [
-          ...stations.map((x) => ({ name: x.name, badge: '지하철', sub: x.line, p: { name: `${x.name}(지하철)`, lat: x.lat, lng: x.lng, type: 'STATION' } })),
-          ...stops.map((x) => ({ name: x.name, badge: '정류장', sub: [x.stopNumber, x.direction && `${x.direction} 방면`].filter(Boolean).join(' · '), p: { name: `${x.name} 정류장`, lat: x.lat, lng: x.lng, type: 'STOP' } })),
-        ].filter((i) => i.p.lat != null && i.p.lng != null).slice(0, MAX_RESULTS)
-        let fromPlaces = false
-        if (!items.length) {
-          const r = await searchAll(q)
-          items = (r.places || []).filter((x) => x.lat != null && x.lng != null).slice(0, MAX_RESULTS)
-            .map((x) => ({ name: x.name, badge: '장소', sub: x.address, p: { name: x.name, lat: x.lat, lng: x.lng, type: 'PLACE' } }))
-          fromPlaces = items.length > 0
+    /** 출발·도착 이름으로 장소 후보를 같이 찾는다. origin = 이름 또는 내 위치 { name, type:'ME' }.
+     *  후보가 하나뿐인 쪽은 바로 고른 것으로 하고, 양쪽이 다 정해지면 바로 경로를 찾는다 */
+    async findPlaces(origin, dq) {
+      const me = typeof origin !== 'string'
+      const before = this.log.length
+      await this.fetchTurn(`${me ? origin.name : origin} → ${dq}`, async () => {
+        const [o, d] = await Promise.all([me ? null : placesOf(origin), placesOf(dq)])
+        return {
+          screen: 'routePlaces',
+          sides: { origin: me ? { me: true } : { q: origin, ...o }, dest: { q: dq, ...d } },
+          origin: me ? origin : o.items.length === 1 ? o.items[0] : null,
+          dest: d.items.length === 1 ? d.items[0] : null,
         }
-        return { screen: 'routePlaces', step: turn.step, origin: turn.origin, items, fromPlaces }
       })
+      const t = this.log[this.log.length - 1]
+      if (this.log.length > before && t.screen === 'routePlaces' && t.origin && t.dest) this.findRoute(t.origin, t.dest)
     },
-    /** 후보를 고르면: 출발지 → 도착지 입력으로, 도착지 → 경로 찾기. item = { name, p } 또는 내 위치 { name, type:'ME' } */
-    pickPlace(turn, item) {
-      if (turn.step === 'origin') this.go(item.name, 'routeInput', { step: 'dest', origin: item })
-      else this.findRoute(turn.origin, item)
+    /** 후보 고르기: side = 'origin' | 'dest'. 양쪽이 다 정해지면 경로 찾기 */
+    pickPlace(turn, side, item) {
+      turn[side] = item
+      if (turn.origin && turn.dest) this.findRoute(turn.origin, turn.dest)
     },
     /** 경로 찾기 (POST /transit/routes 1회, 길찾기 화면의 [경로 찾기]와 같은 함수) → 요약. 결과는 search 스토어에 남아 길찾기 화면에서 이어 볼 수 있다 */
     findRoute(origin, dest) {
-      return this.fetchTurn(dest.name, async () => {
+      return this.fetchTurn(`${origin.name} → ${dest.name}`, async () => {
         if (origin.type !== 'ME' && origin.p.name === dest.p.name) throw new Error('출발지와 도착지가 같아요')
         let start = origin.p
         if (origin.type === 'ME') {
