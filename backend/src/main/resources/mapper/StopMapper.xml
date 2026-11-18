@@ -25,21 +25,6 @@
   </select>
 
   <!-- 정류장을 지나는 노선 번호 (중복 제거). 서비스에서 정류장당 6개로 자른다 -->
-  <!-- 정류장의 "방면" — 그 정류장을 지나는 노선들의 다음 정류장 중 가장 많이 나오는 이름.
-       route_stops.direction 컬럼은 수집 원천에 따라 비어 있는 경우가 많아(약 23%만 채워짐) 다음 정류장으로 대신 만든다.
-       같은 이름 정류장이 여러 개일 때(구로구청 등) 어느 쪽인지 사람이 알아볼 수 있게 하는 용도 -->
-  <select id="findDirectionsByStops" resultType="com.tdy.domain.stop.dto.StopDirection">
-    SELECT DISTINCT ON (rs.stop_id) rs.stop_id, s2.name AS direction
-    FROM route_stops rs
-    JOIN route_stops rs2 ON rs2.route_id = rs.route_id AND rs2.seq = rs.seq + 1
-    JOIN stops s2 ON s2.stop_id = rs2.stop_id
-    WHERE rs.stop_id IN
-    <foreach collection="stopIds" item="id" open="(" separator="," close=")">#{id}</foreach>
-      AND s2.name &lt;&gt; (SELECT name FROM stops WHERE stop_id = rs.stop_id)
-    GROUP BY rs.stop_id, s2.name
-    ORDER BY rs.stop_id, COUNT(*) DESC, s2.name
-  </select>
-
   <select id="findRouteNumbersByStops" resultType="com.tdy.domain.stop.dto.StopRouteNumber">
     SELECT DISTINCT rs.stop_id, r.number
     FROM route_stops rs JOIN routes r ON r.route_id = rs.route_id

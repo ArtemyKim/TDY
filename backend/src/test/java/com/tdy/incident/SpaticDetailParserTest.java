@@ -134,43 +134,6 @@ class SpaticDetailParserTest {
     }
 
     @Test
-    void 일시_줄의_괄호_통제시간과_하이픈_경유지() throws Exception {
-        Post p = SpaticDetailParser.parse(fixture("detail_2345_1115.html"), 2345);
-        assertEquals(LocalDate.of(2026, 11, 15), p.date());
-        List<Item> events = p.items().stream().filter(i -> i.kind().equals("EVENT")).toList();
-        assertEquals(3, events.size()); // 런 앤 에스프레소 코스 1 + MBN 서울마라톤 코스 2
-        // "-일시: … 07:00~12:00(통제: 07:20~09:00)" → 통제 시간이 우선
-        assertEquals("07:20", events.get(0).start());
-        assertEquals("09:00", events.get(0).end());
-        // "평화의공원 입구~월드컵경기장 교차로-구룡사거리" → 하이픈도 경유지 구분
-        assertEquals(List.of("평화의공원 입구", "월드컵경기장 교차로", "구룡사거리"), events.get(0).placeNodes());
-        // "… 06:00~14:00 (출발: 07:30) / 교통통제 : 04:00~11:05"
-        assertEquals("04:00", events.get(1).start());
-        assertEquals("11:05", events.get(1).end());
-        assertEquals(13, events.get(1).placeNodes().size()); // 광화문광장 … 잠실종합운동장동문
-        assertEquals(2, p.items().stream().filter(i -> i.kind().equals("PROTEST")).count());
-    }
-
-    @Test
-    void 긴_코스는_끝_구간을_버리지_않고_엉뚱한_좌표만_뺀다() {
-        // 서쪽 → 동쪽으로 3km 씩 가는 6개 지점(전체 15km) 사이에, 30km 넘게 떨어진 좌표(서울 근방 범위 안) 하나가 끼어 있다
-        java.util.Map<String, double[]> at = java.util.Map.of(
-                "지점A", new double[] {37.57, 126.90}, "지점B", new double[] {37.57, 126.934}, "지점C", new double[] {37.57, 126.968},
-                "엉뚱한곳", new double[] {37.40, 127.28},
-                "지점D", new double[] {37.57, 127.002}, "지점E", new double[] {37.57, 127.036}, "지점F", new double[] {37.57, 127.07});
-        PoiClient poi = (kw, lat, lng) -> at.containsKey(kw) ? List.of(new Place(kw, "", at.get(kw)[0], at.get(kw)[1])) : List.of();
-        SpaticProtestSource src = new SpaticProtestSource(new TdyProperties(), poi, wps -> List.of(), mock(IncidentMapper.class));
-        List<String> nodes = List.of("지점A", "지점B", "지점C", "엉뚱한곳", "지점D", "지점E", "지점F");
-        Item course = new Item("EVENT", "긴 코스", "07:00", "11:00", "긴 코스 · 코스: A→F", nodes, null, List.of());
-        List<Incident> out = src.toIncidents(new Post(1, "테스트", LocalDate.of(2026, 11, 15), List.of(course)), LocalDate.of(2026, 11, 15));
-        assertEquals(1, out.size());
-        List<PathPoint> pts = out.get(0).getGeometry().getPoints();
-        assertEquals(6, pts.size());                        // 엉뚱한 좌표만 빠지고
-        assertEquals(126.90, pts.get(0).getLng(), 1e-9);    // 첫 지점과
-        assertEquals(127.07, pts.get(5).getLng(), 1e-9);    // 15km 떨어진 끝 지점이 모두 남는다 (예전엔 중앙에서 8km 넘는 양 끝이 잘렸다)
-    }
-
-    @Test
     void 도보_경로를_못_받으면_직선과_기본_반경() throws Exception {
         PoiClient poi = (kw, lat, lng) -> { int h = Math.abs(kw.hashCode()); return List.of(new Place(kw, "", 37.55 + (h % 400) / 10000.0, 126.95 + (h / 400 % 600) / 10000.0)); };
         WalkRouteClient noWalk = wps -> List.of(); // 키 없음(Mock)
@@ -198,8 +161,7 @@ class SpaticDetailParserTest {
             return List.of(new Place(kw, "", 37.55 + (h % 400) / 10000.0, 126.95 + (h / 400 % 600) / 10000.0)); // 서울 중심 4km 안
         };
         IncidentMapper mapper = mock(IncidentMapper.class);
-        // 예전 형식(날짜 6자리)·저장 파일용 임시 번호(9000000대)는 글 번호로 치지 않는다
-        when(mapper.findSourceRefsBySource(anyString())).thenReturn(List.of("spatic-2313-1", "spatic-2315-2-m1", "spatic-261109-01", "spatic-9020771-1"));
+        when(mapper.findSourceRefsBySource(anyString())).thenReturn(List.of("spatic-2313-1", "spatic-2315-2-m1"));
         // 가짜 도보 경로: 경유지 사이마다 중간점을 하나씩 끼워 "도로를 따라간 선" 흉내 (경유지보다 점이 많아짐)
         WalkRouteClient walk = wps -> {
             java.util.List<PathPoint> out = new java.util.ArrayList<>();
@@ -210,7 +172,6 @@ class SpaticDetailParserTest {
             return out;
         };
         SpaticProtestSource src = new SpaticProtestSource(new TdyProperties(), poi, walk, mapper);
-        assertEquals(2315, src.lastKnownSeq());
 
         Post p = SpaticDetailParser.parse(fixture("detail_2318_1109.html"), 2318);
         List<Incident> out = src.toIncidents(p, p.date());

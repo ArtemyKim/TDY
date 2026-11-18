@@ -82,9 +82,6 @@ h1, h2, h3, p { margin: 0; }
 .stn .lbl { font-size: 11px; font-weight: 700; color: var(--navy); white-space: nowrap; }
 .busmk { display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 6px; border-radius: 8px; background: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(68,114,184,.35); font-size: 11px; font-weight: 800; white-space: nowrap; }
 .busmk .seat { margin-left: 2px; padding: 0 5px; border-radius: 5px; background: var(--accent-soft); color: var(--navy); }
-/* 정류장 근처 화장실 (같은 좌표 여러 곳이면 개수 배지) */
-.wc-mk { display: flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; background: #fff; border: 1px solid var(--line); color: var(--primary); box-shadow: 0 1px 4px rgba(16,41,78,.18); font-size: 10px; font-weight: 800; cursor: pointer; }
-.wc-mk b { padding: 0 4px; border-radius: 4px; background: var(--primary); color: #fff; font-size: 10px; }
 .floatbtn { position: relative; z-index: 5; width: 48px; height: 48px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-float); flex-shrink: 0; }
 .meloc { display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .meloc .ring { width: 28px; height: 28px; border-radius: 50%; background: var(--navy); border: 4px solid #fff; box-shadow: 0 0 0 3px var(--navy), 0 4px 12px rgba(16,41,78,.4); position: relative; }
@@ -98,10 +95,6 @@ h1, h2, h3, p { margin: 0; }
    flex 로 두는 이유: 글자 줄 높이(strut) 때문에 상자가 실제 그림보다 커져 기준점이 몇 px 어긋나는 것을 막는다.
    data-anchor 가 붙은 요소의 정중앙이 좌표에 정확히 놓인다. */
 .tm-mk { display: inline-flex; align-items: flex-start; white-space: nowrap; line-height: normal; }
-/* 카카오맵: 확대·축소가 끝나 마커·이례상황 범위가 다시 나타날 때 살짝 페이드인 (useKakaoMap.createMap 이 .zoom-settle 을 붙였다 뗀다) */
-.zoom-settle .tm-mk, .zoom-settle canvas[aria-hidden] { animation: mk-settle .22s ease-out; }
-@keyframes mk-settle { from { opacity: 0 } to { opacity: 1 } }
-@media (prefers-reduced-motion: reduce) { .zoom-settle .tm-mk, .zoom-settle canvas[aria-hidden] { animation: none } }
 .mk-anchor-bottom, .mk-anchor-center { display: flex; }
 /* 이례상황 마커 (kind 아이콘) */
 .inc-mk.sel { transform: scale(1.22); box-shadow: 0 0 0 4px rgba(200,70,78,.28), 0 4px 12px rgba(200,70,78,.45); }

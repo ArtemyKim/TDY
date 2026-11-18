@@ -1,8 +1,8 @@
-<!-- 지도 컨테이너 — useMap 으로 SDK 로드(TMAP 또는 카카오맵, 서버 설정 mapProvider), ready/moveend emit, map·el expose. 키가 없으면 안내 패널. ui.dimMap 이면 루트에 tiles-dim (타일 img 만 연하게) (FR-01, EI-07) -->
+<!-- TMAP 지도 컨테이너 — useTmap 으로 SDK 로드, ready/moveend emit, map·el expose. 키가 없으면 안내 패널. ui.dimMap 이면 루트에 tiles-dim (타일 img 만 연하게) (FR-01, EI-07) -->
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useUiStore } from '@/stores/ui'
-import { useMap, createMap, setCenter as tmSetCenter, getCenter as tmGetCenter, fitBounds as tmFitBounds, on as tmOn, getZoom, getViewRadiusM, resize, destroy } from '@/composables/useMap'
+import { useTmap, createMap, setCenter as tmSetCenter, getCenter as tmGetCenter, fitBounds as tmFitBounds, on as tmOn, getZoom, getViewRadiusM } from '@/composables/useTmap'
 
 const props = defineProps({
   center: { type: Object, default: () => ({ lat: 37.5665, lng: 126.978 }) },
@@ -16,8 +16,7 @@ const el = ref(null)
 let ro = null // ResizeObserver
 const map = ref(null)
 const status = ref('loading') // loading | ready | nokey | failed
-const { loadMap, hasKey, provider, providerInfo } = useMap()
-const info = computed(() => providerInfo()) // 지금 지도의 이름·키 이름 (안내 문구·좌상단 표시)
+const { loadTmap, hasKey } = useTmap()
 
 let moveTimer = null
 function emitMove() {
@@ -31,7 +30,7 @@ function emitMove() {
 }
 
 onMounted(async () => {
-  const T = await loadMap()
+  const T = await loadTmap()
   if (!T || !el.value) {
     status.value = hasKey.value ? 'failed' : 'nokey'
     emit('fail', status.value)
@@ -44,14 +43,14 @@ onMounted(async () => {
     return
   }
   status.value = 'ready'
-  // PC 레이아웃: 패널이 접히거나 창 크기가 바뀌면 지도 컨테이너 폭이 변한다 → 지도에 알려 타일을 다시 깐다
+  // PC 레이아웃: 패널이 접히거나 창 크기가 바뀌면 지도 컨테이너 폭이 변한다 → TMAP 에 알려 타일을 다시 깐다
   try {
-    ro = new ResizeObserver(() => resize(map.value))
+    ro = new ResizeObserver(() => { try { map.value?.resize?.() } catch (e) { /* ignore */ } })
     ro.observe(el.value)
   } catch (e) { /* ResizeObserver 없음 */ }
   tmOn(map.value, 'dragend', emitMove)
   tmOn(map.value, 'zoom_changed', emitMove)
-  // 지도 빈 곳 클릭 → 좌표 emit (장소 핀 찍기 등). TMAP v2 는 e.latLng 로 좌표를 준다 (카카오맵 래퍼도 같은 모양으로 넘긴다)
+  // 지도 빈 곳 클릭 → 좌표 emit (장소 핀 찍기 등). TMAP v2 는 e.latLng 로 좌표를 준다
   tmOn(map.value, 'click', (e) => {
     try {
       const ll = e?.latLng || e?._data?.lngLat
@@ -61,7 +60,7 @@ onMounted(async () => {
     } catch (err) { /* ignore */ }
   })
   emit('ready', map.value)
-  if (provider.value === 'tmap') attachDragRelease() // 아래 드래그 보정은 TMAP 에서만 필요
+  attachDragRelease()
 })
 
 /*
@@ -113,7 +112,11 @@ onBeforeUnmount(() => {
   window.removeEventListener('mousemove', onMoveAnywhere, true)
   window.removeEventListener('blur', onBlur)
   clearTimeout(moveTimer)
-  destroy(map.value)
+  try {
+    map.value && map.value.destroy && map.value.destroy()
+  } catch (e) {
+    /* ignore */
+  }
   map.value = null
 })
 
@@ -146,18 +149,17 @@ defineExpose({ map, el, status, setCenter, getCenter, fitBounds })
     <div v-if="status === 'nokey' || status === 'failed'" class="tmap-fallback">
       <div class="fallback-grid"></div>
       <div class="fallback-note">
-        <b>{{ status === 'nokey' ? `${info.keyLabel}를 설정하면 지도가 표시됩니다` : '지도를 불러오지 못했어요' }}</b>
-        <span>{{ status === 'nokey' ? `backend/application-local.yml 의 ${info.keyName} 를 채우고 백엔드를 다시 켜 주세요` : info.failHint || '네트워크 상태를 확인한 뒤 다시 열어 주세요' }}</span>
+        <b>{{ status === 'nokey' ? 'TMAP 앱키를 설정하면 지도가 표시됩니다' : '지도를 불러오지 못했어요' }}</b>
+        <span>{{ status === 'nokey' ? 'backend/application-local.yml 의 tmap-key 를 채우고 백엔드를 다시 켜 주세요' : '네트워크 상태를 확인한 뒤 다시 열어 주세요' }}</span>
       </div>
     </div>
-    <span class="tmap-tag" style="top:calc(var(--safe-top) + 66px)">{{ info.label }}</span>
+    <span class="tmap-tag" style="top:calc(var(--safe-top) + 66px)">TMAP</span>
     <slot />
   </div>
 </template>
 
 <style scoped>
-/* isolation: 지도 SDK 안쪽의 z-index(카카오맵 마커는 150 까지)가 바깥으로 새어 나와 범례·버튼·시트를 덮지 않게 지도를 한 층으로 묶는다 */
-.tmap-wrap { position: absolute; inset: 0; background: var(--surf2); overflow: hidden; isolation: isolate; }
+.tmap-wrap { position: absolute; inset: 0; background: var(--surf2); overflow: hidden; }
 .tmap-el { position: absolute; inset: 0; }
 .tmap-fallback { position: absolute; inset: 0; background: var(--surf2); display: flex; align-items: center; justify-content: center; }
 .fallback-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.3) 1px, transparent 1px); background-size: 80px 80px; }

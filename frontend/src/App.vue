@@ -3,13 +3,12 @@
      · 자체 지도를 가진 화면(경로 지도·이례상황 지도·노선 지도·일정 지도·장소 선택, 라우트 meta.stage)은 패널을 접고 스테이지 위에 겹쳐 뜬다
      · /map 은 패널을 접고 지도만 (NFR-04, DESIGN.md §1) -->
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import NavRail from '@/components/common/NavRail.vue'
 import SideDrawer from '@/components/common/SideDrawer.vue'
 import Toast from '@/components/common/Toast.vue'
 import MapView from '@/views/MapView.vue'
-import AssistantWindow from '@/components/assistant/AssistantWindow.vue'
 import { useAlarmHotkey } from '@/composables/useAlarmHotkey'
 
 const route = useRoute()
@@ -20,9 +19,6 @@ const isStage = computed(() => !!route.meta.stage && route.path !== '/map')
 const collapsed = ref(false)
 /** 패널을 접는 경우: 지도만 보기(/map), 스테이지 화면, 또는 사용자가 접음 */
 const panelHidden = computed(() => route.path === '/map' || isStage.value || collapsed.value)
-/** 익명 메신저(/chat)는 폰에서도 쓸 수 있게 한다 — PC 전용(960px) 안내의 유일한 예외 (styles/desktop.css) */
-const isChat = computed(() => route.path.startsWith('/chat'))
-watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediate: true })
 </script>
 
 <template>
@@ -46,8 +42,6 @@ watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediat
           <component :is="Component" />
         </router-view>
       </div>
-      <!-- 챗봇(TDY 교통 도우미): 우측 하단 아이콘 + 떠 있는 창. 자체 지도 화면 위에도 뜬다 -->
-      <AssistantWindow />
     </main>
     <SideDrawer />
     <Toast />
@@ -55,7 +49,7 @@ watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediat
 </template>
 
 <style scoped>
-.desk { position: relative; display: flex; width: 100%; height: 100vh; min-width: 760px; overflow: hidden; background: var(--surf2); color: var(--navy); }
+.desk { position: relative; display: flex; width: 100%; height: 100vh; min-width: 960px; overflow: hidden; background: var(--surf2); color: var(--navy); }
 .panel { position: relative; width: var(--panel-w); flex-shrink: 0; height: 100%; background: #fff; border-right: 1px solid var(--line2); box-shadow: 8px 0 30px rgba(16,41,78,.08); z-index: 10; overflow: hidden; }
 .stage { position: relative; flex: 1; min-width: 0; height: 100%; }
 .stage-view { position: absolute; inset: 0; z-index: 6; }

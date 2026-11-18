@@ -97,18 +97,3 @@ python build_master.py
 
 서버를 다시 켜면 `MasterDataLoader` 가 바뀐 파일을 감지해 DB 를 갱신합니다 (`/api/health` 의 catalog 로 확인).
 데이터를 새로 받을 때 순서: `--sweep` → `--active` → `--stations` → `build_master.py` → 서버 재시작.
-
-## 정류장 근처 화장실 (build_toilets.py)
-
-| 파일 (data/, 원본 그대로 · CP949) | 출처 | 이용 조건 |
-| --- | --- | --- |
-| `seoul_toilets.csv` | [서울시 공중화장실 위치정보](https://data.seoul.go.kr/dataList/OA-22586/S/1/datasetView.do) (서울 열린데이터광장, 2026-11-08 갱신분) | 공공누리 1유형 — 출처 표시 |
-| `gg_toilets.csv` | [전국공중화장실표준데이터](https://www.data.go.kr/data/15012892/standard.do) 중 경기도분 (공공데이터포털) | 이용허락범위 제한 없음 |
-
-```bat
-python build_toilets.py
-→ backend/src/main/resources/db/data/toilets.csv  (name,kind,region,address,open_hours,lat,lng)
-```
-- 이동화장실 제외, 좌표 없는 행 제외(경기 433행), 이름·좌표 같은 중복은 경기 최신 기준일 행만, **정류장(`db/data/stops.csv`) 300m 안**만 남긴다
-- 서울 원본은 열 이름이 어긋나 있다: `소재지 용도` 열 = 휴무일, `소재지` 열 = 시설 종류. 휴무일은 `open_hours` 뒤에 `(휴무: …)` 로 붙인다
-- 정류장 데이터를 새로 만들었으면(`build_master.py`) 이 스크립트도 다시 돌린다

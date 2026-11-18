@@ -64,11 +64,6 @@ tdy:
     seoul-subway-key: ${SEOUL_SUBWAY_KEY:}
     tmap-key: ${TMAP_APP_KEY:}
     kakao-rest-key: ${KAKAO_REST_KEY:}   # 카카오맵 REST API 키 — 대중교통·도보 경로 (비면 MOCK 경로)
-    kakao-js-key: ${KAKAO_JS_KEY:}       # 카카오맵 JavaScript 키 — 프론트 지도를 카카오맵으로 띄울 때 (REST 키와 다른 값)
-    map-provider: ""                     # 프론트 지도: tmap | kakao. 비면 키가 있는 쪽 (둘 다 있으면 tmap)
-    search-provider: ""                  # 장소 검색·좌표→주소: kakao | tmap. 비면 카카오 REST 키가 있으면 kakao, 없으면 tmap
-    kakao-login-rest-key: ${KAKAO_LOGIN_REST_KEY:}             # 톡캘린더 연동용 카카오 로그인 REST API 키 (비면 톡캘린더 연동 꺼짐)
-    kakao-login-client-secret: ${KAKAO_LOGIN_CLIENT_SECRET:}   # 위 키의 클라이언트 시크릿 코드 (콘솔에서 비활성화했으면 비움)
   transit:
     provider: kakao          # kakao | tmap  — 대중교통 경로 제공자 (TransitProvider 구현체 선택)
   subway:
@@ -111,15 +106,6 @@ tdy:
     topis-key: ${SEOUL_OPENDATA_KEY:}
     topis-poll-minutes: 5  # 확인 간격(분). 기동 직후 1회 + 이후 이 간격
     topis-radius-m: 300    # 사고·공사 등 돌발 지점 영향 반경 (임시)
-    # 서울시 실시간 도시데이터 (주요 장소 인파) — 키가 비면 topis-key 를 같이 씀
-    citydata-key: ""
-    citydata-enabled: true
-    citydata-poll-minutes: 30     # 장소 전체 한 바퀴 간격(분). 121곳 × (60/간격) × 24 = 하루 호출 수 (30분 ≈ 5,800번)
-    citydata-min-radius-m: 250
-    citydata-max-radius-m: 800
-    citydata-max-code: 140        # 장소 코드 POI001 ~ POI140 을 차례로 조회 (121곳 + 여유). 없는 번호는 그날 다시 묻지 않음
-    citydata-daily-max-calls: 0   # 하루 호출 상한. 0 = 제한 없음
-    # citydata-places: 비어 있으면 코드로 전체 조회. 이름 목록을 넣으면 그 장소들만 (application-local.yml)
   cors:
     # 5173 = Vite 개발서버, http://localhost = Capacitor 안드로이드 앱(WebView)의 origin
     allowed-origins: http://localhost:5173, http://localhost

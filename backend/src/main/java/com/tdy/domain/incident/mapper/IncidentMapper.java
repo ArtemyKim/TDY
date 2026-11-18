@@ -22,8 +22,6 @@ public interface IncidentMapper {
     /** (source, source_ref) 충돌 시 내용 갱신. id 는 keyProperty 로 채움 */
     int upsert(Incident incident);
     Long findIdBySourceRef(@Param("source") String source, @Param("sourceRef") String sourceRef);
-    /** 지금 진행 중인 같은 출처 이례상황의 시작 시각 (인파처럼 매 회차 다시 넣는 것의 시작 시각 유지용). 없으면 null */
-    java.time.OffsetDateTime findActiveStartsAt(@Param("source") String source, @Param("sourceRef") String sourceRef, @Param("now") java.time.OffsetDateTime now);
     /** 한 원천의 source_ref 전체 (SPATIC 이 마지막으로 읽은 글 번호를 알아내는 데 쓴다) */
     List<String> findSourceRefsBySource(@Param("source") String source);
     /** 끝난 지 오래된 이례상황 정리 */

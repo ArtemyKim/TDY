@@ -33,19 +33,14 @@ public class StopController {
     public List<Stop> nearby(@RequestParam(required = false) Double lat,
                              @RequestParam(required = false) Double lng,
                              @RequestParam(required = false, defaultValue = "500") int radius,
-                             @RequestParam(required = false) String q,
-                             @RequestParam(required = false, defaultValue = "false") boolean withDirection) {
+                             @RequestParam(required = false) String q) {
         if (q != null && !q.isBlank()) return stopService.searchByName(q, 20);
         if (lat == null || lng == null) throw new BusinessException(ErrorCode.VALIDATION_ERROR, "lat, lng 가 필요합니다.");
-        List<Stop> list = stopService.nearby(lat, lng, Math.min(Math.max(radius, 50), 3000));
-        // 방면은 쿼리가 하나 더 들어가므로 필요한 화면(익명 메신저)에서만 요청한다 — 지도 마커는 받지 않는다
-        if (withDirection) stopService.fillDirections(list);
-        return list;
+        return stopService.nearby(lat, lng, Math.min(Math.max(radius, 50), 3000));
     }
 
     @GetMapping("/{stopId}")
-    public StopDetail detail(@PathVariable String stopId,
-                             @RequestParam(defaultValue = "false") boolean withDirection) {
-        return stopService.getDetail(stopId, withDirection);
+    public StopDetail detail(@PathVariable String stopId) {
+        return stopService.getDetail(stopId);
     }
 }

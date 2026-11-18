@@ -31,7 +31,6 @@ import com.tdy.global.config.TdyProperties;
  *   stops.csv        정류장 54,094개 (서울·경기, 좌표·정류장번호)
  *   routes.csv       노선 3,755개 (서울 718 + 경기 3,037: 번호·유형·기점·종점·배차)
  *   route_stops.csv  노선별 정류장 순서 228,688행 (경기는 상행/하행·누적거리 포함)
- *   toilets.csv      정류장 300m 안 공중·개방화장실 13,388개 (서울·경기) — 통째로 지우고 다시 넣는다
  *
  * - 파일의 SHA-256 을 master_data_loads 에 기록해 두고, 같은 파일이면 다시 넣지 않는다 (재시작 무해).
  * - 파일이 바뀌면(데이터 갱신) 해당 테이블을 upsert 로 덮어쓴다. route_stops 는 노선 단위로 지우고 다시 넣는다.
@@ -69,13 +68,12 @@ public class MasterDataLoader {
         }
     }
 
-    /** 파일을 순서대로 (정류장 → 노선 → 순서 → 화장실) 적재. 바뀐 파일만. */
+    /** 세 파일을 순서대로 (정류장 → 노선 → 순서) 적재. 바뀐 파일만. */
     public void loadAll() throws Exception {
         boolean changed = false;
         changed |= loadIfChanged("stops", "db/data/stops.csv", this::insertStops);
         changed |= loadIfChanged("routes", "db/data/routes.csv", this::insertRoutes);
         changed |= loadIfChanged("route_stops", "db/data/route_stops.csv", this::insertRouteStops);
-        changed |= loadIfChanged("toilets", "db/data/toilets.csv", this::insertToilets);
         if (changed) {
             log.info("[마스터] 적재 완료 — 정류장 {} / 노선 {} / 정류장순서 {}",
                     count("stops"), count("routes"), count("route_stops"));
@@ -171,22 +169,6 @@ public class MasterDataLoader {
             ps.setString(3, r[2]);
             setNullable(ps, 4, r[3]);
             if (r[4] == null || r[4].isBlank()) ps.setNull(5, Types.INTEGER); else ps.setInt(5, (int) Double.parseDouble(r[4]));
-        });
-    }
-
-    @Transactional
-    int insertToilets(List<String[]> rows) {
-        // name,kind,region,address,open_hours,lat,lng — 다른 테이블이 참조하지 않으므로 전부 지우고 다시 넣는다
-        jdbc.update("DELETE FROM toilets");
-        String sql = "INSERT INTO toilets (name, kind, region, address, open_hours, lat, lng) VALUES (?,?,?,?,?,?,?)";
-        return batch(sql, rows, (ps, r) -> {
-            ps.setString(1, r[0]);
-            setNullable(ps, 2, r[1]);
-            setNullable(ps, 3, r[2]);
-            setNullable(ps, 4, r[3]);
-            setNullable(ps, 5, r[4]);
-            ps.setDouble(6, Double.parseDouble(r[5]));
-            ps.setDouble(7, Double.parseDouble(r[6]));
         });
     }
 

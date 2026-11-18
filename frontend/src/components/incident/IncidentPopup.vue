@@ -89,7 +89,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div class="meta">
       <span class="num">{{ timeText }}</span>
       <span class="dotsep">·</span>
-      <span>{{ inc.kind === 'CROWD' ? (detour || '승차 혼잡') : '지연/우회 가능' }}</span>
+      <span>지연/우회 가능</span>
     </div>
 
     <div class="impacts">

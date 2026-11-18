@@ -16,7 +16,7 @@ defineEmits(['click'])
     <Icon name="warn" />
     <span class="col" style="gap:1px;min-width:0;flex:1;text-align:left">
       <span style="font-size:12px;font-weight:800">{{ prefix }} · {{ incident.kindLabel || '이례상황' }}<template v-if="count > 1"> 외 {{ count - 1 }}건</template></span>
-      <span v-if="!compact" class="ellipsis" style="font-size:11px;color:var(--body)">{{ incident.title }}{{ incident.kind === 'CROWD' ? '' : ' · 지연/우회 가능' }}{{ incident.detourText ? ' · ' + incident.detourText : '' }}</span>
+      <span v-if="!compact" class="ellipsis" style="font-size:11px;color:var(--body)">{{ incident.title }} · 지연/우회 가능{{ incident.detourText ? ' · ' + incident.detourText : '' }}</span>
     </span>
     <Icon name="chev" />
   </button>

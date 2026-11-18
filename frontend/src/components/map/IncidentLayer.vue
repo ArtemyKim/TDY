@@ -9,7 +9,7 @@
      클릭은 통과(pointer-events:none) — 아이콘 마커는 MapMarkers 가 그린다. -->
 <script setup>
 import { onMounted, onBeforeUnmount, watch } from 'vue'
-import { getZoom, getCenter, screenProjector, mountCanvas as mountInMap } from '@/composables/useMap'
+import { getZoom, getCenter, screenProjector } from '@/composables/useTmap'
 
 const props = defineProps({
   map: { type: Object, default: null }, // Tmapv2.Map
@@ -21,8 +21,7 @@ const props = defineProps({
   colorFn: { type: Function, default: null },
 })
 
-let cv = null // 캔버스 (직접 만들어 지도 안에 넣는다)
-let layer = null // 지도 안에 넣은 결과 { sync(), remove() } — 넣는 방법은 지도마다 다르다 (useMap.mountCanvas)
+let cv = null // 캔버스 (직접 만들어 TMAP 지도 DOM 안에 넣는다)
 let raf = 0
 let lastKey = ''
 let dirty = true
@@ -51,16 +50,16 @@ function fallbackProjector(w, h) {
   }
 }
 
-/** 캔버스를 지도 안(선 위·마커 아래)에 넣는다. TMAP: 지도 루트(.tmap-el 의 첫 자식) 안 / 카카오맵: 오버레이 층 */
+/** 캔버스를 둘 곳: TMAP 지도 루트(.tmap-el 의 첫 자식). 없으면 .tmap-el 자체 */
 function mountCanvas() {
-  if (!props.container || !props.map) return
+  if (!props.container) return
+  const host = props.container.firstElementChild || props.container
   if (!cv) {
     cv = document.createElement('canvas')
     cv.setAttribute('aria-hidden', 'true')
     cv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:3;'
   }
-  if (layer) layer.remove()
-  layer = mountInMap(props.map, props.container, cv)
+  if (cv.parentNode !== host) host.appendChild(cv)
   dirty = true
 }
 
@@ -157,7 +156,6 @@ function frame() {
   lastKey = pr.key
   dirty = false
   cleared = false
-  layer?.sync() // 카카오맵: 캔버스를 지금 화면 왼쪽 위에 다시 붙인다
   draw(pr, w, h)
 }
 
@@ -176,8 +174,6 @@ watch(() => [props.map, props.container], start)
 watch(() => [props.incidents, props.color, props.alpha, props.colorFn], () => { dirty = true }, { deep: true })
 onBeforeUnmount(() => {
   stop()
-  if (layer) layer.remove()
-  layer = null
   if (cv && cv.parentNode) cv.parentNode.removeChild(cv)
   cv = null
 })

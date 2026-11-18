@@ -11,9 +11,8 @@ defineProps({
   height: { type: Number, default: 56 },
   chevColor: { type: String, default: '#66769A' },
   deletable: { type: Boolean, default: false },
-  chat: { type: Boolean, default: false }, // 정류장 행: 익명 게시판 아이콘을 함께 보여 준다
 })
-defineEmits(['click', 'delete', 'chat'])
+defineEmits(['click', 'delete'])
 </script>
 
 <template>
@@ -23,14 +22,7 @@ defineEmits(['click', 'delete', 'chat'])
       <span class="ellipsis" style="font-size:15px;font-weight:500" :style="nameStyle">{{ name }}</span>
       <span v-if="sub" class="ellipsis" style="font-size:12px;color:var(--sub)">{{ sub }}</span>
     </button>
-    <!-- 익명 게시판 바로가기: 이 아이콘을 눌렀을 때만 메신저로 간다 (행을 누르면 기존처럼 정류장 상세) -->
-    <button v-if="chat" type="button" class="iconbtn chatbtn" aria-label="이 정류장 익명 메신저" title="이 정류장 익명 메신저" @click.stop="$emit('chat')"><Icon name="chat" color="#4472B8" /></button>
     <button v-if="deletable" type="button" class="iconbtn" aria-label="기록 삭제" @click="$emit('delete')"><Icon name="x" /></button>
     <Icon v-else name="chev" :color="chevColor" />
   </div>
 </template>
-
-<style scoped>
-.chatbtn { flex-shrink: 0; width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--surf2); }
-.chatbtn:hover { background: #CBD9EE; }
-</style>

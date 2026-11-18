@@ -61,13 +61,6 @@ const recentRows = computed(() =>
   search.recent.map((r) => ({ kind: r.targetType, badge: r.targetType === 'ROUTE' ? r.name.split('번')[0] : { STOP: '정류장', STATION: '지하철', PLACE: '장소' }[r.targetType] || '검색', badgeClass: r.targetType === 'ROUTE' ? 'blue' : '', name: r.name, sub: r.sub || '', data: r, recent: true })),
 )
 
-/** 정류장 행의 익명 게시판 아이콘 — 이 아이콘을 눌렀을 때만 메신저로 간다 (행 자체는 기존대로 정류장 상세) */
-function openChat(row) {
-  const d = row.data || {}
-  const id = d.stopId ?? d.targetId
-  if (id) router.push(`/chat/${id}`)
-}
-
 function open(row) {
   const d = row.data
   if (row.recent) {
@@ -152,7 +145,7 @@ onMounted(() => {
         <div v-else-if="!groups.length" class="empty">'{{ q.trim() }}' 검색 결과가 없어요</div>
         <section v-for="g in groups" :key="g.title" class="sec">
           <h3>{{ g.title }} <small>{{ g.rows.length }}</small></h3>
-          <SearchRow v-for="(r, i) in g.rows" :key="i" :badge="r.badge" :badge-class="r.badgeClass || ''" :name="r.name" :sub="r.sub" :chat="r.kind === 'STOP'" @click="open(r)" @chat="openChat(r)" />
+          <SearchRow v-for="(r, i) in g.rows" :key="i" :badge="r.badge" :badge-class="r.badgeClass || ''" :name="r.name" :sub="r.sub" @click="open(r)" />
         </section>
       </template>
 
@@ -168,7 +161,7 @@ onMounted(() => {
         <section class="sec">
           <h3 class="row" style="justify-content:space-between">최근 검색<button v-if="recentRows.length" type="button" class="clr" @click="search.clearRecent()">전체 삭제</button></h3>
           <div v-if="!recentRows.length" class="empty sm">최근 검색 기록이 없어요</div>
-          <SearchRow v-for="(r, i) in recentRows" :key="i" :badge="r.badge" :badge-class="r.badgeClass" :name="r.name" :sub="r.sub" :chat="r.kind === 'STOP'" deletable @click="open(r)" @chat="openChat(r)" @delete="search.removeRecent(r.data)" />
+          <SearchRow v-for="(r, i) in recentRows" :key="i" :badge="r.badge" :badge-class="r.badgeClass" :name="r.name" :sub="r.sub" deletable @click="open(r)" @delete="search.removeRecent(r.data)" />
         </section>
       </template>
     </div>

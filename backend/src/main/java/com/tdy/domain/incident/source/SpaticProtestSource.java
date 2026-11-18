@@ -43,7 +43,7 @@ import com.tdy.infra.external.WalkRouteClient;
  *     b. 아니면 마지막으로 처리한 글(DB 의 SPATIC source_ref 에 들어 있는 mgrSeq, 없으면 tdy.incident.spatic-seed-seq)에서 출발해
  *        상세 페이지의 "다음글" 링크를 따라 최신 글까지 올라가며 오늘 글을 찾는다. 다음글 링크가 없으면 번호를 몇 개 더 열어 본다
  *  2) 상세 페이지를 {@link SpaticDetailParser} 로 자르고
- *  3) 지명을 장소 검색(PoiClient — 카카오 또는 TMAP)으로 좌표로 바꿔 Incident 로 만든다
+ *  3) 지명을 TMAP POI 로 좌표로 바꿔 Incident 로 만든다
  *     - 집회 행: 장소가 지점이면 POINT, "A∼B" 구간이면 LINE. ※행진이 있으면 행진마다 LINE 1건을 따로 만든다 (출발 시각 "12:30出" 반영)
  *     - 행사: 코스/통제구간 경로마다 LINE 1건 (시간은 통제시간 우선, 없으면 일시). 통제구간·통제 줄은 kind CONTROL, 코스는 EVENT
  *     - 경유지가 2개 이상인 선은 카카오 도보 경로(WalkRouteClient)로 **도로를 따라** 잇고 반경 spatic-route-radius-m 을 쓴다.
@@ -64,12 +64,7 @@ public class SpaticProtestSource implements IncidentSource {
     private static final int MAX_HOPS = 40;          // 다음글 링크를 최대 몇 번 따라갈지
     private static final int MAX_PROBE = 8;          // 다음글 링크가 없을 때 번호를 몇 개 더 열어 볼지
     private static final Pattern MGR_SEQ = Pattern.compile("mgrSeq=(\\d+)");
-    /**
-     * source_ref 에서 글 번호(mgrSeq) 꺼내기 — 5자리 이하만 글 번호로 본다 (2026-11 기준 2,300번대).
-     * 예전 수집기가 남긴 "spatic-261109-01"(날짜 6자리)이나 저장 파일용 임시 번호(9000000대)를 글 번호로 읽으면
-     * 없는 글에서 탐색을 시작해 오늘 글을 영영 못 찾는다.
-     */
-    private static final Pattern REF_SEQ = Pattern.compile("^spatic-(\\d{1,5})-");
+    private static final Pattern REF_SEQ = Pattern.compile("^spatic-(\\d+)-");
     /** 서울 근방 좌표만 인정 (POI 가 엉뚱한 지역을 돌려주는 경우 걸러냄) */
     private static final double LAT_MIN = 37.35, LAT_MAX = 37.75, LNG_MIN = 126.70, LNG_MAX = 127.30;
     private static final double MAX_LEG_M = 8_000;   // 경로 안에서 인접 경유지 사이 최대 거리 (넘으면 엉뚱한 POI 로 보고 버림)
@@ -467,10 +462,8 @@ public class SpaticProtestSource implements IncidentSource {
     // ---------------------------------------------------------------- 좌표
 
     /**
-     * 지명 목록 → 좌표 목록. 못 찾은 것은 빼고, 앞뒤 두 칸 안의 이웃 어느 것과도 MAX_LEG_M 넘게 떨어진 점은
-     * 엉뚱한 POI 로 보고 버린다. 인접 중복 제거.
-     *  - 이웃과 비교하는 이유: 예전엔 전체의 중앙과 비교했는데, 마라톤처럼 긴 코스(광화문 → 잠실, 13km)는 끝 구간이 중앙에서 8km 를 넘어 잘려 나갔다
-     *  - 두 칸까지 보는 이유: 바로 옆 지점이 틀렸더라도 그다음 지점과 가까우면 살린다 (틀린 점 하나 때문에 옆 점까지 버려지지 않게)
+     * 지명 목록 → 좌표 목록. 못 찾은 것은 빼고, 전체의 중앙(위·경도 중앙값)에서 MAX_LEG_M 넘게 떨어진 점은
+     * 엉뚱한 POI 로 보고 버린다 (첫 지점이 틀렸을 때 뒤 전체가 버려지지 않도록 앞 지점이 아니라 중앙과 비교). 인접 중복 제거.
      */
     List<PathPoint> geocodeAll(List<String> names) {
         List<PathPoint> found = new ArrayList<>();
@@ -479,11 +472,14 @@ public class SpaticProtestSource implements IncidentSource {
             geocode(name).ifPresent(p -> { found.add(p); foundNames.add(name); });
         }
         if (found.isEmpty()) return found;
+        double[] lats = found.stream().mapToDouble(PathPoint::getLat).sorted().toArray();
+        double[] lngs = found.stream().mapToDouble(PathPoint::getLng).sorted().toArray();
+        double cLat = lats[lats.length / 2], cLng = lngs[lngs.length / 2];
         List<PathPoint> out = new ArrayList<>();
         for (int i = 0; i < found.size(); i++) {
             PathPoint p = found.get(i);
-            if (found.size() >= 3 && !nearNeighbor(found, i)) {
-                log.debug("[SPATIC] '{}' 좌표가 앞뒤 경유지에서 너무 멀어 제외", foundNames.get(i));
+            if (found.size() >= 3 && GeoUtil.distanceM(cLat, cLng, p.getLat(), p.getLng()) > MAX_LEG_M) {
+                log.debug("[SPATIC] '{}' 좌표가 경로 중심에서 너무 멀어 제외", foundNames.get(i));
                 continue;
             }
             if (!out.isEmpty()) {
@@ -495,19 +491,8 @@ public class SpaticProtestSource implements IncidentSource {
         return out;
     }
 
-    /** i 번째 점이 앞뒤 두 칸 안의 이웃 중 하나와 MAX_LEG_M 안에 있는가 */
-    private static boolean nearNeighbor(List<PathPoint> pts, int i) {
-        PathPoint p = pts.get(i);
-        for (int j = Math.max(0, i - 2); j <= Math.min(pts.size() - 1, i + 2); j++) {
-            if (j == i) continue;
-            PathPoint q = pts.get(j);
-            if (GeoUtil.distanceM(p.getLat(), p.getLng(), q.getLat(), q.getLng()) <= MAX_LEG_M) return true;
-        }
-        return false;
-    }
-
     /**
-     * 지명 하나 → 좌표. 장소 검색(PoiClient)으로 "검색어 전체 → 앞 도로명 뗀 것 → 어절 줄이기" 순서로 찾고 서울 근방만 인정.
+     * 지명 하나 → 좌표. TMAP POI 로 "검색어 전체 → 앞 도로명 뗀 것 → 어절 줄이기" 순서로 찾고 서울 근방만 인정.
      * 예) "청계북로 청계2가교차로" → "청계2가교차로", "의사당역2出앞" → "의사당역2번출구", "舊효자파출소 앞" → "효자파출소"
      */
     Optional<PathPoint> geocode(String name) {

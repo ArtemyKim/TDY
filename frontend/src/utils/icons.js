@@ -10,9 +10,6 @@ const I = {
   pinOn: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10294E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.3 7-12a7 7 0 1 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>`,
   pinOff: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10294E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.3 7-12a7 7 0 1 0-14 0c0 5.7 7 12 7 12z"/><path d="M4 4l16 16"/></svg>`,
   locate: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10294E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>`,
-  // 메신저 "도움됐어요" — 비어 있는 것(안 누름)과 채운 것(누름) 두 가지 (API.md §12)
-  thumb: (c = '#5A6B86', s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4.5A1.5 1.5 0 0 1 3 18.5v-7A1.5 1.5 0 0 1 4.5 10z"/><path d="M7 10l4.2-7a2 2 0 0 1 3 2.4L13 10h5.8a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 17.6 20H7"/></svg>`,
-  thumbOn: (c = '#4472B8', s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${c}" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4.5A1.5 1.5 0 0 1 3 18.5v-7A1.5 1.5 0 0 1 4.5 10z"/><path d="M7 10l4.2-7a2 2 0 0 1 3 2.4L13 10h5.8a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 17.6 20H7"/></svg>`,
   check: (c = '#fff', s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>`,
   x: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#66769A" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
   plus: (c = '#fff') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
@@ -36,7 +33,6 @@ const I = {
   // 지도 연하게 (타일 채도 낮추기): 글자 A 에 사선
   routeMap: (c = '#10294E') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19c4-1 4-9 8-9s4 8 8 7"/><circle cx="4" cy="19" r="2" fill="${c}"/><circle cx="20" cy="17" r="2" fill="${c}"/></svg>`,
   mapDim: (c = '#10294E') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 19l6-14 6 14M8.6 13h6.8"/><path d="M3 21L21 3"/></svg>`,
-  toilet: (c = '#10294E') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4" stroke="${c}" stroke-width="2"/><text x="12" y="15.6" text-anchor="middle" font-size="8.5" font-weight="800" fill="${c}" font-family="system-ui,sans-serif">WC</text></svg>`,
   minus: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#10294E" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>`,
 }
 

@@ -14,14 +14,9 @@ export function useStomp() {
    * @param {string} destination 예: /topic/chat/stop/123 또는 /topic/chat/all
    * @param {(msg:object)=>void} onMessage 수신 메시지(JSON)
    * @param {string} token JWT (있으면 CONNECT 헤더에 포함)
-   * @param {(err:object)=>void} onError 서버 오류 (/user/queue/errors)
-   * @param {(msg:object)=>void} onMine 내가 보낸 글의 mine=true 사본 (/user/queue/chat) — 작성자에게만 온다
-   * @param {()=>void} onReconnect 끊겼다 다시 붙었을 때 (첫 연결에는 부르지 않는다). 끊긴 동안 놓친 글을 다시 받아오라는 신호
-   * @param {(like:object)=>void} onLike 누군가 👍 을 눌러 수가 바뀌었을 때 (/topic/chat/likes) — { id, likeCount }
    */
-  function connect(destination, onMessage, token, onError, onMine, onReconnect, onLike) {
+  function connect(destination, onMessage, token, onError) {
     disconnect()
-    let connects = 0
     try {
       client = new Client({
         brokerURL: brokerUrl(),
@@ -30,28 +25,11 @@ export function useStomp() {
         onConnect: () => {
           connected.value = true
           error.value = ''
-          connects += 1
           subscription = client.subscribe(destination, (frame) => {
             try {
               onMessage(JSON.parse(frame.body))
             } catch (e) { /* ignore */ }
           })
-          // 내가 보낸 글의 사본 (mine=true) — 서버가 작성자에게만 보낸다
-          if (onMine) {
-            client.subscribe('/user/queue/chat', (frame) => {
-              try {
-                onMine(JSON.parse(frame.body))
-              } catch (e) { /* ignore */ }
-            })
-          }
-          // 👍 수 변화 — 모두에게 브로드캐스트된다 (누가 눌렀는지는 오지 않는다)
-          if (onLike) {
-            client.subscribe('/topic/chat/likes', (frame) => {
-              try {
-                onLike(JSON.parse(frame.body))
-              } catch (e) { /* ignore */ }
-            })
-          }
           // 서버가 오류를 /user/queue/errors 로 보내는 경우 (CHAT_TOO_FAR 등)
           client.subscribe('/user/queue/errors', (frame) => {
             try {
@@ -63,8 +41,6 @@ export function useStomp() {
               onError && onError({ code: 'ERROR', message: frame.body })
             }
           })
-          // 끊겼다 다시 붙은 경우: 그사이 올라온 글은 받지 못했으므로 다시 받아오라고 알린다
-          if (connects > 1) onReconnect && onReconnect()
         },
         onStompError: (frame) => {
           // STOMP ERROR 프레임: message 헤더에 code 가 담겨 올 수 있다

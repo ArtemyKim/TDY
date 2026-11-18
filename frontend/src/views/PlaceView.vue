@@ -208,7 +208,7 @@ watch(() => route.query.pin, (v) => { if (v) { mode.value = 'pin'; pinFor.value 
           <h1 class="ellipsis" style="font-size:18px;font-weight:800;letter-spacing:-.4px">{{ pinInfo.near }}</h1>
         </div>
         <div style="font-size:13px;color:var(--sub)">{{ pinInfo.offset }}{{ pinInfo.nearestStop ? ' · 가까운 정류장 ' + pinInfo.nearestStop.name : '' }}</div>
-        <div class="num" style="font-size:12px;color:var(--cap)">{{ pinInfo.lat }}, {{ pinInfo.lng }} · 좌표로 찾은 주소</div>
+        <div class="num" style="font-size:12px;color:var(--cap)">{{ pinInfo.lat }}, {{ pinInfo.lng }} · 역지오코딩(TMAP)</div>
       </div>
       <button v-if="pinFor" type="button" class="btn p" @click="usePin(pinFor)"><span class="dot10" :style="`background:${pinFor === 'origin' ? '#fff' : '#FFBE87'}`"></span>이 위치를 {{ pinFor === 'origin' ? '출발지' : '도착지' }}로</button>
       <div v-else style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -228,7 +228,7 @@ watch(() => route.query.pin, (v) => { if (v) { mode.value = 'pin'; pinFor.value 
             <h1 class="ellipsis" style="font-size:20px;font-weight:800;letter-spacing:-.4px">{{ place.name }}</h1>
           </div>
           <div style="font-size:13px;color:var(--sub)">{{ place.address }}</div>
-          <div v-if="!isMe" style="font-size:12px;color:var(--cap)">도로명주소 · 장소 검색</div>
+          <div v-if="!isMe" style="font-size:12px;color:var(--cap)">도로명주소 · TMAP 장소 검색</div>
         </div>
         <button v-if="isMe" type="button" class="iconbtn" aria-label="내 위치로 지도 되돌리기" style="background:var(--surf)" @click="mapReset"><Icon name="locate" /></button>
         <button v-else type="button" class="iconbtn" :aria-pressed="isFav" aria-label="즐겨찾기" style="background:var(--surf)" @click="toggleFav"><Icon name="star" :on="isFav" /></button>

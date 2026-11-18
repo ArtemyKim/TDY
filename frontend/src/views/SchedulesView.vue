@@ -1,7 +1,7 @@
 <!-- 스케줄러 — 프로토타입(TDY 프로토타입 · 일정 스케줄러) 화면 구성을 따른다.
      월간 달력(일정은 색 라벨로) → 날짜를 고르면 아래에 그날 일정 목록 → 오른쪽 아래 + 로 추가.
      일정 행/달력 칸을 우클릭(또는 꾹 누르기)하면 수정·삭제 메뉴, 삭제는 확인 시트 + 되돌리기 토스트.
-     그날 이례상황(/incidents?date=)이 일정 경로의 버스 노선에 걸리면 행에 칩을 단다. 일정은 계정별 서버 저장(stores/schedule.js, /api/schedules) -->
+     그날 이례상황(/incidents?date=)이 일정 경로의 버스 노선에 걸리면 행에 칩을 단다. 시연용: 브라우저 저장(stores/schedule.js) -->
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -13,7 +13,6 @@ import { useToast } from '@/composables/useToast'
 import { listIncidents } from '@/api/incident'
 import { legColor } from '@/composables/useItineraryDraw'
 import { todayISO } from '@/utils/time'
-import { links, removeFromCalendars } from '@/composables/calendars'
 
 const router = useRouter()
 const route = useRoute()
@@ -148,26 +147,19 @@ const menuItems = computed(() => (menu.value ? menu.value.ids.map((id) => schedu
 function closeOverlays() { menu.value = null; delTarget.value = null }
 function editFromMenu(s) { closeOverlays(); router.push(`/schedules/${s.id}`) }
 function askDelete(s) { menu.value = null; delTarget.value = s }
-async function confirmDelete() {
+function confirmDelete() {
   const s = delTarget.value
   if (!s) return
   closeOverlays()
-  try {
-    await schedules.remove(s.id)
-  } catch (e) {
-    return toast(e?.message || '일정을 삭제하지 못했어요')
-  }
-  const g = await removeFromCalendars(s) // 우리가 구글·톡캘린더에 등록했던 일정이면 거기서도 지운다
-  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요${g.note}`, { actionLabel: '되돌리기', onAction: () => g.undo().catch(() => toast('되돌리지 못했어요')) })
+  schedules.remove(s.id)
+  toast(`"${s.title || s.to?.name}" 일정을 삭제했어요`, { actionLabel: '되돌리기', onAction: () => schedules.restore(s) })
 }
 function onKey(e) { if (e.key === 'Escape') closeOverlays() }
 onMounted(() => document.addEventListener('keydown', onKey))
-// 내 계정 일정 불러오기 (서버 저장)
-onMounted(() => schedules.ensureLoaded().catch(() => toast('일정을 불러오지 못했어요')))
 onBeforeUnmount(() => { document.removeEventListener('keydown', onKey); clearTimeout(pressTimer) })
 
 /* 구글 캘린더 연결 여부 표시 (연동 화면에서 저장) */
-const gcalConnected = computed(() => links.some((l) => l.connected.value))
+const gcalConnected = computed(() => { try { return localStorage.getItem('tdy.gcal.connected') === '1' } catch (e) { return false } })
 </script>
 
 <template>
@@ -182,7 +174,7 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
       </span>
       <div class="row" style="margin-left:auto;gap:6px">
         <button type="button" class="todaybtn" @click="goToday">오늘</button>
-        <button type="button" class="iconbtn calbtn" aria-label="캘린더 연동" title="Google 캘린더·톡캘린더 연동" @click="router.push('/schedules/sync')">
+        <button type="button" class="iconbtn calbtn" aria-label="캘린더 연동" title="Google 캘린더에서 가져오기" @click="router.push('/schedules/sync')">
           <Icon name="cal" :size="20" /><span v-if="gcalConnected" class="dot-on"></span>
         </button>
       </div>
@@ -249,7 +241,7 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
                 <span class="ellipsis" style="max-width:45%">{{ s.from?.name || '출발지 없음' }}</span><span style="color:var(--chk-border)">→</span><span class="ellipsis" style="max-width:45%">{{ s.to?.name }}</span>
               </span>
               <span v-if="s.itinerary" class="row" style="gap:3px;height:6px;width:100%"><span v-for="(g, i) in segs(s.itinerary)" :key="i" :style="`flex-grow:${g.grow};height:100%;border-radius:3px;background:${g.color}`"></span></span>
-              <span style="font-size:11px;color:var(--cap)">{{ summary(s.itinerary) }}{{ s.src === 'google' ? ' · Google 캘린더' : s.src === 'kakao' ? ' · 톡캘린더' : '' }}</span>
+              <span style="font-size:11px;color:var(--cap)">{{ summary(s.itinerary) }}{{ s.src === 'google' ? ' · Google 캘린더' : '' }}</span>
               <IncidentChip v-if="incidentsOf(s).length" :incident="incidentsOf(s)[0]" prefix="이 일정 경로에 이례상황 있음" :count="incidentsOf(s).length" @click.stop="router.push(`/transit/incident/${incidentsOf(s)[0].id}`)" />
             </span>
             <Icon name="chev" />

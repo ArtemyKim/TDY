@@ -1,6 +1,6 @@
 <!-- 정류장 상세 — 프로토타입 V.stopdetail: "{정류장} 정류장"+지역·번호·방면, 즐겨찾기 별, 필터 칩(전체/광역/일반), 갱신, 메신저 바로가기(새 글 n), 버스 행 카드(노선당 1행, 접근 버스 없으면 NO_BUS 행) (FR-03, FR-04, FR-05) -->
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import TopBar from '@/components/common/TopBar.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -47,21 +47,16 @@ const refreshed = computed(() => {
 })
 
 async function load() {
-  const id = stopId.value
   try {
-    const s = await stopApi.getStop(id)
-    if (id !== stopId.value) return // 그 사이 다른 정류장을 눌렀으면 버린다
-    stop.value = s
+    stop.value = await stopApi.getStop(stopId.value)
     map.selectStop(stop.value) // 노선 상세의 탑승 정류장 기본값
   } catch (e) {
     toast(e?.message || '정류장 정보를 불러오지 못했어요')
   }
 }
 async function refresh(manual = false) {
-  const id = stopId.value
   try {
-    const res = await stopApi.getArrivals(id, 'ALL')
-    if (id !== stopId.value) return
+    const res = await stopApi.getArrivals(stopId.value, 'ALL')
     arrivals.value = res.arrivals || []
     updatedAt.value = res.updatedAt || new Date().toISOString()
     stale.value = !!res.stale
@@ -89,15 +84,6 @@ onMounted(async () => {
   tick = setInterval(() => (now.value = Date.now()), 1000)
   chat.loadActiveStops()
   if (auth.isLoggedIn && !favorites.loaded) favorites.load().catch(() => {})
-})
-// 지도에서 다른 정류장을 누르면 주소(/stops/:id)만 바뀌고 이 화면은 재사용되므로, id 가 바뀔 때 다시 불러온다
-watch(stopId, async (id) => {
-  if (!id) return
-  stop.value = null
-  arrivals.value = []
-  updatedAt.value = null
-  await load()
-  await refresh()
 })
 onBeforeUnmount(() => {
   clearInterval(timer)

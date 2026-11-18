@@ -21,16 +21,6 @@ public record PushPayload(String type, String title, String body, Long routineId
         return new PushPayload("INCIDENT", title, body, routineId, urlOf(routineId));
     }
 
-    /** 익명 메신저: 내 제보의 👍 이 10개 단위를 넘었을 때 (API.md §12). 누르면 그 정류장 메신저로 */
-    public static PushPayload chatHelpful(String stopId, String title, String body) {
-        return new PushPayload("CHAT_HELPFUL", title, body, null, stopId == null ? "/chat" : "/chat/" + stopId);
-    }
-
-    /** 익명 메신저: 매주 월요일 주간 요약 */
-    public static PushPayload chatWeekly(String title, String body) {
-        return new PushPayload("CHAT_WEEKLY", title, body, null, "/chat");
-    }
-
     public static PushPayload test() {
         return new PushPayload("TEST", "탈때야 테스트 알림", "푸시 알림이 정상 동작합니다.", null, "/");
     }
