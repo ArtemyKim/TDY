@@ -102,7 +102,7 @@ API 호출 실패 시에는 마지막 정상값을 `stale: true` 로 돌려준�
 
 카카오 경로 → DB 매칭은 `transit.service.LegMatcher` (번호 꼬리표 제거 + 형상 끝점 250m 안의 정류장 + 순번 순서). 매칭 안 된 노선은 형상·시간만 표시.
 
-`RoutineScheduler` (60초): DEPART 푸시(alarmAt), BOARDING_CHECK 푸시(도착 시각), INCIDENT 푸시(선택 경로의 버스 구간에 새 이례상황) — 하루 1회, 사용자 설정(`settings.push` 등)이 꺼져 있으면 보내지 않음. 이례상황으로 알람 시각을 당기지 않는다. 푸시 payload 의 `url` 은 `/notification/{routineId}`.
+`RoutineScheduler` (60초): DEPART 푸시(alarmAt 부터 대상 버스가 오기 전까지 — 알림 시각을 놓쳐도 늦게라도 1회), BOARDING_CHECK 푸시(도착 시각), INCIDENT 푸시(선택 경로의 버스 구간에 새 이례상황) — 하루 1회, 사용자 설정(`settings.push` 등)이 꺼져 있으면 보내지 않음. 루틴을 고쳐 알림 시각이 바뀌면 그날 기록을 지워 다시 보낸다. 푸시는 그 계정으로 알림을 켠 브라우저(`push_subscriptions`)가 있어야 전달된다 — 없으면 로그에 `[푸시] … 보내지 못했습니다`, 앱이 열려 있으면 프론트(`useRoutineAlarmWatcher`)가 `Routine.departSentAt` 을 보고 화면에서 울린다. 이례상황으로 알람 시각을 당기지 않는다. 푸시 payload 의 `url` 은 `/notification/{routineId}`.
 
 ## 6. 이례상황 수집 (FR-11) — 원천 추가 방법
 

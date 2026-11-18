@@ -95,4 +95,14 @@
       current_seat = #{currentSeat}, predicted_seat = #{predictedSeat}
     WHERE id = #{id}
   </update>
+
+  <!-- 루틴 수정으로 알림 시각이 바뀌었을 때: 그날 기록을 비워 알림이 다시 울리게 한다.
+       경로 행을 지우고 다시 넣으므로 "오늘만 바꾼 대상"(target_*)도 예전 경로 ID 를 가리키지 않게 같이 비운다 -->
+  <update id="resetDailyAlarms">
+    UPDATE routine_daily SET
+      depart_sent_at = NULL, departed_at = NULL, boarding_check_sent_at = NULL, boarding_result = NULL,
+      target_itinerary_id = NULL, target_route_id = NULL, target_overridden = FALSE,
+      target_vehicle_id = NULL, target_arrival_at = NULL, current_seat = NULL, predicted_seat = NULL
+    WHERE routine_id = #{routineId} AND date = #{date}
+  </update>
 </mapper>

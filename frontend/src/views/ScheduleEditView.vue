@@ -256,7 +256,7 @@ onMounted(async () => {
           <TdyToggle :model-value="!!calOn[l.key]" :label="`${l.label}에도 등록`" style="margin-left:auto" @update:model-value="(v) => (calOn[l.key] = v)" />
         </div>
       </div>
-      <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">일정은 내 계정에 저장돼요. 미리 알림·출발 알림은 설정값만 저장되고, 실제 발송은 루틴 알림과 같은 방식으로 붙일 예정이에요.</p>
+      <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">일정은 내 계정에 저장돼요. 미리 알림·출발 알림은 루틴 알림과 같은 방식으로 와요 — 이 화면이 열려 있으면 화면에서 울리고, 설정에서 알림을 켠 브라우저에는 푸시로도 가요.</p>
 
       <button v-if="edit" type="button" class="sgrp delbtn" @click="remove">일정 삭제</button>
     </form>

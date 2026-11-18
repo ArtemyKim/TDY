@@ -5,14 +5,12 @@ import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useRoutineStore } from '@/stores/routine'
-import { useFavoriteStore } from '@/stores/favorite'
 import { useToast } from '@/composables/useToast'
 import Icon from '@/components/common/Icon.vue'
 
 const ui = useUiStore()
 const auth = useAuthStore()
 const routines = useRoutineStore()
-const favorites = useFavoriteStore()
 const router = useRouter()
 const { toast } = useToast()
 
@@ -35,13 +33,9 @@ function go(path) {
   ui.closeDrawer()
   router.push(path)
 }
+/** 바로 로그아웃하지 않고 확인 창을 띄운다 (실제 로그아웃은 LogoutConfirm.vue) */
 function logout() {
-  auth.logout()
-  routines.clear()
-  favorites.clear()
-  ui.closeDrawer()
-  toast('로그아웃했어요')
-  router.replace('/')
+  ui.askLogout()
 }
 /** 알림 · 위젯 미리보기: 켜진 루틴이 있어야 들어갈 수 있다 */
 function previewNotification() {

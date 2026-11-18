@@ -27,6 +27,8 @@ public class Schedule {
     private String gcalLoc;   // 가져온 캘린더의 장소 원문
     private String kcalId;    // 카카오 톡캘린더 일정 id
     private String createdAt;
+    private String preSentAt;  // 미리 알림을 보낸 시각 (ISO, 아직이면 null) — 서버가 채운다
+    private String leadSentAt; // 출발 알림을 보낸 시각 (ISO, 아직이면 null) — 앱이 열려 있으면 이 값을 보고 화면에서 울린다
 
     // ---- API 전용 (JSON 객체) ----
     private JsonNode from;
@@ -78,6 +80,12 @@ public class Schedule {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public String getCreatedAt() { return createdAt; }
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String getPreSentAt() { return preSentAt; }
+    public void setPreSentAt(String preSentAt) { this.preSentAt = preSentAt; }
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String getLeadSentAt() { return leadSentAt; }
+    public void setLeadSentAt(String leadSentAt) { this.leadSentAt = leadSentAt; }
     public JsonNode getFrom() { return from; }
     public void setFrom(JsonNode from) { this.from = from; }
     public JsonNode getTo() { return to; }

@@ -17,6 +17,7 @@ import { useMapStore } from '@/stores/map'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useRoutineStore, itineraryUsing } from '@/stores/routine'
+import { useScheduleStore } from '@/stores/schedule'
 import { drawableLegs, itineraryPins, itineraryEndPins } from '@/composables/useItineraryDraw'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { useSse } from '@/composables/useSse'
@@ -34,6 +35,7 @@ const map = useMapStore()
 const ui = useUiStore()
 const auth = useAuthStore()
 const routines = useRoutineStore()
+const schedules = useScheduleStore()
 const geo = useGeolocation()
 const { toast } = useToast()
 
@@ -113,10 +115,20 @@ function onVisible() {
   if (document.visibilityState === 'visible') refreshIncidentsNow()
 }
 
+/**
+ * 지도에 그릴 스케줄러 일정: 아직 출발 시각이 지나지 않은(오늘 이후) 일정 중 경로를 골라 둔 것.
+ * 일정은 브라우저(localStorage)에 저장되므로 로그인하지 않아도 그린다. 지난 일정은 그리지 않는다.
+ */
+const pad2 = (n) => String(n).padStart(2, '0')
+const mapSchedules = computed(() => {
+  const d = new Date(nowMs.value)
+  const today = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+  return schedules.upcoming(today, `${pad2(d.getHours())}:${pad2(d.getMinutes())}`).filter((s) => s.itinerary?.legs?.length)
+})
+/** 오른쪽 "루틴·일정 경로 표시" 버튼을 보일지 — 지도에 그릴 루틴(로그인 + 루틴 있음)이나 일정이 있을 때만 */
+const showRoutineFab = computed(() => (auth.isLoggedIn && routines.list.length > 0) || mapSchedules.value.length > 0)
 /** 이례상황 종류별 색 (토글이 켜져 있을 때만). 범위(IncidentLayer)와 마커(MapMarkers)가 같은 함수를 쓴다 */
-/** 오른쪽 "루틴 경로 표시" 버튼을 보일지 — 로그인했고 루틴이 있을 때만 */
-const showRoutineFab = computed(() => auth.isLoggedIn && routines.list.length > 0)
-const incidentColorFn = computed(() => (ui.incidentColors ? (inc) => incidentColor(inc.kind, true) : null))
+const incidentColorFn =computed(() => (ui.incidentColors ? (inc) => incidentColor(inc.kind, true) : null))
 /** 범례: 지금 화면에 있는 종류만 */
 const legendGroups = computed(() => {
   if (!ui.incidentColors) return []
@@ -187,7 +199,7 @@ function stopBusStream() {
 }
 
 /**
- * 지도에 그릴 루틴 경로:
+ * 지도에 그릴 루틴·일정 경로 (스케줄러 일정은 mapSchedules — 오늘 이후 일정의 경로 + "일정 제목 출발/도착" 핀):
  *  - "항상 표시" 루틴(routine.showOnMap, 지도의 루틴 경로 버튼 ui.showRoutines 가 켜져 있을 때)의 선택 경로 전부 + 출발·도착 핀(루틴 이름)
  *  - 선택 정류장의 대표 노선이 어떤 루틴 경로에 있으면 그 경로(탑승·하차 핀까지) — 위에 이미 있으면 핀만 보강
  * 루틴 경로는 카카오 형상 스냅샷이라 서버 호출이 없다. 대표 노선이 루틴에 없으면 노선 전체 형상(/routes/{id}/path)을 그린다.
@@ -196,9 +208,11 @@ function stopBusStream() {
  */
 const alwaysShown = computed(() => (ui.showRoutines && auth.isLoggedIn ? routines.shownOnMap : []))
 const activeHit = computed(() => (mapRouteId.value && ui.showRoutines ? itineraryUsing(routines.shownOnMap, mapRouteId.value) : null))
+/** 같은 버튼(ui.showRoutines)으로 켜고 끄는 스케줄러 일정 경로 */
+const shownSchedules = computed(() => (ui.showRoutines ? mapSchedules.value : []))
 watch(
-  [alwaysShown, activeHit],
-  ([always, hit]) => {
+  [alwaysShown, activeHit, shownSchedules],
+  ([always, hit, scheds]) => {
     const legs = []
     const pins = []
     const seen = new Set()
@@ -209,6 +223,11 @@ watch(
         legs.push(...drawableLegs(it.itinerary.legs))
         pins.push(...itineraryEndPins(it.itinerary.legs, `${r.name} 출발`, `${r.name} 도착`))
       }
+    }
+    for (const s of scheds) {
+      const name = s.title || '일정'
+      legs.push(...drawableLegs(s.itinerary.legs))
+      pins.push(...itineraryEndPins(s.itinerary.legs, `${name} 출발`, `${name} 도착`))
     }
     if (hit?.it?.itinerary?.legs) {
       if (!seen.has(hit.it.id)) legs.push(...drawableLegs(hit.it.itinerary.legs))
@@ -402,8 +421,17 @@ async function applyFocus(f) {
 }
 watch(() => map.focus, (f) => { if (f && tmap.value) applyFocus(f) })
 
+/* 루틴 불러오기 — 지도에 루틴 경로와 "루틴 경로 표시" 버튼을 그리려면 루틴 목록이 있어야 한다.
+   PC 에서는 지도가 앱이 켜질 때 한 번만 마운트되므로, 마운트 때만 불러오면 그 뒤에 로그인한 사용자는
+   내 루틴 화면에 들어가기 전까지 경로도 버튼도 안 보인다 → 로그인 상태가 바뀔 때마다 확인한다 */
+watch(() => auth.isLoggedIn, (on) => {
+  if (on && !routines.loaded) routines.load().catch(() => {})
+  // 스케줄러 일정도 여기서 불러온다 — 일정이 계정별 서버 저장으로 바뀐 뒤로는, 안 불러오면 스케줄러 화면에 들어가기 전까지
+  // 지도에 일정 경로가 안 그려진다 (로그아웃하면 ensureLoaded 가 목록을 비운다)
+  schedules.ensureLoaded().catch(() => {})
+}, { immediate: true })
+
 onMounted(async () => {
-  if (auth.isLoggedIn && !routines.loaded) routines.load().catch(() => {})
   // 검색에서 돌아오는 경우: focus 지점으로 이동
   const f = map.focus || (route.query.lat && route.query.lng ? { lat: Number(route.query.lat), lng: Number(route.query.lng), stopId: route.query.stopId } : null)
   if (f) {
@@ -471,8 +499,8 @@ onBeforeUnmount(() => {
     <FloatButton :label="ui.showStops ? '정류장 숨기기' : '정류장 표시'" :btn-style="'position:absolute;right:16px;bottom:182px;' + (ui.showStops ? '' : 'opacity:.55')" @click="ui.toggleStops()"><Icon :name="ui.showStops ? 'pinOn' : 'pinOff'" /></FloatButton>
 
     <!-- 지도 타일 연하게 (라벨은 타일에 구워져 있어 숨길 수 없으므로 채도만 낮춤). 켜져 있으면 primary 테두리 -->
-    <!-- 루틴 경로 표시/숨기기 (전체) — 루틴별 on/off 는 내 루틴 화면 -->
-    <FloatButton v-if="showRoutineFab" :label="ui.showRoutines ? '루틴 경로 숨기기' : '루틴 경로 표시'" :btn-style="'position:absolute;right:16px;bottom:294px;' + (ui.showRoutines ? '' : 'opacity:.55')" @click="ui.toggleRoutines()"><Icon name="routeMap" /></FloatButton>
+    <!-- 루틴·스케줄러 일정 경로 표시/숨기기 (전체) — 루틴별 on/off 는 내 루틴 화면. 그릴 루틴·일정이 없으면 버튼도 없다 -->
+    <FloatButton v-if="showRoutineFab" :label="ui.showRoutines ? '루틴·일정 경로 숨기기' : '루틴·일정 경로 표시'" :btn-style="'position:absolute;right:16px;bottom:294px;' + (ui.showRoutines ? '' : 'opacity:.55')" @click="ui.toggleRoutines()"><Icon name="routeMap" /></FloatButton>
     <!-- 이례상황 종류별로 보기: 켜면 집회·시위/행사·통제/사고/공사 를 다른 색으로, 왼쪽에 범례 -->
     <FloatButton :label="ui.incidentColors ? '이례상황 한 색으로 보기' : '이례상황 종류별로 보기'" :btn-style="'position:absolute;right:16px;bottom:calc(350px - var(--fab-shift));' + (ui.incidentColors ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentColors()">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="9" r="5" fill="#C8464E" opacity=".85"/><circle cx="15" cy="9" r="5" fill="#E8892B" opacity=".85"/><circle cx="11.5" cy="15" r="5" fill="#7B4FBF" opacity=".85"/></svg>

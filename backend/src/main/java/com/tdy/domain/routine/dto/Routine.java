@@ -38,6 +38,8 @@ public class Routine {
     // ---- 조인/계산 필드 ----
     private List<RoutineItinerary> itineraries;
     private String alarmTime;
+    /** 오늘 출발 알림을 보낸 시각 (ISO, 아직 안 보냈으면 null). 앱이 열려 있으면 이 값을 보고 푸시와 별개로 화면에서 알림을 울린다 */
+    private String departSentAt;
     /** 오늘 이 루틴의 탑승 구간에 걸린 이례상황 (목록·카드의 "이 루틴에 이례상황 있음" 표시용, RoutineService.decorate 가 채움) */
     private List<com.tdy.domain.incident.model.IncidentImpact> incidents;
 
@@ -132,6 +134,8 @@ public class Routine {
     public void setItineraries(List<RoutineItinerary> itineraries) { this.itineraries = itineraries; }
     public String getAlarmTime() { return alarmTime; }
     public void setAlarmTime(String alarmTime) { this.alarmTime = alarmTime; }
+    public String getDepartSentAt() { return departSentAt; }
+    public void setDepartSentAt(String departSentAt) { this.departSentAt = departSentAt; }
     public List<com.tdy.domain.incident.model.IncidentImpact> getIncidents() { return incidents == null ? List.of() : incidents; }
     public void setIncidents(List<com.tdy.domain.incident.model.IncidentImpact> incidents) { this.incidents = incidents; }
 }

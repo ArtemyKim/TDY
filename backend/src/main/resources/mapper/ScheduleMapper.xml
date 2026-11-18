@@ -6,7 +6,9 @@
   <sql id="scheduleCols">
     id, user_id, title, color, alarm_on AS "on", to_char(date, 'YYYY-MM-DD') AS date, depart_time AS time,
     from_json, to_json, itinerary_json, route_source AS source, pre_min AS pre, lead_min AS lead, src, gcal_id, gcal_loc, kcal_id,
-    to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS"+09:00"') AS created_at
+    to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS"+09:00"') AS created_at,
+    to_char(pre_sent_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS"+09:00"') AS pre_sent_at,
+    to_char(lead_sent_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS"+09:00"') AS lead_sent_at
   </sql>
 
   <select id="findByUser" resultType="com.tdy.domain.schedule.dto.Schedule">
@@ -24,8 +26,13 @@
             #{source}, #{pre}, #{lead}, #{src}, #{gcalId}, #{gcalLoc}, #{kcalId})
   </insert>
 
+  <!-- 날짜·출발 시각·알림 분이 바뀌면 그 알림의 발송 기록을 비운다 (바꾼 시각에 다시 울리게). SET 의 오른쪽은 바꾸기 전 값을 본다 -->
   <update id="update">
     UPDATE schedules SET
+      pre_sent_at = CASE WHEN date = CAST(#{date} AS DATE) AND depart_time = #{time}
+                              AND pre_min IS NOT DISTINCT FROM #{pre,jdbcType=INTEGER} THEN pre_sent_at END,
+      lead_sent_at = CASE WHEN date = CAST(#{date} AS DATE) AND depart_time = #{time}
+                               AND lead_min = #{lead,jdbcType=INTEGER} THEN lead_sent_at END,
       title = #{title}, color = #{color}, alarm_on = #{on}, date = CAST(#{date} AS DATE), depart_time = #{time},
       from_json = #{fromJson}, to_json = #{toJson}, itinerary_json = #{itineraryJson}, route_source = #{source},
       pre_min = #{pre}, lead_min = #{lead}, src = #{src}, gcal_id = #{gcalId}, gcal_loc = #{gcalLoc}, kcal_id = #{kcalId}, updated_at = now()
@@ -35,4 +42,21 @@
   <delete id="delete">
     DELETE FROM schedules WHERE id = #{id} AND user_id = #{userId}
   </delete>
+
+  <!-- ===== 알림 (ScheduleAlarmScheduler) ===== -->
+  <!-- 알림을 켠 일정 중 아직 보낼 알림이 남은 것. 미리 알림은 최대 하루 전이라 내일 일정까지 본다 -->
+  <select id="findAlarmCandidates" resultType="com.tdy.domain.schedule.dto.Schedule">
+    SELECT <include refid="scheduleCols"/> FROM schedules
+    WHERE alarm_on = true AND date BETWEEN CAST(#{from} AS DATE) AND CAST(#{to} AS DATE)
+      AND (lead_sent_at IS NULL OR (pre_min IS NOT NULL AND pre_sent_at IS NULL))
+    ORDER BY date, depart_time, id
+  </select>
+
+  <!-- 보냄 표시 (이미 표시돼 있으면 0 → 두 번 보내지 않는다) -->
+  <update id="markPreSent">
+    UPDATE schedules SET pre_sent_at = now() WHERE id = #{id} AND pre_sent_at IS NULL
+  </update>
+  <update id="markLeadSent">
+    UPDATE schedules SET lead_sent_at = now() WHERE id = #{id} AND lead_sent_at IS NULL
+  </update>
 </mapper>

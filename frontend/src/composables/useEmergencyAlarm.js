@@ -8,8 +8,9 @@ import { useRouter } from 'vue-router'
 import { fireAlarm } from '@/api/routine'
 import { useToast } from '@/composables/useToast'
 
-/** 짧은 알림음 두 번 (WebAudio — 파일 없이). 사용자가 버튼을 눌러 시작한 동작이라 자동재생 제한에 걸리지 않는다 */
-function beep() {
+/** 짧은 알림음 두 번 (WebAudio — 파일 없이). 사용자가 버튼을 눌러 시작한 동작이라 자동재생 제한에 걸리지 않는다
+ *  (useRoutineAlarmWatcher 도 쓴다 — 그쪽은 버튼 없이 울리므로, 페이지를 한 번도 누르지 않은 상태면 브라우저가 소리를 막을 수 있다) */
+export function beep() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext
     if (!Ctx) return
@@ -34,9 +35,9 @@ function beep() {
 
 /** 푸시 수신(sw.js)과 같은 tag — 같은 tag 의 알림은 브라우저가 하나로 합쳐 두 번 뜨지 않는다 */
 const tagOf = (routineId) => `tdy-DEPART-${routineId}`
-const PUSH_WAIT_MS = 2500 // 푸시가 도착할 때까지 기다리는 시간. 이 안에 안 뜨면 로컬 알림으로 대신
+export const PUSH_WAIT_MS = 2500 // 푸시가 도착할 때까지 기다리는 시간. 이 안에 안 뜨면 로컬 알림으로 대신
 
-async function swRegistration() {
+export async function swRegistration() {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return null
     return (await navigator.serviceWorker?.ready) || null
@@ -45,7 +46,7 @@ async function swRegistration() {
   }
 }
 /** 그 루틴의 알림이 지금 떠 있는가 (푸시가 이미 도착했는지) */
-async function alreadyShown(reg, routineId) {
+export async function alreadyShown(reg, routineId) {
   try {
     const list = await reg.getNotifications({ tag: tagOf(routineId) })
     return list.length > 0
@@ -54,7 +55,7 @@ async function alreadyShown(reg, routineId) {
   }
 }
 /** 서비스워커로 로컬 알림 (푸시가 안 왔을 때의 대체). 권한이 없으면 false */
-async function localNotify(reg, routineId, title, body, url) {
+export async function localNotify(reg, routineId, title, body, url) {
   try {
     await reg.showNotification(title, {
       body,
@@ -70,7 +71,7 @@ async function localNotify(reg, routineId, title, body, url) {
     return false
   }
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export function useEmergencyAlarm() {
   const router = useRouter()

@@ -74,7 +74,9 @@ public class WebPushSender {
             return;
         }
         if (subs.isEmpty()) {
-            log.debug("[푸시] userId={} 구독 없음", userId);
+            // 예전에는 debug 라 로그에 안 보여서, "보냈다고 기록됐는데 아무 데도 안 간" 경우를 알 수 없었다
+            log.warn("[푸시] userId={} 는 알림을 켠 브라우저가 없어 푸시를 보내지 못했습니다 ({}) — 그 계정으로 로그인한 브라우저에서 설정 > 알림을 켜야 합니다",
+                    userId, payload.type());
             return;
         }
         for (PushSubscription s : subs) {

@@ -5,14 +5,14 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useRoutineStore } from '@/stores/routine'
-import { useToast } from '@/composables/useToast'
+import { useUiStore } from '@/stores/ui'
 import Icon from '@/components/common/Icon.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const routines = useRoutineStore()
-const { toast } = useToast()
+const ui = useUiStore()
 
 const incidentRoutineCount = computed(() => (auth.isLoggedIn ? routines.list.filter((r) => r.incidents?.length).length : 0))
 
@@ -35,10 +35,9 @@ function go(it) {
   if (it.to === '/schedules' && !auth.isLoggedIn) return router.push('/login?next=/schedules')
   router.push(it.to)
 }
+/** 사용자 버튼: 바로 로그아웃하지 않고 확인 창을 띄운다 (실제 로그아웃은 LogoutConfirm.vue) */
 function logout() {
-  auth.logout()
-  toast('로그아웃했어요')
-  router.push('/')
+  ui.askLogout()
 }
 </script>
 

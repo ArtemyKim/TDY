@@ -112,14 +112,29 @@ public class RoutineService {
         return get(userId, r.getId());
     }
 
+    /**
+     * 루틴 수정. 알림 시각에 영향을 주는 값(탑승 시각·요일·알림 몇 분 전·도보 보정·경로)이 바뀌면 오늘의 발송 기록을 지운다 —
+     * 안 지우면 "오늘 이미 보냄" 으로 남아, 시각을 바꿔도 그날은 알림이 다시 울리지 않는다.
+     */
     @Transactional
     public Routine update(long userId, long id, RoutineInput in) {
         Routine r = get(userId, id);
+        String before = alarmSignature(r);
         validate(in);
         in.applyTo(r);
         routineMapper.update(r);
         saveItineraries(id, in.itineraries());
-        return get(userId, id);
+        Routine saved = get(userId, id);
+        if (!before.equals(alarmSignature(saved))) {
+            routineMapper.resetDailyAlarms(id, TimeUtil.today());
+            saved.setDepartSentAt(null);
+        }
+        return saved;
+    }
+
+    /** 알림 시각을 결정하는 값들을 한 줄로 (수정 전후 비교용). alarmTime 은 경로·시간표까지 반영한 계산값 */
+    private static String alarmSignature(Routine r) {
+        return r.getBoardTime() + "|" + r.getDaysCsv() + "|" + r.getNotifyMin() + "|" + r.getWalkAdjustMin() + "|" + r.getAlarmTime();
     }
 
     @Transactional
@@ -204,6 +219,10 @@ public class RoutineService {
         loadItineraries(r);
         RoutineTarget t = resolver.resolve(r, null, null, false);
         if (t != null) r.setAlarmTime(t.alarmAt().toLocalTime().format(TimeUtil.HHMM));
+        if (r.getId() != null) { // 오늘 출발 알림을 이미 보냈는지 (앱 안 알림용)
+            RoutineDaily d = routineMapper.findDaily(r.getId(), TimeUtil.today());
+            r.setDepartSentAt(d == null ? null : TimeUtil.iso(d.getDepartSentAt()));
+        }
         try {
             r.setIncidents(incidentsOf(r)); // 목록 카드 "이 루틴에 이례상황 있음" (실패해도 루틴 목록은 떠야 한다)
         } catch (Exception e) {
