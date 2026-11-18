@@ -11,6 +11,9 @@ export const useChatStore = defineStore('chat', {
     nearStops: [], // 내 위치에서 반경 100m 안의 정류장 [{ stopId, name, lat, lng, distance }] — 글쓰기 가능 대상
     filter: null, // null = 기본(정류장 화면이면 그 정류장, 주변 화면이면 전체), 'ALL' = 주변 전체, 그 외 stopId
     loading: false,
+    templates: [], // 원탭 메시지 문구 [{ kind, label, needsRoute, validMin }] — 서버가 준다
+    kinds: [], // 직접 쓸 때 고르는 종류 [{ kind, label, validMin }] — 첫 번째가 기본값(일반글)
+    me: null, // 내 참여 상태 (신뢰도 구간·광고 제거권·이번 주 집계). 비회원은 null
   }),
   getters: {
     countOf: (s) => (stopId) => s.activeStops.find((a) => String(a.stopId) === String(stopId))?.count || 0,
@@ -38,7 +41,8 @@ export const useChatStore = defineStore('chat', {
         return []
       }
       try {
-        const list = await nearbyStops(pos.lat, pos.lng, Math.max(radius, 100))
+        // withDirection: 같은 이름 정류장이 여러 개일 때 "구로구청 → 구로고등학교" 처럼 방면으로 구분하기 위해
+        const list = await nearbyStops(pos.lat, pos.lng, Math.max(radius, 100), true)
         this.nearStops = (list || [])
           .map((s) => ({ ...s, distance: distanceM(pos, { lat: s.lat, lng: s.lng }) }))
           .filter((s) => s.distance <= radius)
@@ -66,6 +70,69 @@ export const useChatStore = defineStore('chat', {
       if (!msg || this.messages.some((m) => m.id === msg.id)) return
       if (allowedStopIds && !allowedStopIds.map(String).includes(String(msg.stopId))) return
       this.messages.push(msg)
+    },
+    /**
+     * 내가 쓴 글 (서버가 작성자에게만 보내 주는 mine=true 사본).
+     * 브로드캐스트가 먼저 와서 이미 목록에 있으면 그 글을 내 글로 올리고, 아직 없으면 추가한다.
+     */
+    upsertMine(msg, allowedStopIds = null) {
+      if (!msg) return
+      const i = this.messages.findIndex((m) => String(m.id) === String(msg.id))
+      if (i >= 0) {
+        this.messages[i] = { ...this.messages[i], mine: true }
+        return
+      }
+      if (allowedStopIds && !allowedStopIds.map(String).includes(String(msg.stopId))) return
+      this.messages.push({ ...msg, mine: true })
+    },
+    /** 글쓰기 선택지 (직접 쓸 때 고르는 종류 + 원탭 문구). 유효시간을 서버가 정하므로 받아서 쓴다 */
+    async loadTemplates() {
+      try {
+        const r = await chatApi.templates()
+        this.templates = r?.templates || []
+        this.kinds = r?.kinds || []
+      } catch (e) {
+        this.templates = []
+        this.kinds = []
+      }
+    },
+    /** 내 참여 상태 — 로그인한 사람만 */
+    async loadMe() {
+      try {
+        this.me = await chatApi.myChatStatus()
+      } catch (e) {
+        this.me = null
+      }
+      return this.me
+    },
+    /**
+     * 👍 도움됐어요 토글 — 누르면 1 올라가고, 한 번 더 누르면 취소된다 (한 계정이 한 번까지).
+     * @returns {string} 빈 문자열이면 성공, 아니면 사용자에게 보여 줄 오류 문구
+     */
+    async toggleLike(id) {
+      const m = this.messages.find((x) => String(x.id) === String(id))
+      if (!m || m.mine) return ''
+      try {
+        const r = m.liked ? await chatApi.unlikeMessage(id) : await chatApi.likeMessage(id)
+        this.applyLike(r)
+        m.liked = !!r.liked
+        return ''
+      } catch (e) {
+        return e?.response?.data?.message || '도움됐어요를 바꿀 수 없었어요'
+      }
+    },
+    /** 다른 사람이 누른 👍 수 반영 (/topic/chat/likes). liked 는 보는 사람마다 달라 건드리지 않는다 */
+    applyLike(r) {
+      if (!r || r.id == null) return
+      const m = this.messages.find((x) => String(x.id) === String(r.id))
+      if (m && r.likeCount != null) m.likeCount = r.likeCount
+    },
+    /** 화면을 떠날 때 — 다시 들어왔을 때 이전 위치의 글·정류장이 잠깐 보이지 않게 비운다 */
+    clearView() {
+      this.messages = []
+      this.nearStops = []
+      this.filter = null
+      this.loading = false
     },
   },
 })

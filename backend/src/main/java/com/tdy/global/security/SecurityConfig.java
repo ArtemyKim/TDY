@@ -63,7 +63,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/push/vapid-public-key", "/api/auth/check-id").permitAll()
                 // 🔒 GET
                 .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/routines/**", "/api/schedules/**",
-                        "/api/favorites/**", "/api/recent-searches/**").authenticated()
+                        "/api/favorites/**", "/api/recent-searches/**", "/api/chat/me").authenticated()
                 // 공개 GET: 검색/노선/정류장/실시간/예측/지하철/채팅 읽기/이례상황/SSE
                 .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
                 // 대중교통 경로탐색은 비회원도 사용 가능 (FR-02)
