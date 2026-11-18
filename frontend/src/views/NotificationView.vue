@@ -193,8 +193,8 @@ onBeforeUnmount(() => {
           </span>
         </span>
         <span v-if="arrival && arrival.remainSeat != null" style="display:flex;gap:6px;flex-shrink:0">
-          <span class="col" style="align-items:center;padding:5px 9px;border-radius:10px;background:#fff"><small style="font-size:10px;color:var(--sub)">현재</small><b class="num" style="font-size:18px;font-weight:800;line-height:1.1">{{ arrival.remainSeat }}<span style="font-size:13px;font-weight:600;color:var(--sub)">/{{ arrival.capacity || 45 }}</span></b></span>
-          <span class="col" style="align-items:center;padding:5px 9px;border-radius:10px;background:var(--accent-soft)"><small style="font-size:10px">예측</small><b class="num" style="font-size:18px;font-weight:800;line-height:1.1">{{ arrival.predictedSeat ?? '-' }}<span style="font-size:13px;font-weight:600;color:var(--sub)">/{{ arrival.capacity || 45 }}</span></b></span>
+          <span class="col" style="align-items:center;padding:5px 9px;border-radius:10px;background:#fff"><small style="font-size:10px;color:var(--sub)">현재</small><b class="num" style="font-size:18px;font-weight:800;line-height:1.1">{{ arrival.remainSeat }}</b></span>
+          <span class="col" style="align-items:center;padding:5px 9px;border-radius:10px;background:var(--accent-soft)"><small style="font-size:10px">예측</small><b class="num" style="font-size:18px;font-weight:800;line-height:1.1">{{ arrival.predictedSeat ?? '-' }}</b></span>
         </span>
         <Pill v-else-if="arrival" bg="#FFDEB3" dot="#FFBE87" pill-style="flex-shrink:0">{{ arrival.congestion || '보통' }}</Pill>
       </div>

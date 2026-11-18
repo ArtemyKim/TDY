@@ -79,13 +79,17 @@ public class PredictionService {
         Bus bus = busService.findBus(routeId, vehicleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "운행 중인 차량을 찾을 수 없습니다: " + vehicleId));
 
+        // 같은 노선의 다른 차량 위치 (앞차·뒤차 간격 계산용)
+        List<Bus> buses = busService.stateOf(routeId).map(s -> s.buses()).orElse(List.of());
+
         ZonedDateTime now = TimeUtil.now();
         int currentSeq = bus.stopSeq() == null ? target.getSeq() : bus.stopSeq();
         // 도착 예상 시각의 시간대를 쓴다 (정류장당 90초)
         ZonedDateTime arrival = now.plusSeconds((long) Math.max(0, target.getSeq() - currentSeq) * BusService.SEC_PER_STOP);
         PredictionInput in = new PredictionInput(routeId, route.getNumber(), vehicleId, bus.remainSeat(),
                 currentSeq, target.getSeq(), arrival.getHour(), arrival.getDayOfWeek().getValue(),
-                holidayService.isHoliday(now.toLocalDate()));
+                holidayService.isHoliday(now.toLocalDate()),
+                PredictionInput.aheadOf(buses, currentSeq), PredictionInput.behindOf(buses, currentSeq), bus.doubleDecker());
         PredictionResult r = predictor.predict(in);
         return new PredictionResponse(vehicleId, bus.remainSeat(), r.predictedSeat(), r.confidence(),
                 r.modelVersion(), TimeUtil.iso(now));

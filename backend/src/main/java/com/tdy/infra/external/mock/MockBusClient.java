@@ -74,7 +74,7 @@ public class MockBusClient implements BusClient {
 
             String plate = (route.getRegion().equals("GG") ? "경기70아" : "서울74사") + String.format("%04d", (seed % 900) + 100 + v * 11);
             out.add(new Bus(plate, plate, round6(lat), round6(lng), cur.getSeq(), cur.getStopId(),
-                    seat, Bus.congestionOf(seat), v == 2, Bus.DEFAULT_CAPACITY));
+                    seat, Bus.congestionOf(seat), v == 2, false));
         }
         return out;
     }

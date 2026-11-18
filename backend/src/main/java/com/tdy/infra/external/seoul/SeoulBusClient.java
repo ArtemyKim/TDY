@@ -59,7 +59,7 @@ public class SeoulBusClient {
             if (seat != null && seat < 0) seat = null;
             String congestion = n.hasNonNull("congetion") ? congestionText(n.path("congetion").asInt()) : Bus.congestionOf(seat);
             boolean low = "1".equals(n.path("busType").asText(""));
-            out.add(new Bus(vehId, plate, lat, lng, seq, stopId, seat, congestion, low, Bus.DEFAULT_CAPACITY));
+            out.add(new Bus(vehId, plate, lat, lng, seq, stopId, seat, congestion, low, false));
         }
         return out;
     }

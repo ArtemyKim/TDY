@@ -2,7 +2,6 @@
 <script setup>
 import { computed } from 'vue'
 import RouteBadge from '@/components/common/RouteBadge.vue'
-import SeatBar from '@/components/common/SeatBar.vue'
 import PredictSeat from '@/components/common/PredictSeat.vue'
 import Icon from '@/components/common/Icon.vue'
 import { etaText, nextText, whereText, isArriving } from '@/utils/format'
@@ -36,9 +35,8 @@ const warnText = computed(() => {
       </div>
     </div>
     <div v-if="hasSeat" class="row" style="gap:10px">
-      <!-- 현재 좌석/총 좌석 (예: 33/45석). 총 좌석은 차종 기준, 모르면 45 -->
-      <span style="display:flex;align-items:baseline;gap:1px;min-width:84px;flex-shrink:0"><b class="num" style="font-size:20px;font-weight:800">{{ a.remainSeat }}</b><span class="num" style="font-size:15px;font-weight:600;color:var(--sub)">/{{ a.capacity || 45 }}</span><small style="font-size:12px;color:var(--sub);margin-left:2px">석</small></span>
-      <SeatBar :now="a.remainSeat" :pred="a.predictedSeat || 0" :capacity="a.capacity || 45" />
+      <!-- 현재 좌석 (예: 33석). 총 좌석 수는 공공데이터가 차량별로 주지 않아 표시하지 않는다 -->
+      <span style="display:flex;align-items:baseline;gap:1px;flex:1"><b class="num" style="font-size:20px;font-weight:800">{{ a.remainSeat }}</b><small style="font-size:12px;color:var(--sub);margin-left:2px">석</small></span>
       <PredictSeat :seat="a.predictedSeat" />
     </div>
     <div v-else style="font-size:12px;color:var(--cap)">일반버스 · 좌석 정보 미제공 (혼잡도만 제공)</div>

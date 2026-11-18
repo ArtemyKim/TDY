@@ -94,7 +94,7 @@ onMounted(() => fav.load().catch((e) => toast(e?.message || '즐겨찾기를 불
                 <span v-if="k === 0">{{ f.stop.direction || '' }}{{ f.stop.direction ? ' · ' : '' }}{{ f.stop.stopNumber }}</span>
                 <span v-else class="row" style="gap:6px"><RouteBadge :route="a" :size="11" /><span class="num">{{ etaText(a.arrivalSec) }}</span></span>
                 <span style="margin-left:auto">
-                  <template v-if="a.remainSeat != null">현재 <b class="num" style="color:var(--navy);font-size:14px">{{ a.remainSeat }}<span style="font-size:12px;font-weight:600;color:var(--sub)">/{{ a.capacity || 45 }}</span>석</b> → 예측 <b class="num" style="padding:1px 7px;border-radius:6px;background:var(--accent-soft);color:var(--navy)">{{ a.predictedSeat ?? '-' }}석</b></template>
+                  <template v-if="a.remainSeat != null">현재 <b class="num" style="color:var(--navy);font-size:14px">{{ a.remainSeat }}석</b> → 예측 <b class="num" style="padding:1px 7px;border-radius:6px;background:var(--accent-soft);color:var(--navy)">{{ a.predictedSeat ?? '-' }}석</b></template>
                   <template v-else>혼잡도 {{ a.congestion || '보통' }}</template>
                 </span>
               </div>

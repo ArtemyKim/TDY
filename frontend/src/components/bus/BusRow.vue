@@ -40,7 +40,7 @@ const warnText = computed(() => {
     <!-- NO_BUS/DEPOT: 좌석 줄 대신 안내 한 줄. DEPOT 은 서버가 정류장 순번(1~2)으로 판단 -->
     <div v-if="noBus" style="font-size:12px;color:var(--sub);padding-top:10px;border-top:1px solid var(--surf)">{{ a.status === 'DEPOT' ? '차고지 출발 대기 · 이 정류장이 기점이에요' : '접근 중인 버스 없음 · 운행 전이거나 종료됐을 수 있어요' }}</div>
     <div v-else-if="hasSeat" class="row" style="gap:8px;font-size:13px;padding-top:10px;border-top:1px solid var(--surf)">
-      <span style="color:var(--sub)">현재</span><b class="num" style="font-size:18px;font-weight:800">{{ a.remainSeat }}<span style="font-size:14px;font-weight:600;color:var(--sub)">/{{ a.capacity || 45 }}</span>석</b>
+      <span style="color:var(--sub)">현재</span><b class="num" style="font-size:18px;font-weight:800">{{ a.remainSeat }}석</b>
       <span style="color:var(--chk-border)">→</span>
       <span style="color:var(--sub)">도착 시 예측</span>
       <b class="num" style="font-size:17px;font-weight:800;padding:1px 8px;border-radius:7px;background:var(--accent-soft)">{{ a.predictedSeat ?? '-' }}석</b>

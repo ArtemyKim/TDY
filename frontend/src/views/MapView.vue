@@ -562,7 +562,7 @@ onBeforeUnmount(() => {
                 </span>
               </div>
               <div v-if="shown.remainSeat != null" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                <span class="tile" style="background:#F7F7F7"><span style="font-size:11px;color:var(--sub)">현재 잔여 좌석</span><span class="num big">{{ shown.remainSeat }}<span class="cap">/{{ shown.capacity || 45 }}</span><small>석</small></span></span>
+                <span class="tile" style="background:#F7F7F7"><span style="font-size:11px;color:var(--sub)">현재 잔여 좌석</span><span class="num big">{{ shown.remainSeat }}<small>석</small></span></span>
                 <span class="tile" style="background:#FFDEB3"><span style="font-size:11px">AI 예측 · 도착 시</span><span class="num big">{{ shown.predictedSeat ?? '-' }}<small>석</small></span></span>
               </div>
               <div v-else class="row" style="justify-content:space-between;padding:10px 14px;border-radius:14px;background:#F7F7F7">
@@ -606,7 +606,6 @@ onBeforeUnmount(() => {
 .tile { border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
 .big { font-size: 26px; font-weight: 800; line-height: 1.1; }
 .big small { font-size: 13px; font-weight: 500; margin-left: 2px; }
-.big .cap { font-size: 18px; font-weight: 600; color: var(--sub); }
 .inc-time { position: absolute; right: 72px; bottom: calc(408px - var(--fab-shift)); width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
 .inc-time-title { font-size: 11px; font-weight: 700; color: var(--cap); padding: 2px 6px 4px; }
 .inc-time-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--navy); text-align: left; }

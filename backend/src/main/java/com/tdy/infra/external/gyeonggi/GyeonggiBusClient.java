@@ -71,12 +71,10 @@ public class GyeonggiBusClient {
             }
             boolean low = "1".equals(n.path("lowPlate").asText(""));
             String crowded = n.hasNonNull("crowded") ? crowdedText(n.path("crowded").asInt()) : Bus.congestionOf(seat);
-            // 차종(plateType: 1 소형 2 중형 3 대형 4 2층) → 총 좌석 수. "현재 33 / 총 45석" 표시용
-            Integer plateType = n.hasNonNull("plateType") ? n.path("plateType").asInt() : null;
-            int capacity = Bus.capacityOfPlateType(plateType);
-            if (seat != null && seat > capacity) capacity = seat; // 잔여가 정원보다 크게 오면(차종 오류) 정원을 올려 100% 를 넘지 않게
+            // 2층버스 여부만 좌석 예측 모델에 넘긴다. 버스위치 API 는 lowPlate 2 로 알려 준다 (plateType 4 도 2층)
+            boolean doubleDecker = n.path("lowPlate").asInt(0) == 2 || n.path("plateType").asInt(0) == 4;
             out.add(new Bus(vehId, plate, lat, lng, seq, stationId != null ? stationId : (rs != null ? rs.getStopId() : null),
-                    seat, crowded, low, capacity));
+                    seat, crowded, low, doubleDecker));
         }
         return out;
     }

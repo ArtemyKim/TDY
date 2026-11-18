@@ -150,9 +150,9 @@ watch(() => route.params.id, () => init())
           <span style="font-size:16px;font-weight:700">{{ onRoute ? (arrival ? (etaText(arrival.arrivalSec) === '곧 도착' ? '곧 도착' : '다음 버스 ' + etaText(arrival.arrivalSec) + ' 후') : '접근 중인 버스 없음') : '이 노선에 탑승 정류장을 골라 주세요' }}</span>
         </span>
         <span v-if="onRoute && arrival && arrival.remainSeat != null" class="row" style="gap:8px;flex-shrink:0">
-          <span class="col" style="align-items:center;padding:6px 10px;border-radius:10px;background:#fff"><small style="font-size:10px;color:var(--sub)">현재</small><b class="num" style="font-size:19px;font-weight:800;line-height:1.1">{{ arrival.remainSeat }}<span style="font-size:13px;font-weight:600;color:var(--sub)">/{{ arrival.capacity || 45 }}</span></b></span>
+          <span class="col" style="align-items:center;padding:6px 10px;border-radius:10px;background:#fff"><small style="font-size:10px;color:var(--sub)">현재</small><b class="num" style="font-size:19px;font-weight:800;line-height:1.1">{{ arrival.remainSeat }}</b></span>
           <Icon name="arrow" />
-          <span class="col" style="align-items:center;padding:6px 10px;border-radius:10px;background:var(--accent-soft)"><small style="font-size:10px">예측</small><b class="num" style="font-size:19px;font-weight:800;line-height:1.1">{{ arrival.predictedSeat ?? '-' }}<span style="font-size:13px;font-weight:600;color:var(--sub)">/{{ arrival.capacity || 45 }}</span></b></span>
+          <span class="col" style="align-items:center;padding:6px 10px;border-radius:10px;background:var(--accent-soft)"><small style="font-size:10px">예측</small><b class="num" style="font-size:19px;font-weight:800;line-height:1.1">{{ arrival.predictedSeat ?? '-' }}</b></span>
         </span>
         <Pill v-else-if="onRoute && arrival" :bg="crowd[0]" :dot="crowd[1]" pill-style="padding:6px 10px;flex-shrink:0">혼잡도 {{ arrival.congestion || '보통' }}</Pill>
       </div>

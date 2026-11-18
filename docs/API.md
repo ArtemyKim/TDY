@@ -66,7 +66,7 @@ Arrival = { "routeId","number","type","typeGroup","destination",
             "vehicleId", "stopsBefore":2, "whereStopName":"장릉입구", "arrivalSec":180, "arrivalAt",
             "nextArrivalSec": 840 | null,                       // 다음 차 (배차 추정 또는 실시간 2번째 차)
             "remainSeat": 9 | null, "predictedSeat": 2 | null, "congestion":"여유"|"보통"|"혼잡"|null,
-            "capacity": 45, "warn": true,                       // warn: predictedSeat ≤ 3 → "만석 임박"
+            "warn": true,                                       // warn: predictedSeat ≤ 3 → "만석 임박"
             "alternatives": [ { "number":"G6005","arrivalSec":420,"predictedSeat":18 } ],   // warn 일 때 같은 목적지 대안 ≤2
             "status": "ARRIVING" | "DEPOT" | "NO_BUS" }   // DEPOT: 이 정류장이 노선의 1~2번째(기점)라 앞차가 없음 = 차고지 출발 대기 / NO_BUS: 접근 중인 차 없음. 둘 다 arrivalSec·stopsBefore·vehicleId·좌석 = null
 표시 규칙: "3분 후 도착 (2정거장 전 · 장릉입구)". arrivalSec<60 → "곧 도착". typeGroup LOCAL 은 좌석 대신 congestion.
@@ -98,11 +98,11 @@ Toilet = { "id", "name", "kind":"공공개방"|"민간개방"|"공중화장실"|
 
 ```json
 RouteStop = { "stopId","seq","name","stopNumber","lat","lng","direction":"상행"|"하행"|"회차"|null, "distM" }
-Bus = { "vehicleId","plateNo","lat","lng","stopSeq","stopId","remainSeat","congestion","lowFloor","capacity" }   // capacity: 총 좌석 (경기 API 차종 plateType → 1 소형 15 / 2 중형 29 / 3 대형 45 / 4 2층 70, 모르면 45). 화면은 "현재 33/45석"   // plateNo: API 가 0/빈값이면 "차량 {vehId}" 로 대체
+Bus = { "vehicleId","plateNo","lat","lng","stopSeq","stopId","remainSeat","congestion","lowFloor","doubleDecker" }   // doubleDecker: 2층버스 여부 (경기 API 차종 plateType 4) — 좌석 예측 모델용. 총 좌석 수는 API 가 차량별로 주지 않아 내려주지 않고 화면에도 표시하지 않는다   // plateNo: API 가 0/빈값이면 "차량 {vehId}" 로 대체
 ```
 
 ## 5. 좌석 예측 (FR-05)
-| GET | `/predictions?routeId&vehicleId&targetStopId` | `{ vehicleId, currentSeat, predictedSeat, confidence, modelVersion, predictedAt }` |
+| GET | `/predictions?routeId&vehicleId&targetStopId` | `{ vehicleId, currentSeat, predictedSeat, confidence, modelVersion, predictedAt }` `tdy.ai.enabled=true` 면 좌석 예측 AI 서버(TDY_ai)를 HTTP 로 불러 계산한다(`modelVersion:"tdy-ai-http"`). AI 가 예측할 수 없으면(지원하지 않는 노선·수요 데이터 없음·좌석 정보 없음·AI 서버 장애) `predictedSeat` = null — `Arrival.predictedSeat` 도 같다 |
 | GET | `/predictions/hourly?routeId&stopId` | `{ hours:[{hour, avgSeat, level}] }` |
 | GET | `/predictions/about` | `{ modelVersion, trainedAt, factors:[...], accuracy:{mae} }` "예측은 어떻게 계산되나요" 화면 |
 

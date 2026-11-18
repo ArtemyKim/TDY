@@ -77,6 +77,15 @@ tdy:
     vapid-public: ${VAPID_PUBLIC_KEY:}
     vapid-private: ${VAPID_PRIVATE_KEY:}
     subject: mailto:admin@tdy.app
+  ai:
+    # 좌석 예측 AI 서버 (TDY_ai, FastAPI). 백엔드와 같은 기기에서 따로 띄운다:
+    #   uvicorn api_server:app --app-dir src --host 127.0.0.1 --port 8000
+    # 기본은 켜짐. AI 서버가 꺼져 있으면 예측 좌석이 비어(null) 나온다.
+    # 환경변수 TDY_AI_ENABLED=false 로 끄면 기존 규칙 기반 예측(DummySeatPredictor)을 쓴다.
+    enabled: ${TDY_AI_ENABLED:true}
+    base-url: ${TDY_AI_URL:http://localhost:8000}
+    timeout-ms: 2000       # 응답 대기 한도. 넘으면 한 번 더 시도하고, 또 실패하면 예측 없이(null) 내려준다
+    retry-seconds: 30      # 실패 후 이 시간 동안은 AI 서버를 부르지 않는다 (꺼져 있을 때 화면이 느려지지 않게)
   realtime:
     poll-seconds: 30
     active-route-ttl-minutes: 5

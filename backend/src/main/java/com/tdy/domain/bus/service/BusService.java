@@ -157,7 +157,9 @@ public class BusService {
             if (express && b.remainSeat() != null) {
                 PredictionInput in = new PredictionInput(route.getRouteId(), route.getNumber(), b.vehicleId(),
                         b.remainSeat(), b.stopSeq(), target.getSeq(), arrivalAt.getHour(),
-                        arrivalAt.getDayOfWeek().getValue(), holiday);
+                        arrivalAt.getDayOfWeek().getValue(), holiday,
+                        PredictionInput.aheadOf(state.buses(), b.stopSeq()),
+                        PredictionInput.behindOf(state.buses(), b.stopSeq()), b.doubleDecker());
                 predicted = seatPredictor.predict(in).predictedSeat();
             }
             // LOCAL(일반·간선·지선·마을)은 좌석 대신 혼잡도만 내려준다 (API.md §3)
@@ -166,7 +168,7 @@ public class BusService {
             out.add(new Arrival(route.getRouteId(), route.getNumber(), route.getType(), route.getTypeGroup(),
                     route.getDestination(), b.vehicleId(), stopsBefore, nameBySeq.get(b.stopSeq()),
                     arrivalSec, TimeUtil.iso(arrivalAt), null, remain, predicted, congestion,
-                    b.capacity() != null ? b.capacity() : Arrival.CAPACITY, Arrival.warnOf(predicted), List.of(), "ARRIVING"));
+                    Arrival.warnOf(predicted), List.of(), "ARRIVING"));
         }
         out.sort(Comparator.comparing(Arrival::arrivalSec));
         // 다음 차: 실시간 2번째 차, 마지막 차는 배차 간격 추정 (배차를 모르면 null)
