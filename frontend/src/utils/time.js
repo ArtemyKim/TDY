@@ -87,6 +87,20 @@ export function agoText(iso) {
   return `${Math.floor(diff / 3600)}시간 전`
 }
 
+/**
+ * 경과 시간 — 기준 시각을 밖에서 받는 agoText (메신저 말풍선이 1분마다 같이 갱신되도록).
+ * 1분 미만은 "방금", 그 뒤로 "3분 전" / "2시간 전"
+ */
+export function agoFrom(nowMs, iso) {
+  if (!iso) return ''
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return ''
+  const sec = Math.max(0, Math.round((nowMs - t) / 1000))
+  if (sec < 60) return '방금'
+  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`
+  return `${Math.floor(sec / 3600)}시간 전`
+}
+
 /** 오늘 날짜 → "2026-10-20" (로컬 기준) */
 export function todayISO(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

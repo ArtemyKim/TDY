@@ -12,6 +12,7 @@ import com.tdy.domain.route.mapper.RouteMapper;
 import com.tdy.domain.stop.dto.Station;
 import com.tdy.domain.stop.dto.Stop;
 import com.tdy.domain.stop.dto.StopDetail;
+import com.tdy.domain.stop.dto.StopDirection;
 import com.tdy.domain.stop.dto.StopRouteNumber;
 import com.tdy.domain.stop.mapper.StationMapper;
 import com.tdy.domain.stop.mapper.StopMapper;
@@ -52,8 +53,17 @@ public class StopService {
 
     /** Stop + routes + subway(150m 안 같은 이름 역) */
     public StopDetail getDetail(String stopId) {
+        return getDetail(stopId, false);
+    }
+
+    /**
+     * @param withDirection 방면(다음 정류장 이름)을 함께 채운다 — 쿼리가 하나 더 들어가므로
+     *                      필요한 화면(익명 메신저: 100m 밖에서 열어 본 정류장이 어느 방향인지 알려 줄 때)에서만 true
+     */
+    public StopDetail getDetail(String stopId, boolean withDirection) {
         Stop s = getStop(stopId);
         fillRouteNumbers(List.of(s));
+        if (withDirection) fillDirections(List.of(s));
         return StopDetail.of(s, routeMapper.findByStopId(stopId), linkedStation(s));
     }
 
@@ -117,6 +127,19 @@ public class StopService {
             if (l.size() < ROUTE_NUMBER_PREVIEW && !l.contains(r.getNumber())) l.add(r.getNumber());
         }
         for (Stop s : stops) s.setRouteNumbers(byStop.getOrDefault(s.getStopId(), List.of()));
+    }
+
+    /**
+     * 정류장 목록에 direction(방면) 채우기 — 한 번의 IN 쿼리.
+     * 같은 이름 정류장이 여러 개인 곳(구로구청 등)에서 어느 쪽인지 사람이 알아보게 하는 용도라,
+     * 필요한 화면(익명 메신저의 주변 정류장 칩)에서만 쓴다. 지도 마커처럼 수백 개를 그리는 곳에서는 호출하지 않는다.
+     */
+    public void fillDirections(List<Stop> stops) {
+        if (stops == null || stops.isEmpty()) return;
+        List<String> ids = stops.stream().map(Stop::getStopId).toList();
+        Map<String, String> byStop = new HashMap<>();
+        for (StopDirection d : stopMapper.findDirectionsByStops(ids)) byStop.put(d.getStopId(), d.getDirection());
+        for (Stop s : stops) s.setDirection(byStop.get(s.getStopId()));
     }
 
     // ---------- 지하철역 ----------

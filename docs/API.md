@@ -57,8 +57,8 @@ typeGroup: 광역직행·광역좌석·광역급행·광역·공항·시외 → 
 ## 3. 정류장 (지도 메인 바텀시트·정류장 상세)
 | Method | Path | Query | 응답 |
 | --- | --- | --- | --- |
-| GET | `/stops` | `lat`,`lng`,`radius`(기본 500, 최대 3000) | `Stop[]` 거리순, 최대 400개. 프론트는 화면 범위(줌)에 맞춰 radius 를 보내고, 줌 13 미만에서는 조회하지 않음 |
-| GET | `/stops/{stopId}` | | `Stop + { routes: Route[], subway: Station\|null }` 같은 이름 지하철역이 150m 안에 있으면 subway |
+| GET | `/stops` | `lat`,`lng`,`radius`(기본 500, 최대 3000), `withDirection`(기본 false) | `Stop[]` 거리순, 최대 400개. 프론트는 화면 범위(줌)에 맞춰 radius 를 보내고, 줌 13 미만에서는 조회하지 않음. `withDirection=true` 면 정류장마다 `direction`(그 정류장을 지나는 노선들의 **다음 정류장** 중 가장 많이 나오는 이름)을 채워 준다 — 같은 이름 정류장(구로구청 6개 등)을 방면으로 구분하는 용도. 쿼리가 하나 더 들어가므로 지도 마커 조회에서는 쓰지 않는다 |
+| GET | `/stops/{stopId}` | `withDirection`(기본 false) | `Stop + { routes: Route[], subway: Station\|null }` 같은 이름 지하철역이 150m 안에 있으면 subway. `withDirection=true` 면 `direction`(다음 정류장 이름)도 채운다 — 메신저가 100m 밖에서 열어 본 정류장의 방향을 알려 줄 때 |
 | GET | `/stops/{stopId}/arrivals` | `type`=`ALL\|EXPRESS\|LOCAL` | `{ stopId, arrivals: Arrival[], updatedAt, stale }` **노선당 1건**(가장 빨리 오는 차). 접근 중인 차가 없는 노선도 `status:"NO_BUS"` 로 포함(맨 뒤). 도착 빠른 순 |
 
 ```json
@@ -229,7 +229,8 @@ gcalId/kcalId: 그 캘린더에서 **가져온** 일정(src 가 그 캘린더)�
 
 ## 10. 푸시 🔒
 | GET | `/push/vapid-public-key` · POST/DELETE `/push/subscriptions` · POST `/push/test` | 기존과 동일 |
-payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"TEST", title, body, routineId, url:"/notification/{routineId}" }`
+payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"TEST"|"CHAT_HELPFUL"|"CHAT_WEEKLY", title, body, routineId, url:"/notification/{routineId}" }`
+메신저 알림(§12-1)은 `routineId` 가 없고 `url` 이 `/chat/{stopId}`(도움 알림) 또는 `/chat`(주간 요약)이다.
 
 ## 11. 즐겨찾기 🔒 (즐겨찾기 화면: 정류장·노선·장소 3그룹, 편집 모드, 실행취소)
 | GET | `/favorites` | `{ stops: FavStop[], routes: FavRoute[], places: FavPlace[] }` |
@@ -246,15 +247,34 @@ FavPlace = { "id","name","address","lat","lng" }
 ## 12. 익명 메신저 (정류장별)
 - 읽기: `GET /chat/messages?stopId=` / `?stopIds=a,b`(주변 정류장 묶음 = 화면의 "전체" 탭, 최대 50개) / `?all=true` → `ChatMessage[]` 최근 24시간, 최대 100. 셋 중 하나는 있어야 함(없으면 `VALIDATION_ERROR`)
 - `GET /chat/stops/active` → `[{ stopId, name, count }]` 24시간 내 글 있는 정류장 (새 글 수 배지)
+- `GET /chat/templates` → `{ kinds: KindOption[], templates: ChatTemplate[] }` 글쓰기 선택지 — 직접 쓸 때 고르는 **종류**와 **원탭 문구**. 둘 다 서버가 소유한다(유효시간을 서버가 정하므로 프론트가 하드코딩하지 않는다). `kinds` 의 첫 번째가 기본값(`FREE`)
+- `POST /chat/messages/{id}/like` 🔒 → `ChatLikeResult` 👍 도움됐어요. 한 계정이 한 글에 한 번, 내 글·유효시간이 지난 제보는 `CHAT_LIKE_NOT_ALLOWED`
+- `DELETE /chat/messages/{id}/like` 🔒 → `ChatLikeResult` 👍 취소 (화면에서 한 번 더 누르면). 누른 적이 없어도 200(현재 수를 그대로), **유효시간이 지난 글도 취소는 된다** — 막으면 잘못 누른 채로 갇힌다
+- `GET /chat/me` 🔒 → `ChatMe` 내 참여 상태. **신뢰도 점수는 내려주지 않는다**(사용자에게 숫자를 보이지 않는 규칙) — 구간과 제한·광고 제거권만
 - 화면의 필터 칩은 **내 위치 100m 안의 정류장** — 기존 `GET /stops?lat&lng&radius=100` 을 그대로 쓰고, 글 수는 `stops/active` 와 맞춘다
-- WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`; 전송 🔒 `/app/chat` `{ stopId, content, lat, lng }`
+- WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`(둘 다 `mine:false`), `/topic/chat/likes`(👍 수 변화 `{ id, likeCount, liked:false }`); 전송 🔒 `/app/chat` `{ stopId, content, kind, lat, lng }` — `kind` 는 직접 쓸 때 고른 종류(없으면 `FREE`)
+- 보낸 사람에게는 같은 글을 `/user/queue/chat` 으로 한 번 더 보낸다(`mine:true`). 브로드캐스트에는 작성자를 알 수 있는 값이 없으므로(익명, `userId` 비공개) 화면은 이 사본으로 "내 글"을 판단한다 — 닉네임·내용 비교 같은 추측을 쓰지 않는다
 - 규칙: 사용자 위치와 정류장 거리 ≤ **100m** 아니면 `CHAT_TOO_FAR`(전송 시점에 서버가 다시 계산, 좌표가 없으면 거부). 닉네임은 **(사용자, 정류장, 날짜)마다 랜덤 생성**(예: "파란우산")되어 같은 날 같은 정류장에서는 유지. 24시간 지난 글은 숨김(배치 삭제).
-- 입력 제한: 최대 **200자**(`tdy.chat.max-length`, 넘으면 `VALIDATION_ERROR`), 제어문자 제거 + `<` `>` 전각 변환. 도배 방지 — 연속 전송 최소 3초·분당 10건·같은 내용 60초(`tdy.chat.min-interval-seconds` / `max-per-minute` / `same-content-seconds`), 걸리면 `CHAT_TOO_FAST`
+- 입력 제한: 최대 **200자**(`tdy.chat.max-length`, 넘으면 `VALIDATION_ERROR`), 제어문자 제거 + `<` `>` 전각 변환. 도배 방지 — 연속 전송 최소 3초·분당 10건(사용자 단위), **같은 정류장에 같은 내용 60초**(사용자·정류장 단위 — 원탭 문구가 고정이라 옆 정류장에서는 막지 않는다) (`tdy.chat.min-interval-seconds` / `max-per-minute` / `same-content-seconds`), 걸리면 `CHAT_TOO_FAST`
 
 ```json
-ChatMessage = { "id","stopId","stopName","nickname","avatarColor","content","createdAt","mine":false }
+ChatMessage = { "id","stopId","stopName","stopNumber","nickname","avatarColor","content","createdAt","mine":false,
+                "kind":"PASS"|"SEAT"|"CROWD"|"FREE", "validMin":3, "likeCount":0, "liked":false,
+                "verified":false, "folded":false }
+// stopNumber = 정류장 기둥에 적힌 번호. 같은 이름 정류장이 여러 개일 때(예: 구로구청) 화면이 "구로구청 17111" 처럼 구분해 보여 준다
+// kind·validMin: 글 종류와 유효시간(분). 지나면 화면이 흐리게 + "지난 정보", 👍 도 받지 않는다
+// liked: 요청한 사람이 👍 을 눌렀나 (비회원·브로드캐스트는 false)
+// verified: 작성자 신뢰도 80~100 → 닉네임 옆 ✓ / folded: 30~49 → 글을 접어서 표시 (점수 자체는 내려주지 않는다)
+KindOption     = { "kind":"INFO","label":"정보글","validMin":10 }   // 직접 쓸 때 고르는 칩 (일반글 / 정보글 둘뿐)
+ChatTemplate   = { "kind","label":"만석이에요","needsRoute":true,"validMin":5 }
+// needsRoute 면 그 정류장의 광역(EXPRESS) 노선을 고른 뒤 "{번호}번 {label}" 로 보낸다 (광역버스가 서지 않는 정류장에서는 숨긴다)
+ChatLikeResult = { "id", "likeCount", "liked" }
+ChatMe = { "band":"VERIFIED"|"NORMAL"|"LIMITED"|"CHIP_ONLY", "freePostsLeft": 3|null, "writeBlockUntil": null,
+           "adFree": false, "adFreeNeed": 18, "likes7d": 12, "likes30d": 40, "weekPosts": 3, "weekHelped": 12 }
+// freePostsLeft: null = 제한 없음 / 0 = 지금은 원탭 제보만. writeBlockUntil: 도배 제재가 풀리는 시각
 ```
 
+<<<<<<< HEAD
 ## 12-1. 챗봇 (TDY 교통 도우미, 지도 우측 하단 아이콘)
 | Method | Path | 응답 |
 | --- | --- | --- |
@@ -276,6 +296,48 @@ AssistantIntent = { "type", "route", "from", "to", "place" }
 // type: route | bus | incident | briefing | guide | unknown. 기능마다 쓰는 칸만 채우고 나머지 null (route: from·to / bus: route·place / incident: place)
 // 챗봇은 문장(띄어쓰기 있음)만 보내고, 한 낱말·unknown·204 는 키워드 규칙으로. route 는 입력 카드에 채우기만 (경로 찾기는 사용자가 누름)
 ```
+=======
+### 12-1. 참여 피드백·신뢰도 (규칙 문서 "정류장 메신저 참여·신뢰도 규칙", 2026-11-17)
+포인트 없이 **"내 제보가 누군가에게 도움이 됐다"는 피드백과 광고 제거권**으로 참여를 끌어낸다. 보상을 노린 부계정·도배 동기가 없어 악용 방지 장치도 가볍다.
+수치는 모두 초기값(`tdy.chat.*`)이고 베타 운영 후 조정한다.
+
+**글 종류와 유효시간** — 유효시간이 지나면 화면에서 흐려지고 "지난 정보" 가 붙으며 👍 을 더 받지 못한다. 글 순서는 **항상 최신순**(신뢰도와 무관).
+
+종류를 정하는 방법은 두 가지다.
+- **원탭 문구와 글자가 같으면** 서버가 그 문구의 종류로 고정한다 (클라이언트가 뭘 보내든 무시 → 위장 불가)
+- **직접 쓴 글은 쓴 사람이 고른다** — 입력창 위 종류 칩 **둘**(`일반글`·`정보글`, 기본 일반글). 서버는 글 내용으로 종류를 알 수 없고, 그렇다고 전부 24시간으로 두면 `정류장에 사람 별로 없어요` 같은 제보가 하루 종일 멀쩡해 보인다. 쓴 사람에게 "혼잡도냐 좌석이냐" 까지 묻지는 않는다 — 유효시간이 걸리는지만 정하면 된다
+
+원탭 문구를 누르면 **바로 전송하지 않고 입력창에 들어간다**(종류는 정보글로 바뀐다). 그대로 보내면 서버가 문구를 보고 더 정확한 종류(`CROWD`·`SEAT`·`PASS`)로 고치고, 고쳐 쓰면 직접 쓴 정보글(`INFO`)이 된다.
+
+종류를 바꿔 **자유글 제한을 피할 수는 없다.** 제한(하루 3개·신뢰도 0~29 금지)은 고른 종류가 아니라 **"원탭 문구와 글자가 다른 글인가"**(`chat_messages.typed`)로 건다.
+
+| kind | 문구 | 유효시간 | 지난 뒤 |
+| --- | --- | --- | --- |
+| `PASS` | "{번호}번 방금 지나갔어요" | 3분 | 흐리게 + "지난 정보" |
+| `SEAT` | "{번호}번 만석이에요" | 5분 | 흐리게 + "지난 정보" |
+| `CROWD` | "정류장에 사람이 많아요/한산해요", "{번호}번 줄이 길어요" | 10분 | 흐리게 + "지난 정보" |
+| `INFO` | 직접 쓴 정보글 (쓴 사람이 "정보글" 을 고름) | 10분 | 흐리게 + "지난 정보" |
+| `FREE` | 직접 쓴 일반글 | 24시간 | 삭제 (`ChatCleanupJob`) |
+
+**집계는 종류를 가리지 않는다.** 원탭이든 직접 쓴 글이든 받은 👍 은 똑같이 도움 알림·광고 제거권·주간 요약에 들어간다 — `정류장에 사람 별로 없어요` 처럼 손으로 쓴 쪽이 더 좋은 제보일 수 있는데, 글자가 다르다는 이유로 손해를 보면 아무도 직접 쓰지 않는다. **잡담은 👍 를 못 받으므로 저절로 걸러진다.** 종류가 정하는 것은 **유효시간뿐**이다(직접 쓴 글은 종류를 알 수 없어 24시간).
+
+**👍 도움됐어요** — 글마다 버튼, 한 계정이 한 번(잘못 눌렀으면 한 번 더 눌러 취소). 👍 이 **10개 단위**를 넘으면 작성자에게 `CHAT_HELPFUL` 푸시("n명에게 도움이 됐어요"), 광고 제거까지 10개 이하가 남았으면 "광고 제거까지 👍 n개 남았어요" 를 함께 보낸다. 10개 미만이면 알림이 없다. 취소로 수가 줄었다 다시 올라도 알림은 다시 가지 않는다(`notified_likes` 가 최고 기록을 들고 있다). 이미 올라간 신뢰도도 되돌리지 않는다. 매주 월요일 09:00 에는 `CHAT_WEEKLY` 주간 요약("제보 n건 · n명에게 도움", `ChatWeeklyJob`).
+
+**광고 제거권** — 포인트 교환 없이 바로 적용. 최근 **7일 👍 30개** 또는 **30일 100개**. 받은 👍 을 종류 구분 없이 세되 **두 계정이 서로 주고받은 👍 은 제외**하며, 신뢰도 50 이상인 계정만 대상이다. 기간을 끊어 주는 방식이 아니라 **최근 7·30일을 계속 보는 방식**이라 조건을 만족하는 동안 적용된다. ⚠️ 앱에 아직 광고 영역이 없어 `adFree` 는 상태만 계산되고 실제로 숨기는 광고는 없다.
+
+**신뢰도 구간** (0~100, 모두 50에서 시작, 숫자는 비공개)
+
+| 구간 | band | 혜택·제한 |
+| --- | --- | --- |
+| 80~100 | `VERIFIED` | 닉네임 옆 ✓ |
+| 50~79 | `NORMAL` | 일반 |
+| 30~49 | `LIMITED` | **직접 쓴 글** 하루 3개, 글을 접어서 표시(눌러야 펼쳐짐), 광고 제거권 집계 제외 |
+| 0~29 | `CHIP_ONLY` | 원탭 문구만 가능 (직접 쓰면 `CHAT_FREE_LIMIT`) |
+
+**제재·회복** — 같은 내용을 5분 안에 3회 올리려 하면 신뢰도 −5 + 글쓰기 30분 제한(`CHAT_WRITE_BLOCKED`). 회복은 ① 검증된 제보 1건당 +1(하루 최대 +5) ② 패널티 없이 7일을 보내면 +3(시작 점수 50까지만 = 회복). 0~29 에서도 원탭 제보는 막지 않아 다시 올라올 길을 남겨 둔다.
+- 추정: "검증" 수단이 따로 없으므로 **글이 👍 10개를 넘는 순간**을 맞는 제보로 확인된 것으로 본다(도움 알림과 같은 기준).
+- 미구현: "신고 누적으로 숨김 처리된 글 −10" — 신고 기능과 운영자 검토 화면이 없어 넣지 않았다.
+>>>>>>> origin/dev
 
 ## 13. 오류 코드
-`UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `CHAT_TOO_FAST`(도배 방지, 429) `TOKEN_EXPIRED` `NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `SCHEDULE_NOT_FOUND` `KAKAO_LOGIN_FAILED
+`UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `CHAT_TOO_FAST`(도배 방지, 429) `CHAT_WRITE_BLOCKED`(도배 제재 중, 429) `CHAT_FREE_LIMIT`(신뢰도 구간의 자유글 제한, 403) `CHAT_LIKE_NOT_ALLOWED`(내 글·지난 정보, 400) `TOKEN_EXPIRED` `NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `SCHEDULE_NOT_FOUND` `KAKAO_LOGIN_FAILED
