@@ -9,6 +9,7 @@ import NavRail from '@/components/common/NavRail.vue'
 import SideDrawer from '@/components/common/SideDrawer.vue'
 import Toast from '@/components/common/Toast.vue'
 import MapView from '@/views/MapView.vue'
+import AssistantWindow from '@/components/assistant/AssistantWindow.vue'
 import { useAlarmHotkey } from '@/composables/useAlarmHotkey'
 
 const route = useRoute()
@@ -45,6 +46,8 @@ watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediat
           <component :is="Component" />
         </router-view>
       </div>
+      <!-- 챗봇(TDY 교통 도우미): 우측 하단 아이콘 + 떠 있는 창. 자체 지도 화면 위에도 뜬다 -->
+      <AssistantWindow />
     </main>
     <SideDrawer />
     <Toast />

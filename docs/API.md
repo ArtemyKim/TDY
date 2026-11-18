@@ -274,6 +274,29 @@ ChatMe = { "band":"VERIFIED"|"NORMAL"|"LIMITED"|"CHIP_ONLY", "freePostsLeft": 3|
 // freePostsLeft: null = 제한 없음 / 0 = 지금은 원탭 제보만. writeBlockUntil: 도배 제재가 풀리는 시각
 ```
 
+<<<<<<< HEAD
+## 12-1. 챗봇 (TDY 교통 도우미, 지도 우측 하단 아이콘)
+| Method | Path | 응답 |
+| --- | --- | --- |
+| GET | `/assistant/faq` | `{ features: Feature[] }` 기능 안내. 서버 파일 `resources/assistant/faq.json` 그대로, 외부 API 호출 없음 |
+| GET | `/assistant/arrival?routeId&stopId` | `AssistantArrival` 노선 하나·정류장 하나의 가장 빠른 차 1건. **이 노선만** 실시간 활성 등록(`/stops/{id}/arrivals` 는 정류장의 모든 노선). 정류장을 지나지 않는 노선이면 `VALIDATION_ERROR` |
+| GET | `/assistant/understand?text` | `AssistantIntent` 문장에서 기능·이름 (4단계 AI, 서버와 같은 PC의 Ollama, 질문당 1회, 비로그인 가능). Ollama 가 꺼져 있거나 실패하면 **204**(본문 없음) |
+
+```json
+Feature = { "id":"scheduler", "title":"스케줄러", "description":"...", "status":"일정에 맞춘 출발 알림은 준비 중이에요." }
+// id: routine | seat-prediction | incident | scheduler | messenger. status = "현재 상태" 문구, 없으면 null
+// howTo = 이용 방법 단계 문자열 배열 (있는 기능만, 현재 messenger)
+AssistantArrival = { "stopId", "stopName", "arrival": Arrival, "updatedAt", "stale" }
+// arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
+// 챗봇 검색은 DB 전용 GET /stops?q= · /routes?number= 를 쓰고, 고른 뒤 /stops/{id}(노선 목록) · /routes/{id}(정류장 목록) 을 쓴다
+// 챗봇 이례상황은 기존 §8 GET /incidents?active=true · /routes/{id}/incidents 를 쓴다 (DB, 외부 호출 없음. 장소 거르기는 프론트에서)
+// 챗봇 경로 찾기: 출발·도착을 한 번에 입력. 장소는 쪽마다 GET /stations?q= · /stops?q= (DB) 먼저, 둘 다 없을 때만 /search (TMAP POI, 쪽마다 1회). 경로는 출발·도착이 다 정해지면 POST /transit/routes 1회 (길찾기 화면과 같은 함수)
+// 챗봇 루틴 브리핑(로그인): 기존 §9 GET /routines (DB) 로 고르고, 고른 루틴 1개만 GET /routines/{id}/status. 꺼짐·오늘 쉬는 요일이면 status 조회 안 함 (실시간 보정은 탑승 30분 전~10분 후만, 서버 규칙 그대로)
+AssistantIntent = { "type", "route", "from", "to", "place" }
+// type: route | bus | incident | briefing | guide | unknown. 기능마다 쓰는 칸만 채우고 나머지 null (route: from·to / bus: route·place / incident: place)
+// 챗봇은 문장(띄어쓰기 있음)만 보내고, 한 낱말·unknown·204 는 키워드 규칙으로. route 는 입력 카드에 채우기만 (경로 찾기는 사용자가 누름)
+```
+=======
 ### 12-1. 참여 피드백·신뢰도 (규칙 문서 "정류장 메신저 참여·신뢰도 규칙", 2026-11-17)
 포인트 없이 **"내 제보가 누군가에게 도움이 됐다"는 피드백과 광고 제거권**으로 참여를 끌어낸다. 보상을 노린 부계정·도배 동기가 없어 악용 방지 장치도 가볍다.
 수치는 모두 초기값(`tdy.chat.*`)이고 베타 운영 후 조정한다.
@@ -314,6 +337,7 @@ ChatMe = { "band":"VERIFIED"|"NORMAL"|"LIMITED"|"CHIP_ONLY", "freePostsLeft": 3|
 **제재·회복** — 같은 내용을 5분 안에 3회 올리려 하면 신뢰도 −5 + 글쓰기 30분 제한(`CHAT_WRITE_BLOCKED`). 회복은 ① 검증된 제보 1건당 +1(하루 최대 +5) ② 패널티 없이 7일을 보내면 +3(시작 점수 50까지만 = 회복). 0~29 에서도 원탭 제보는 막지 않아 다시 올라올 길을 남겨 둔다.
 - 추정: "검증" 수단이 따로 없으므로 **글이 👍 10개를 넘는 순간**을 맞는 제보로 확인된 것으로 본다(도움 알림과 같은 기준).
 - 미구현: "신고 누적으로 숨김 처리된 글 −10" — 신고 기능과 운영자 검토 화면이 없어 넣지 않았다.
+>>>>>>> origin/dev
 
 ## 13. 오류 코드
 `UNAUTHORIZED` `FORBIDDEN` `VALIDATION_ERROR` `DUPLICATE_LOGIN_ID` `INVALID_CREDENTIALS` `USER_NOT_FOUND` `ROUTE_NOT_FOUND` `STOP_NOT_FOUND` `STATION_NOT_FOUND` `ROUTINE_NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `CHAT_TOO_FAST`(도배 방지, 429) `CHAT_WRITE_BLOCKED`(도배 제재 중, 429) `CHAT_FREE_LIMIT`(신뢰도 구간의 자유글 제한, 403) `CHAT_LIKE_NOT_ALLOWED`(내 글·지난 정보, 400) `TOKEN_EXPIRED` `NOT_FOUND` `ROUTINE_NO_ROUTE`(후보 노선 없음) `CHAT_TOO_FAR` `SCHEDULE_NOT_FOUND` `KAKAO_LOGIN_FAILED
