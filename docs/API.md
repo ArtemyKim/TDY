@@ -167,8 +167,8 @@ IncidentImpact = { "incidentId","kindLabel","title","startsAt","endsAt","routeId
 | PATCH | `/routines/{id}/show-on-map` | `{ showOnMap }` | `Routine` 지도 메인에 이 루틴 경로를 항상 표시 (루틴별 on/off, 전체 on/off 는 프론트가 루틴마다 호출) |
 | DELETE | `/routines/{id}` | | `204` |
 | GET | `/routines/{id}/status` | | `RoutineStatus` |
-| POST | `/routines/{id}/target` | `{ itineraryId, routeId? }` | `RoutineStatus` 오늘만 대상 경로(및 첫 버스 구간 노선) 변경 |
-| POST | `/routines/{id}/departed` | | `RoutineStatus` "출발했어요" |
+| POST | `/routines/{id}/target` | `{ itineraryId, routeId? }` | `RoutineStatus` 오늘만 대상 경로(및 첫 버스 구간 노선) 변경. **지금 화면에서는 쓰지 않는다**(위젯을 시안대로 바꾸며 칩을 뺐다) |
+| POST | `/routines/{id}/departed` | | `RoutineStatus` "출발했어요". **지금 화면에서는 쓰지 않는다**(위젯 단계는 출발·탑승 시각으로 바뀐다) |
 | POST | `/routines/{id}/boarding` | `{ result:"BOARDED"\|"MISSED"\|"SKIPPED", lat?, lng? }` | `{ result, alternative: Itinerary\|null }` MISSED + failoverTransit 면 현재 위치→도착 장소 대안 |
 
 ```json
