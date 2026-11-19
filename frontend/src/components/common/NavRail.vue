@@ -1,18 +1,16 @@
-<!-- 데스크톱 좌측 내비게이션 레일 — 폰의 햄버거 드로어를 대신한다. 로고, 주요 화면 링크(현재 화면 강조), 하단에 로그인/사용자·설정.
+<!-- 데스크톱 좌측 내비게이션 레일 — 폰의 햄버거 드로어를 대신한다. 로고, 주요 화면 링크(현재 화면 강조), 하단에 마이페이지(로그아웃은 그 안에)·로그인.
      "내 루틴"에는 오늘 이례상황이 걸린 루틴 수 배지 (SideDrawer 와 같은 기준) -->
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useRoutineStore } from '@/stores/routine'
-import { useUiStore } from '@/stores/ui'
 import Icon from '@/components/common/Icon.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const routines = useRoutineStore()
-const ui = useUiStore()
 
 const incidentRoutineCount = computed(() => (auth.isLoggedIn ? routines.list.filter((r) => r.incidents?.length).length : 0))
 
@@ -34,10 +32,6 @@ function go(it) {
   if (it.to === '/schedules' && !auth.isLoggedIn) return router.push('/login?next=/schedules')
   router.push(it.to)
 }
-/** 사용자 버튼: 바로 로그아웃하지 않고 확인 창을 띄운다 (실제 로그아웃은 LogoutConfirm.vue) */
-function logout() {
-  ui.askLogout()
-}
 </script>
 
 <template>
@@ -55,14 +49,12 @@ function logout() {
       </button>
     </div>
 
+    <!-- 맨 아래: 마이페이지(로그인했을 때) 또는 로그인. 로그아웃은 마이페이지 안에 있다 -->
     <div class="bottom">
       <button type="button" class="item" :class="{ on: route.path === '/settings' }" @click="router.push('/settings')">
-        <span class="ic"><Icon name="gear" :color="route.path === '/settings' ? '#fff' : '#10294E'" :size="22" /></span><span class="lbl">설정</span>
+        <span class="ic"><Icon name="user" :color="route.path === '/settings' ? '#fff' : '#10294E'" :size="22" /></span><span class="lbl">마이페이지</span>
       </button>
-      <button v-if="auth.isLoggedIn" type="button" class="item user" :title="`${auth.nickname}님 · 로그아웃`" @click="logout">
-        <span class="ic avatar"><Icon name="user" color="#4472B8" :size="20" /></span><span class="lbl ellipsis">{{ auth.nickname }}</span>
-      </button>
-      <button v-else type="button" class="item" :class="{ on: route.path === '/login' }" @click="router.push('/login')">
+      <button v-if="!auth.isLoggedIn" type="button" class="item" :class="{ on: route.path === '/login' }" @click="router.push('/login')">
         <span class="ic"><Icon name="login" :color="route.path === '/login' ? '#fff' : '#10294E'" :size="22" /></span><span class="lbl">로그인</span>
       </button>
     </div>
@@ -83,8 +75,9 @@ function logout() {
 .item .ic { width: 44px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; transition: background .12s ease; }
 .item.on .ic { background: var(--primary); }
 .item .lbl { font-size: 11px; font-weight: 700; max-width: 100%; }
+/* "마이페이지" 는 5글자라 좁은 레일(68px)에서 줄바꿈된다 — 아래 줄만 조금 작게 해서 한 줄로 */
+.bottom .lbl { font-size: 10px; letter-spacing: -.4px; white-space: nowrap; }
 .item.on .lbl { color: var(--primary); }
-.item .avatar { background: var(--surf2); border-radius: 50%; width: 36px; }
 .badge { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
 /* 세로가 짧은 화면 (노트북 + 윈도우 배율 150~200%): 원래 크기는 세로 650px 부터 아래 버튼(설정·로그인)이 잘린다 → 간격을 줄이고, 더 짧으면 글자를 숨긴다
    (메뉴 5개 기준으로 잰 값. 메뉴 수를 바꾸면 이 두 기준도 다시 재야 한다 — 메뉴 하나에 71px, 좁힌 상태 55px) */

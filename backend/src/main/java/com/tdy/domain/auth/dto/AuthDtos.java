@@ -9,7 +9,8 @@ import jakarta.validation.constraints.Size;
 
 /**
  * 인증 API 요청/응답 DTO 모음 (API.md §1, FR-08).
- * 아이디 영문·숫자 4~16자, 닉네임 2~10자, 비밀번호 규칙(8자+영문+숫자+특수문자)은 UserService 에서 한 번 더 검사한다.
+ * 아이디 영문·숫자 4~16자, 비밀번호 규칙(8자+영문+숫자+특수문자)은 UserService 에서 한 번 더 검사한다.
+ * 닉네임은 가입 때 받지 않는다 (비우면 아이디를 쓴다).
  */
 public final class AuthDtos {
 
@@ -19,7 +20,8 @@ public final class AuthDtos {
             @NotBlank @Pattern(regexp = "[A-Za-z0-9]{4,16}") String loginId,
             @NotBlank @Size(min = 8, max = 100) String password,
             @NotBlank @Size(max = 120) @Pattern(regexp = "[^@\\s]+@[^@\\s]+\\.[^@\\s]+") String email,
-            @NotBlank @Size(min = 2, max = 10) String nickname,
+            /** 선택 — 회원가입 화면에서는 받지 않는다. 비우면 아이디를 닉네임으로 쓴다 */
+            @Size(max = 10) String nickname,
             @NotNull Boolean agreeLocation) {}
 
     /** GET /auth/check-id 응답 */

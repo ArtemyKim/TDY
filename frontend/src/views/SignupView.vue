@@ -1,4 +1,4 @@
-<!-- 회원가입 — 프로토타입 V.signup 간소화: 아이디+중복 확인(/auth/check-id), 비밀번호(공백 없이 입력만)·확인, 이메일, 닉네임, 가입 즉시 로그인. 약관 블록·규칙 칩은 제거 (FR-08) -->
+<!-- 회원가입 — 프로토타입 V.signup 간소화: 아이디+중복 확인(/auth/check-id), 비밀번호(공백 없이 입력만)·확인, 이메일, 가입 즉시 로그인. 닉네임은 받지 않는다(서버가 아이디로 채운다). 약관 블록·규칙 칩은 제거 (FR-08) -->
 <script setup>
 import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -14,7 +14,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const { toast } = useToast()
 
-const g = ref({ id: '', pw: '', pw2: '', email: '', nick: '' })
+const g = ref({ id: '', pw: '', pw2: '', email: '' })
 const idChecked = ref(false)
 const emailTouched = ref(false)
 const busy = ref(false)
@@ -40,11 +40,10 @@ async function submit() {
   if (!v.pw || /\s/.test(v.pw)) return toast('비밀번호를 입력해 주세요') // 공백 없이 비어 있지만 않으면 된다
   if (v.pw !== v.pw2) return toast('비밀번호 확인이 달라요')
   if (!emailOk(v.email)) return toast('이메일을 정확히 입력해 주세요')
-  if (!v.nick.trim()) return toast('닉네임을 입력해 주세요')
-  if (v.nick.trim().length < 2 || v.nick.trim().length > 10) return toast('닉네임은 2~10자로 입력해 주세요')
   busy.value = true
   try {
-    const user = await auth.signup({ loginId: v.id.trim(), password: v.pw, email: v.email.trim(), nickname: v.nick.trim(), agreeLocation: false })
+    // 닉네임은 받지 않는다 — 서버가 아이디를 닉네임으로 쓴다 (메신저에서 보이는 이름은 날마다 따로 만들어진다)
+    const user = await auth.signup({ loginId: v.id.trim(), password: v.pw, email: v.email.trim(), agreeLocation: false })
     toast(`가입 완료! ${user.nickname}님 환영해요`)
     const n = String(route.query.next || '')
     router.replace(n && !/^\/(login|signup|reset)/.test(n) ? n : '/')
@@ -73,10 +72,10 @@ async function submit() {
       </div>
       <TdyInput id="su-pw" v-model="g.pw" label="비밀번호" type="password" placeholder="비밀번호 입력" autocomplete="new-password" />
       <TdyInput id="su-pw2" v-model="g.pw2" label="비밀번호 확인" type="password" placeholder="비밀번호를 한 번 더 입력" autocomplete="new-password" :error="pwMismatch ? '비밀번호가 서로 달라요' : false" />
-      <TdyInput id="su-email" v-model="g.email" type="text" inputmode="email" placeholder="example@email.com" :error="emailBad ? '이메일 형식을 확인해 주세요' : false" @blur="emailTouched = true">
+      <!-- label 값이 있어야 TdyInput 이 라벨 줄을 그린다 (#label 슬롯이 이 글자를 덮어쓴다) -->
+      <TdyInput id="su-email" v-model="g.email" label="이메일" type="text" inputmode="email" placeholder="example@email.com" :error="emailBad ? '이메일 형식을 확인해 주세요' : false" @blur="emailTouched = true">
         <template #label>이메일 <span style="font-weight:400;color:var(--sub)">· 비밀번호 찾기에 사용</span></template>
       </TdyInput>
-      <TdyInput id="su-nick" v-model="g.nick" label="닉네임" placeholder="앱에서 표시될 이름" />
       <button type="submit" class="btn p" :disabled="busy" style="margin-top:4px">{{ busy ? '가입 중…' : '가입하기' }}</button>
     </form>
     <div style="flex-shrink:0;margin-top:14px;text-align:center;font-size:13px;color:var(--sub)">이미 계정이 있나요? <button type="button" style="font-weight:700;color:var(--primary)" @click="router.push('/login')">로그인</button></div>

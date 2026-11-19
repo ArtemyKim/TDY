@@ -2,7 +2,7 @@
      지도는 그대로(줌·위치 유지). 제목·장소·시간·영향 노선(구간)·우회·출처를 보여 주고, 노선을 누르면 노선 상세로 간다.
      닫기: X 버튼 / 지도 빈 곳 누르기 / 아래로 끌어내리기 / Esc -->
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import { isoToHHMM } from '@/utils/time'
 
@@ -16,6 +16,10 @@ const emit = defineEmits(['close', 'route-click'])
 const inc = computed(() => props.detail || props.incident)
 const impacts = computed(() => props.detail?.impacts || [])
 const MAX_ROWS = 4
+/** 영향 노선은 기본 4개만 — "더보기…" 를 눌러야 나머지가 보인다 */
+const expanded = ref(false)
+const shownImpacts = computed(() => (expanded.value ? impacts.value : impacts.value.slice(0, MAX_ROWS)))
+watch(() => inc.value?.id, () => { expanded.value = false }) // 다른 이례상황을 열면 다시 접는다
 /** 제목 앞의 "[집회]" 같은 머리말은 위 배지와 겹치므로 뗀다 */
 const titleText = computed(() => (inc.value?.title || '').replace(/^\[[^\]]*\]\s*/, ''))
 
@@ -97,14 +101,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <div v-if="loading && !detail" class="muted">영향 노선을 확인하는 중…</div>
       <div v-else-if="!impacts.length" class="muted">이 범위를 지나는 버스 노선이 없어요</div>
       <template v-else>
-        <button v-for="im in impacts.slice(0, MAX_ROWS)" :key="im.routeId" type="button" class="imrow" @click="$emit('route-click', im)">
-          <span class="rno">{{ im.number || im.routeId }}</span>
-          <span class="ellipsis span">{{ im.fromStop?.name || '?' }} → {{ im.toStop?.name || '?' }}</span>
-          <Icon name="chev" color="#66769A" :size="14" />
-        </button>
-        <div v-if="impacts.length > MAX_ROWS" class="more">
-          <span v-for="im in impacts.slice(MAX_ROWS)" :key="im.routeId" class="rno small" role="button" tabindex="0" @click="$emit('route-click', im)" @keydown.enter="$emit('route-click', im)">{{ im.number || im.routeId }}</span>
+        <!-- 펼치면 목록 안에서만 스크롤한다 — 그래야 "접기" 와 아래 우회·출처가 계속 보인다 -->
+        <div class="imlist" :class="{ scroll: expanded }">
+          <button v-for="im in shownImpacts" :key="im.routeId" type="button" class="imrow" @click="$emit('route-click', im)">
+            <span class="rno">{{ im.number || im.routeId }}</span>
+            <span class="ellipsis span">{{ im.fromStop?.name || '?' }} → {{ im.toStop?.name || '?' }}</span>
+            <Icon name="chev" color="#66769A" :size="14" />
+          </button>
         </div>
+        <!-- 노선이 많으면 접어 둔다 — 한 화면에 다 깔리면 아래 내용(우회·출처)이 안 보인다 -->
+        <button v-if="impacts.length > MAX_ROWS" type="button" class="morebtn" :aria-expanded="expanded" @click="expanded = !expanded">
+          {{ expanded ? '접기' : `더보기… (${impacts.length - MAX_ROWS}개)` }}
+          <Icon name="down" color="#4472B8" :size="14" :style="expanded ? 'transform:rotate(180deg)' : ''" />
+        </button>
       </template>
     </div>
 
@@ -130,11 +139,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .impacts { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px; background: #F7F8FB; }
 .sub { font-size: 11px; font-weight: 800; color: var(--cap); }
 .muted { font-size: 12px; color: var(--sub); }
+.imlist { display: flex; flex-direction: column; gap: 6px; }
+.imlist.scroll { max-height: 180px; overflow-y: auto; }
 .imrow { display: flex; align-items: center; gap: 8px; text-align: left; width: 100%; min-height: 30px; }
 .rno { flex-shrink: 0; min-width: 46px; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 800; }
-.rno.small { min-width: 0; font-size: 11px; padding: 2px 7px; cursor: pointer; }
 .span { flex: 1; min-width: 0; font-size: 12px; color: var(--body); }
-.more { display: flex; flex-wrap: wrap; gap: 5px; }
+.morebtn { display: flex; align-items: center; justify-content: center; gap: 4px; height: 30px; margin-top: 2px; border-radius: 8px; background: #fff; border: 1px solid var(--line2); font-size: 12px; font-weight: 700; color: var(--primary); }
+.morebtn:hover { background: var(--surf); }
 .detour { font-size: 12px; color: var(--navy); font-weight: 600; }
 .src { font-size: 11px; color: var(--cap); }
 </style>

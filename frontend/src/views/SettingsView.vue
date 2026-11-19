@@ -1,4 +1,5 @@
-<!-- 설정 — 프로토타입 V.settings: 계정(닉네임 인라인 변경, 아이디, 비밀번호 변경 폼), 알림 토글 3개(PATCH /users/me/settings), 위치 권한 상태, 예측 안내, 로그아웃·회원탈퇴 확인 (FR-08, NFR-07) -->
+<!-- 마이페이지 — 계정(아이디, 비밀번호 변경 폼), 알림 토글 3개(PATCH /users/me/settings), 위치 권한 상태, 예측 안내, 로그아웃·회원탈퇴 확인 (FR-08, NFR-07)
+     닉네임은 다루지 않는다 — 메신저에 보이는 이름은 (사용자, 정류장, 날짜)마다 서버가 따로 만든다 -->
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
@@ -26,27 +27,6 @@ const geo = useGeolocation()
 
 const L = computed(() => auth.isLoggedIn)
 const st = computed(() => auth.settings)
-
-/* ---------- 닉네임 ---------- */
-const nickEdit = ref(false)
-const nickDraft = ref('')
-const nickEl = ref(null)
-function startNick() {
-  nickDraft.value = auth.nickname
-  nickEdit.value = true
-  nextTick(() => nickEl.value?.focus())
-}
-async function saveNick() {
-  const v = nickDraft.value.trim()
-  if (v.length < 2 || v.length > 10) return toast('닉네임은 2~10자로 입력해 주세요')
-  try {
-    await auth.updateNickname(v)
-    nickEdit.value = false
-    toast('닉네임을 바꿨어요')
-  } catch (e) {
-    toast(e?.message || '닉네임 변경에 실패했어요')
-  }
-}
 
 /* ---------- 비밀번호 ---------- */
 const pwMode = ref(false)
@@ -142,25 +122,12 @@ onMounted(() => {
 
 <template>
   <div class="scr gray">
-    <TopBar title="설정" back="/" />
+    <TopBar title="마이페이지" back="/" />
     <div class="scroll col" style="gap:18px;padding:0 16px calc(32px + var(--safe-bottom))">
       <!-- 계정 -->
       <div v-if="L" class="sec">
         <span class="sec-title">계정</span>
         <div class="sec-box">
-          <div v-if="nickEdit" class="col" style="gap:8px;padding:12px 16px;background:#fff">
-            <label for="nickNew" style="font-size:12px;font-weight:700;color:var(--body)">닉네임</label>
-            <div class="row" style="gap:8px">
-              <input id="nickNew" ref="nickEl" v-model="nickDraft" class="inp" placeholder="2~10자" autocomplete="off" style="height:46px;flex:1" />
-              <button type="button" class="btn p" style="width:auto;height:46px;padding:0 14px;border-radius:12px;font-size:13px" @click="saveNick">저장</button>
-              <button type="button" class="btn s" style="width:auto;height:46px;padding:0 12px;border-radius:12px;font-size:13px" @click="nickEdit = false">취소</button>
-            </div>
-          </div>
-          <button v-else type="button" class="rowbtn" @click="startNick">
-            <span class="col" style="gap:2px;min-width:0"><span style="font-size:15px;font-weight:500">닉네임</span><span style="font-size:12px;color:var(--sub)">{{ auth.nickname }}</span></span>
-            <span class="row" style="gap:6px;color:var(--primary);font-size:13px;font-weight:700">변경 <Icon name="chev" color="#4472B8" /></span>
-          </button>
-          <div class="divider"></div>
           <div class="rowbtn">
             <span class="col" style="gap:2px"><span style="font-size:15px;font-weight:500">아이디</span><span style="font-size:12px;color:var(--sub)">{{ auth.user?.loginId }}</span></span>
             <span style="font-size:12px;color:var(--cap)">변경 불가</span>

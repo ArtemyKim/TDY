@@ -2,7 +2,7 @@
      ① 출발·도착 — 칸에 바로 검색어를 치면 아래에 결과(장소·정류장·역). 둘 다 정해져야 [다음]
      ② 탈 노선 — [다음]을 누를 때 경로를 찾아 후보 목록(버스 시작 먼저, 지하철 시작은 구분선 아래 "임시"): 경로 체크 + 버스 구간의 탈 노선 체크
      ③ 이름·희망 탑승 시각 + 도보 보정(±분)·알림 여유·예상 알림(/routines/preview)·요일·위젯/알람 토글 → 저장
-     머리에 진행 표시(1/3·2/3·3/3), ← 는 앞 단계로(1단계에서는 목록으로), 수정은 ③부터 연다
+     머리에 진행 표시(1/3·2/3·3/3), ← 는 앞 단계로(1단계에서는 목록으로). 수정도 ①부터 연다(장소까지 고칠 수 있게)
      체크한 경로의 버스 구간에는 "+ 노선 추가"(같은 승·하차 정류장을 지나는 다른 노선, /routes/candidates/legs)로 노선을 더 넣을 수 있다 — 형상은 원래 선 하나.
      저장 시 선택 경로를 스냅샷(itinerary 복사본 + selectedRouteIds)으로 보낸다. 장소를 바꾸면 경로를 다시 찾아야 한다 (FR-06, FR-07, API.md §9) -->
 <script setup>
@@ -67,8 +67,24 @@ const nameEl = ref(null)
 
 const placeKey = computed(() => (f.value.from && f.value.to ? `${f.value.from.lat},${f.value.from.lng}>${f.value.to.lat},${f.value.to.lng}` : ''))
 const stale = computed(() => !!placeKey.value && candKey.value !== placeKey.value) // 장소가 바뀌어 경로를 다시 찾아야 함
-const busStart = computed(() => candidates.value.filter((it) => it.firstMode !== 'SUBWAY'))
-const subwayStart = computed(() => candidates.value.filter((it) => it.firstMode === 'SUBWAY'))
+/* ② 후보 정렬 — 무엇을 아끼고 싶은지로 고른다 (기본: 최소 시간) */
+const SORTS = [
+  { key: 'time', label: '최소 시간' },
+  { key: 'transfer', label: '최소 환승' },
+  { key: 'walk', label: '최소 도보' },
+]
+const sortKey = ref('time')
+/** 경로의 도보 시간 합(분) */
+const walkMin = (it) => (it.legs || []).filter((l) => l.mode === 'WALK').reduce((s, l) => s + (l.min || 0), 0)
+function sortCands(list) {
+  const arr = [...list]
+  if (sortKey.value === 'transfer') arr.sort((a, b) => a.transfers - b.transfers || a.totalMin - b.totalMin)
+  else if (sortKey.value === 'walk') arr.sort((a, b) => walkMin(a) - walkMin(b) || a.totalMin - b.totalMin)
+  else arr.sort((a, b) => a.totalMin - b.totalMin || a.transfers - b.transfers)
+  return arr
+}
+const busStart = computed(() => sortCands(candidates.value.filter((it) => it.firstMode !== 'SUBWAY')))
+const subwayStart = computed(() => sortCands(candidates.value.filter((it) => it.firstMode === 'SUBWAY')))
 const chosenList = computed(() => [...chosen.value.values()])
 /** ③ 요약 줄에 보여 줄 "고른 노선 번호" (1004 · 7770) */
 const pickedNumbers = computed(() => {
@@ -324,8 +340,6 @@ onMounted(async () => {
     candKey.value = placeKey.value
     candSource.value = '저장된 경로'
     chosen.value = new Map(snaps.map((it) => [it.itinerary.id, { itinerary: JSON.parse(JSON.stringify(it.itinerary)), selectedRouteIds: { ...(it.selectedRouteIds || {}) } }]))
-    // 수정은 장소·노선이 이미 정해져 있으니 마지막 단계부터 연다 (← 로 앞 단계로 갈 수 있다)
-    if (chosen.value.size) step.value = 3
   }
 })
 </script>
@@ -375,6 +389,10 @@ onMounted(async () => {
           <span style="font-size:13px;font-weight:700;color:var(--body)">늘 타는 경로 <span style="font-weight:400;color:var(--sub)">· 여러 개 가능</span></span>
           <span style="font-size:11px;color:var(--cap)">{{ chosenList.length }}개 선택 · {{ candSource === 'KAKAO' ? '카카오맵' : candSource }}</span>
         </span>
+        <!-- 무엇을 아끼고 싶은지로 후보를 정렬한다 (고른 경로는 그대로 유지) -->
+        <div class="row sorts" role="group" aria-label="경로 정렬">
+          <button v-for="s in SORTS" :key="s.key" type="button" class="sortchip" :aria-pressed="sortKey === s.key" @click="sortKey = s.key">{{ s.label }}</button>
+        </div>
         <p style="font-size:12px;color:var(--sub);line-height:1.5;margin:0">버스 구간에 노선이 여러 개면 <b>타고 싶은 노선</b>을 눌러 고르세요. 실제로는 그중 먼저 오는 버스로 알려드려요.</p>
         <template v-for="(group, gi) in [busStart, subwayStart]" :key="gi">
           <div v-if="gi === 1 && group.length" class="row" style="gap:8px;font-size:12px;color:var(--sub)"><span style="flex:1;height:1px;background:var(--line)"></span>첫 구간이 지하철 · 임시(시간표 기반, 실시간 없음)<span style="flex:1;height:1px;background:var(--line)"></span></div>
@@ -382,7 +400,7 @@ onMounted(async () => {
             <button type="button" class="row" style="gap:10px;text-align:left;width:100%" @click="toggleItinerary(it)">
               <Checkbox :on="isChosen(it)" />
               <span class="col" style="flex:1;min-width:0;gap:2px">
-                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800">{{ it.totalMin }}</b><span style="font-size:12px;color:var(--sub)">분 · {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
+                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800">{{ it.totalMin }}</b><span style="font-size:12px;color:var(--sub)">분 · {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회 · 도보 {{ walkMin(it) }}분{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
                 <span class="row" style="gap:3px;height:8px"><span v-for="(s, i) in segs(it)" :key="i" :style="`flex-grow:${s.grow};height:100%;border-radius:4px;background:${s.color}`"></span></span>
               </span>
               <Pill v-if="it.tag" :bg="it.tag === '우회 추천' ? '#E7DFF8' : '#DCE3F0'" :color="it.tag === '우회 추천' ? '#5B3FA6' : '#4472B8'" pill-style="padding:3px 8px;flex-shrink:0">{{ it.tag }}</Pill>
@@ -464,6 +482,11 @@ onMounted(async () => {
 .optrow { justify-content: space-between; gap: 12px; height: 48px; padding: 0 14px; cursor: pointer; }
 .cand { padding: 12px 14px; gap: 6px; border: 1.5px solid transparent; }
 .cand.on { border-color: var(--primary); background: #F7FAFF; }
+/* ② 경로 정렬 칩 */
+.sorts { gap: 6px; flex-wrap: wrap; }
+.sortchip { height: 30px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; font-size: 12.5px; font-weight: 700; color: var(--body); }
+.sortchip:hover { background: var(--surf); }
+.sortchip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
 /* 아직 조건이 안 찬 [다음] 은 회색 (누를 수 있는지 한눈에) */
 .btn.p:disabled { background: var(--surf2); color: var(--cap); }
 /* 진행 표시 (1/3 · 2/3 · 3/3) */

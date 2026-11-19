@@ -27,7 +27,7 @@ import * as routeApi from '@/api/route'
 import * as toiletApi from '@/api/toilet'
 import { etaText, whereText, typeLabel, crowdStyle, routeColor, arrivingOnly } from '@/utils/format'
 import { distanceM } from '@/utils/geo'
-import { INCIDENT_GROUPS, INCIDENT_TIMES, incidentColor, inIncidentTime, incidentTimeLabel } from '@/utils/incidents'
+import { INCIDENT_GROUPS, incidentColor, isOngoing } from '@/utils/incidents'
 
 const router = useRouter()
 const route = useRoute()
@@ -90,20 +90,8 @@ const routeLabel = computed(() => {
    2) 서버 확인: 1분마다 목록을 다시 받아 조기 해제(TOPIS 에서 사라진 돌발 → 서버가 종료 처리)·새 돌발을 반영
    3) 앱/탭으로 돌아오면 바로 한 번 확인 */
 const nowMs = ref(Date.now())
-const liveIncidents = computed(() =>
-  !ui.showIncidents ? [] : map.incidents.filter((i) => {
-    const end = i.endsAt ? new Date(i.endsAt).getTime() : NaN
-    return (Number.isNaN(end) || end > nowMs.value) && inIncidentTime(i, ui.incidentTime, nowMs.value)
-  }),
-)
-/* 시간대 필터: 칩마다 그 시간대에 걸리는 건수를 같이 보여 준다 (끝난 것은 제외) */
-const incidentTimeCounts = computed(() => {
-  const alive = map.incidents.filter((i) => { const e = i.endsAt ? new Date(i.endsAt).getTime() : NaN; return Number.isNaN(e) || e > nowMs.value })
-  const out = {}
-  for (const t of INCIDENT_TIMES) out[t.key] = alive.filter((i) => inIncidentTime(i, t.key, nowMs.value)).length
-  return out
-})
-const incidentTimeActive = computed(() => ui.incidentTime !== 'all')
+/** 지도에는 **지금 진행 중인 것만** 그린다 (예정·종료는 제외) */
+const liveIncidents = computed(() => (!ui.showIncidents ? [] : map.incidents.filter((i) => isOngoing(i, nowMs.value))))
 let clockTimer = null
 let incidentTimer = null
 function refreshIncidentsNow() {
@@ -130,19 +118,18 @@ const mapSchedules = computed(() => {
 const layersOpen = ref(false)
 function toggleLayers() {
   layersOpen.value = !layersOpen.value
-  // 이례상황 설정 패널과 자리가 겹치므로 한쪽을 열면 다른 쪽은 닫는다
-  if (layersOpen.value && ui.incidentTimeOpen) ui.toggleIncidentTimeOpen()
+  // 이례상황 패널과 자리가 겹치므로 한쪽을 열면 다른 쪽은 닫는다
+  if (layersOpen.value && ui.incidentPanelOpen) ui.toggleIncidentPanel()
 }
-/** 이례상황은 켜고 끄는 것 말고 종류별 색·시간대도 고를 수 있어 토글 대신 설정 패널을 연다 */
+/** 이례상황은 켜고 끄기 말고 종류별 색 안내도 같이 보여 줘야 해서 토글 대신 패널을 연다 */
 function openIncidentSettings() {
   layersOpen.value = false
-  if (!ui.incidentTimeOpen) ui.toggleIncidentTimeOpen()
+  if (!ui.incidentPanelOpen) ui.toggleIncidentPanel()
 }
-/** 이례상황 종류별 색 (토글이 켜져 있을 때만). 범위(IncidentLayer)와 마커(MapMarkers)가 같은 함수를 쓴다 */
-const incidentColorFn =computed(() => (ui.incidentColors ? (inc) => incidentColor(inc.kind, true) : null))
-/** 범례: 지금 화면에 있는 종류만 */
+/** 이례상황은 항상 종류별 색으로 그린다. 범위(IncidentLayer)와 마커(MapMarkers)가 같은 함수를 쓴다 */
+const incidentColorFn = computed(() => (inc) => incidentColor(inc.kind, true))
+/** 색 안내: 지금 지도에 있는 종류만 */
 const legendGroups = computed(() => {
-  if (!ui.incidentColors) return []
   const present = new Set(liveIncidents.value.map((i) => incidentColor(i.kind, true)))
   return INCIDENT_GROUPS.filter((g) => present.has(g.color))
 })
@@ -532,20 +519,20 @@ onBeforeUnmount(() => {
         <Icon :name="ui.showStops ? 'pinOn' : 'pinOff'" :size="18" :color="ui.showStops ? '#fff' : '#10294E'" /><span>정류장</span>
       </button>
     </div>
-    <!-- 종류별 색 범례 (설정 패널이 열려 있으면 자리가 겹쳐 숨긴다) -->
-    <div v-if="legendGroups.length && !ui.incidentTimeOpen" class="inc-legend" aria-label="이례상황 종류별 색">
-      <span v-for="g in legendGroups" :key="g.key" class="row" style="gap:6px"><span class="dot8" :style="`background:${g.color}`"></span>{{ g.label }}</span>
-    </div>
-    <!-- 이례상황 설정 패널 — + 안의 "이례상황" 을 누르면 열린다. 지도에 표시 on/off · 종류별 색 구분 · 시간대(전체/지금/오전/오후/저녁·밤) -->
-    <span v-if="ui.showIncidents && incidentTimeActive && !ui.incidentTimeOpen && !layersOpen" class="inc-time-tag num">{{ incidentTimeLabel(ui.incidentTime) }}</span>
-    <div v-if="ui.incidentTimeOpen" class="inc-time" role="group" aria-label="이례상황 표시 설정">
+    <!-- 이례상황 패널 — + 안의 "이례상황" 을 누르면 열린다.
+         위는 **누르는 버튼**(지도에 표시 on/off), 아래는 **읽기만 하는 안내**(종류별 색) — 눌러도 아무 일이 없으니
+         버튼처럼 보이지 않게 배경을 깔고 점 + 이름만 두 줄로 둔다 -->
+    <div v-if="ui.incidentPanelOpen" class="inc-time" role="group" aria-label="이례상황 표시 설정">
       <span class="inc-time-title">이례상황</span>
       <button type="button" class="inc-time-chip" :aria-pressed="ui.showIncidents" @click="ui.toggleIncidents()"><span>지도에 표시</span><b>{{ ui.showIncidents ? '켜짐' : '꺼짐' }}</b></button>
-      <button v-if="ui.showIncidents" type="button" class="inc-time-chip" :aria-pressed="ui.incidentColors" @click="ui.toggleIncidentColors()"><span>종류별 색 구분</span><b>{{ ui.incidentColors ? '켜짐' : '꺼짐' }}</b></button>
-      <span v-if="ui.showIncidents" class="inc-time-title">시간대</span>
-      <button v-for="t in ui.showIncidents ? INCIDENT_TIMES : []" :key="t.key" type="button" class="inc-time-chip" :aria-pressed="ui.incidentTime === t.key" @click="ui.setIncidentTime(t.key); ui.toggleIncidentTimeOpen()">
-        <span>{{ t.label }}<small v-if="t.hint"> {{ t.hint }}</small></span><b class="num">{{ incidentTimeCounts[t.key] }}</b>
-      </button>
+      <div v-if="ui.showIncidents" class="inc-note">
+        <span class="inc-note-t">종류별 색</span>
+        <div v-if="legendGroups.length" class="inc-note-list">
+          <span v-for="g in legendGroups" :key="g.key" class="row" style="gap:6px"><span class="dot8" :style="`background:${g.color}`"></span>{{ g.label }}</span>
+        </div>
+        <span v-else class="inc-note-empty">지금 지도에 진행 중인 이례상황이 없어요</span>
+      </div>
+      <span class="inc-time-title" style="padding-bottom:0">지금 진행 중인 것만 표시해요</span>
     </div>
 
     <!-- 하단 시트: 접힘 = 정류장 이름·번호·노선 유형 칩 / 펼침 = 대표 버스 카드 + 정류장 상세 보기 -->
@@ -646,6 +633,9 @@ onBeforeUnmount(() => {
 .inc-time-chip:hover { background: var(--surf); }
 .inc-time-chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
 .inc-time-chip[aria-pressed="true"] small, .inc-time-chip[aria-pressed="true"] b { color: rgba(255,255,255,.85); }
-.inc-time-tag { position: absolute; right: 72px; bottom: 195px; padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
-.inc-legend { position: absolute; left: 16px; bottom: 126px; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); font-size: 12px; font-weight: 700; color: var(--navy); }
+/* 읽기만 하는 안내 — 누르는 버튼(.inc-time-chip)과 구분되게 회색 바탕에 글자만, hover·커서 없음 */
+.inc-note { margin-top: 2px; padding: 8px 10px; border-radius: 10px; background: var(--surf); display: flex; flex-direction: column; gap: 6px; cursor: default; }
+.inc-note-t { font-size: 10.5px; font-weight: 700; color: var(--cap); letter-spacing: -.2px; }
+.inc-note-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--body); }
+.inc-note-empty { font-size: 11.5px; color: var(--sub); line-height: 1.4; }
 </style>

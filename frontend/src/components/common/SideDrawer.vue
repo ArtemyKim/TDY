@@ -1,4 +1,4 @@
-<!-- 사이드 드로어 — 프로토타입 V.drawer: TDY 로고, 사용자/비회원, 로그인·즐겨찾기·루틴·알림 미리보기, 하단 설정 (폭 300, 슬라이드) (FR-08, FR-09, FR-06) -->
+<!-- 사이드 드로어 — 프로토타입 V.drawer: TDY 로고, 사용자/비회원, 로그인·즐겨찾기·루틴·알림 미리보기, 하단 마이페이지 (폭 300, 슬라이드) (FR-08, FR-09, FR-06) -->
 <script setup>
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -32,10 +32,6 @@ const subText = computed(() =>
 function go(path) {
   ui.closeDrawer()
   router.push(path)
-}
-/** 바로 로그아웃하지 않고 확인 창을 띄운다 (실제 로그아웃은 LogoutConfirm.vue) */
-function logout() {
-  ui.askLogout()
 }
 /** 알림 · 위젯 미리보기: 켜진 루틴이 있어야 들어갈 수 있다 */
 function previewNotification() {
@@ -71,8 +67,8 @@ function previewNotification() {
       <nav class="nav col" style="padding:12px" aria-label="주요 메뉴">
         <button type="button" @click="go('/')"><Icon name="bus" color="#10294E" :size="22" /><span>홈</span></button>
         <button type="button" @click="go('/map')"><Icon name="locate" /><span>지도 · 주변 정류장</span></button>
-        <button v-if="auth.isLoggedIn" type="button" @click="logout"><Icon name="login" /><span>로그아웃</span></button>
-        <button v-else type="button" @click="go('/login')"><Icon name="login" /><span>로그인</span></button>
+        <!-- 로그아웃은 마이페이지 안에만 둔다 (좌측 메뉴에서는 뺐다) -->
+        <button v-if="!auth.isLoggedIn" type="button" @click="go('/login')"><Icon name="login" /><span>로그인</span></button>
         <button type="button" @click="go('/favorites')"><Icon name="star" :on="false" /><span>즐겨찾기</span></button>
         <button type="button" @click="go('/routines')">
           <Icon name="clock" /><span>내 루틴</span>
@@ -84,7 +80,7 @@ function previewNotification() {
       </nav>
       <div style="margin-top:auto;padding:0 24px">
         <button type="button" class="row" style="gap:8px;font-size:14px;font-weight:500;color:var(--body);height:44px" @click="go('/settings')">
-          <Icon name="gear" /><span>설정</span>
+          <Icon name="user" /><span>마이페이지</span>
         </button>
       </div>
     </div>

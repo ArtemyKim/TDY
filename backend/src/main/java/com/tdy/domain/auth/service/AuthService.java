@@ -63,7 +63,9 @@ public class AuthService {
         u.setLoginId(req.loginId());
         u.setPasswordHash(passwordEncoder.encode(req.password()));
         u.setEmail(req.email().trim());
-        u.setNickname(req.nickname().trim());
+        // 닉네임은 더 이상 가입 때 받지 않는다 — 비어 오면 아이디를 쓴다 (메신저 닉네임은 날마다 따로 만든다)
+        String nick = req.nickname() == null ? "" : req.nickname().trim();
+        u.setNickname(nick.isEmpty() ? req.loginId() : nick);
         u.setRole("ROLE_USER");
         u.setAgreeLocation(Boolean.TRUE.equals(req.agreeLocation()));
         userMapper.insert(u);

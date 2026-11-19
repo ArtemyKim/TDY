@@ -20,7 +20,7 @@ v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), �
 | Method | Path | Body | 응답 |
 | --- | --- | --- | --- |
 | GET | `/auth/check-id?loginId=` | | `{ available: true }` 회원가입 "중복 확인" |
-| POST | `/auth/signup` | `{ loginId, password, email, nickname, agreeLocation }` | `201 { accessToken, user }` 가입 즉시 로그인 |
+| POST | `/auth/signup` | `{ loginId, password, email, agreeLocation }` | `201 { accessToken, user }` 가입 즉시 로그인. `nickname` 은 선택(최대 10자) — 회원가입 화면에서는 보내지 않고, 비면 **아이디를 닉네임으로** 넣는다 |
 | POST | `/auth/login` | `{ loginId, password }` | `{ accessToken, user }` 실패 `INVALID_CREDENTIALS` |
 | GET 🔒 | `/auth/me` | | `User` |
 | POST | `/auth/password-reset/request` | `{ loginId, email }` | `204` 메일 서버 없으면 서버 로그에 토큰 출력. 토큰 30분·1회용 |
