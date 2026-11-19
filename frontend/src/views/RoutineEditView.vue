@@ -345,7 +345,7 @@ const placeBtn = (active) => `gap:10px;height:48px;padding:0 14px;text-align:lef
         <span style="font-size:13px;font-weight:700;color:var(--body)">③ 알림 설정</span>
         <div class="field"><label for="rname">루틴 이름</label><input id="rname" ref="nameEl" v-model="f.name" class="inp" placeholder="예: 출근" style="height:48px" autocomplete="off" /></div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
-          <div class="field"><label for="rboard" style="font-size:12px">희망 탑승</label><input id="rboard" v-model="f.boardTime" class="inp num" type="time" style="height:48px;padding:0 10px;font-size:14px" /></div>
+          <div class="field"><label for="rboard" style="font-size:12px">희망 탑승</label><input id="rboard" v-model="f.boardTime" class="inp num" type="time" @click="$event.target.showPicker?.()" style="height:48px;padding:0 10px;font-size:14px" /></div>
           <div class="field"><label for="rwalk" style="font-size:12px">도보 보정</label><div class="row numbox"><input id="rwalk" v-model="f.walkAdjustMin" type="number" min="-60" max="120" /><span style="font-size:12px;color:var(--sub)">±분</span></div></div>
           <div class="field"><label for="rlead" style="font-size:12px">알림 여유시간</label><div class="row numbox"><input id="rlead" v-model="f.notifyMin" type="number" min="0" /><span style="font-size:12px;color:var(--sub)">분</span></div></div>
         </div>
@@ -359,7 +359,7 @@ const placeBtn = (active) => `gap:10px;height:48px;padding:0 14px;text-align:lef
           <div class="col" style="border:1.5px solid var(--line);border-radius:12px;overflow:hidden">
             <div class="row optrow" style="border-bottom:1px solid #E8EDF5">
               <label for="rwidget" class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">위젯 표시 시작</span><span style="font-size:11px;color:var(--sub)">이 시각부터 잠금화면에 도착·좌석 표시</span></label>
-              <input id="rwidget" v-model="f.widgetStartTime" type="time" class="num" style="height:34px;padding:0 8px;border:1.5px solid var(--line);border-radius:8px;font-size:13px;background:#fff" />
+              <input id="rwidget" v-model="f.widgetStartTime" type="time" class="num" @click="$event.target.showPicker?.()" style="height:34px;padding:0 8px;border:1.5px solid var(--line);border-radius:8px;font-size:13px;background:#fff" />
             </div>
             <div class="row optrow" role="button" tabindex="0" style="border-bottom:1px solid #E8EDF5;text-align:left" @click="f.departAlarm = !f.departAlarm">
               <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">출발 알람</span><span style="font-size:11px;color:var(--sub)">알림 시각에 소리·진동</span></span>

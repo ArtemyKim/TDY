@@ -5,5 +5,5 @@ defineEmits(['click'])
 </script>
 
 <template>
-  <button type="button" class="floatbtn" :aria-label="label" :style="btnStyle" @click="$emit('click')"><slot /></button>
+  <button type="button" class="floatbtn" :aria-label="label" :title="label" :style="btnStyle" @click="$emit('click')"><slot /></button>
 </template>

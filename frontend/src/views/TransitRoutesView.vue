@@ -158,4 +158,6 @@ onMounted(async () => {
 
 <style scoped>
 .tt { font-size: 22px; font-weight: 800; letter-spacing: -.4px; }
+/* 경로 하나 = 카드 하나. 흰 바탕 위의 흰 카드라 경계가 안 보여 테두리를 준다 */
+.card { border: 1.5px solid var(--line); }
 </style>

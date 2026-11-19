@@ -91,7 +91,7 @@ const routeLabel = computed(() => {
    3) 앱/탭으로 돌아오면 바로 한 번 확인 */
 const nowMs = ref(Date.now())
 const liveIncidents = computed(() =>
-  map.incidents.filter((i) => {
+  !ui.showIncidents ? [] : map.incidents.filter((i) => {
     const end = i.endsAt ? new Date(i.endsAt).getTime() : NaN
     return (Number.isNaN(end) || end > nowMs.value) && inIncidentTime(i, ui.incidentTime, nowMs.value)
   }),
@@ -283,6 +283,8 @@ let lastLoadCenter = null
 let lastRadius = 500
 const MIN_ZOOM_FOR_STOPS = 13 // 이보다 축소하면 정류장이 너무 많아 숨긴다 (TMAP 줌 13 ≈ 반경 3km)
 const zoomedOut = ref(false)
+const STOP_LABEL_ZOOM = 18 // 이 줌 이상(최대 확대)에서만 정류장 이름을 보여 준다. 그 밖에는 핀만 (추정: TMAP·카카오 최대 줌 19 기준으로 최대와 그 한 단계 아래)
+const stopLabels = ref(false)
 let zoomHintShown = false
 
 /** 화면 범위에 맞춘 조회 반경: 모서리까지 거리의 70%, 300m~3000m 로 제한 */
@@ -294,6 +296,7 @@ function radiusFor(c) {
 async function onMoveEnd(c) {
   map.setCenter(c)
   const zoom = c.zoom ?? 15
+  stopLabels.value = zoom >= STOP_LABEL_ZOOM
   // 너무 축소하면 정류장 조회를 멈추고 핀을 숨긴다 (확대하면 다시 표시)
   zoomedOut.value = zoom < MIN_ZOOM_FOR_STOPS
   if (zoomedOut.value) {
@@ -468,6 +471,7 @@ onBeforeUnmount(() => {
         :stops="ui.showStops && !zoomedOut ? map.stops : []"
         :stations="map.stations"
         :selected-stop-id="map.selectedStopId"
+        :stop-labels="stopLabels"
         :buses="buses"
         :me="map.me"
         :path="path"
@@ -501,26 +505,27 @@ onBeforeUnmount(() => {
     <!-- 지도 타일 연하게 (라벨은 타일에 구워져 있어 숨길 수 없으므로 채도만 낮춤). 켜져 있으면 primary 테두리 -->
     <!-- 루틴·스케줄러 일정 경로 표시/숨기기 (전체) — 루틴별 on/off 는 내 루틴 화면. 그릴 루틴·일정이 없으면 버튼도 없다 -->
     <FloatButton v-if="showRoutineFab" :label="ui.showRoutines ? '루틴·일정 경로 숨기기' : '루틴·일정 경로 표시'" :btn-style="'position:absolute;right:16px;bottom:294px;' + (ui.showRoutines ? '' : 'opacity:.55')" @click="ui.toggleRoutines()"><Icon name="routeMap" /></FloatButton>
-    <!-- 이례상황 종류별로 보기: 켜면 집회·시위/행사·통제/사고/공사 를 다른 색으로, 왼쪽에 범례 -->
-    <FloatButton :label="ui.incidentColors ? '이례상황 한 색으로 보기' : '이례상황 종류별로 보기'" :btn-style="'position:absolute;right:16px;bottom:calc(350px - var(--fab-shift));' + (ui.incidentColors ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentColors()">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="9" r="5" fill="#C8464E" opacity=".85"/><circle cx="15" cy="9" r="5" fill="#E8892B" opacity=".85"/><circle cx="11.5" cy="15" r="5" fill="#7B4FBF" opacity=".85"/></svg>
-    </FloatButton>
-    <div v-if="legendGroups.length" class="inc-legend" aria-label="이례상황 종류별 색">
+    <!-- 종류별 색 범례 (설정 패널이 열려 있으면 자리가 겹쳐 숨긴다) -->
+    <div v-if="legendGroups.length && !ui.incidentTimeOpen" class="inc-legend" aria-label="이례상황 종류별 색">
       <span v-for="g in legendGroups" :key="g.key" class="row" style="gap:6px"><span class="dot8" :style="`background:${g.color}`"></span>{{ g.label }}</span>
     </div>
-    <!-- 이례상황 시간대 필터: 버튼을 누르면 왼쪽에 칩(전체/지금/오전/오후/저녁·밤). 전체가 아니면 버튼에 primary 테두리 + 현재 필터 글자 -->
-    <FloatButton :label="'이례상황 시간대 필터' + (incidentTimeActive ? ' · ' + incidentTimeLabel(ui.incidentTime) : '')" :btn-style="'position:absolute;right:16px;bottom:calc(406px - var(--fab-shift));' + (incidentTimeActive || ui.incidentTimeOpen ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentTimeOpen()">
-      <Icon name="clock" :color="incidentTimeActive ? '#4472B8' : '#10294E'" />
+    <!-- 이례상황 설정 (버튼 하나): 누르면 왼쪽에 패널 — 지도에 표시 on/off · 종류별 색 구분 · 시간대(전체/지금/오전/오후/저녁·밤).
+         꺼져 있으면 버튼이 흐리고, 색 구분이나 시간대 필터가 걸려 있으면 primary 테두리 + 현재 시간대 글자 -->
+    <FloatButton :label="'이례상황 표시 설정' + (!ui.showIncidents ? ' · 꺼짐' : incidentTimeActive ? ' · ' + incidentTimeLabel(ui.incidentTime) : '')" :btn-style="'position:absolute;right:16px;bottom:calc(350px - var(--fab-shift));' + (!ui.showIncidents ? 'opacity:.55;' : '') + (ui.incidentTimeOpen || (ui.showIncidents && (ui.incidentColors || incidentTimeActive)) ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentTimeOpen()">
+      <Icon name="warn" :color="ui.showIncidents && incidentTimeActive ? '#4472B8' : '#10294E'" />
     </FloatButton>
-    <span v-if="incidentTimeActive && !ui.incidentTimeOpen" class="inc-time-tag num">{{ incidentTimeLabel(ui.incidentTime) }}</span>
-    <div v-if="ui.incidentTimeOpen" class="inc-time" role="group" aria-label="이례상황 시간대">
-      <span class="inc-time-title">이례상황 시간대</span>
-      <button v-for="t in INCIDENT_TIMES" :key="t.key" type="button" class="inc-time-chip" :aria-pressed="ui.incidentTime === t.key" @click="ui.setIncidentTime(t.key); ui.toggleIncidentTimeOpen()">
+    <span v-if="ui.showIncidents && incidentTimeActive && !ui.incidentTimeOpen" class="inc-time-tag num">{{ incidentTimeLabel(ui.incidentTime) }}</span>
+    <div v-if="ui.incidentTimeOpen" class="inc-time" role="group" aria-label="이례상황 표시 설정">
+      <span class="inc-time-title">이례상황</span>
+      <button type="button" class="inc-time-chip" :aria-pressed="ui.showIncidents" @click="ui.toggleIncidents()"><span>지도에 표시</span><b>{{ ui.showIncidents ? '켜짐' : '꺼짐' }}</b></button>
+      <button v-if="ui.showIncidents" type="button" class="inc-time-chip" :aria-pressed="ui.incidentColors" @click="ui.toggleIncidentColors()"><span>종류별 색 구분</span><b>{{ ui.incidentColors ? '켜짐' : '꺼짐' }}</b></button>
+      <span v-if="ui.showIncidents" class="inc-time-title">시간대</span>
+      <button v-for="t in ui.showIncidents ? INCIDENT_TIMES : []" :key="t.key" type="button" class="inc-time-chip" :aria-pressed="ui.incidentTime === t.key" @click="ui.setIncidentTime(t.key); ui.toggleIncidentTimeOpen()">
         <span>{{ t.label }}<small v-if="t.hint"> {{ t.hint }}</small></span><b class="num">{{ incidentTimeCounts[t.key] }}</b>
       </button>
     </div>
     <!-- 정류장 근처 화장실 표시/숨김. 켜져 있으면 primary 테두리 -->
-    <FloatButton :label="ui.showToilets ? '화장실 숨기기' : '정류장 근처 화장실 표시'" :btn-style="'position:absolute;right:16px;bottom:462px;' + (ui.showToilets ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleToilets()"><Icon name="toilet" :color="ui.showToilets ? '#4472B8' : '#10294E'" /></FloatButton>
+    <FloatButton :label="ui.showToilets ? '화장실 숨기기' : '정류장 근처 화장실 표시'" :btn-style="'position:absolute;right:16px;bottom:calc(406px - var(--fab-shift));' + (ui.showToilets ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleToilets()"><Icon name="toilet" :color="ui.showToilets ? '#4472B8' : '#10294E'" /></FloatButton>
     <FloatButton :label="ui.dimMap ? '지도 원래대로' : '지도 연하게'" :btn-style="'position:absolute;right:16px;bottom:126px;' + (ui.dimMap ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleDimMap()"><Icon name="mapDim" /></FloatButton>
 
     <!-- 하단 시트: 접힘 = 정류장 이름·번호·노선 유형 칩 / 펼침 = 대표 버스 카드 + 정류장 상세 보기 -->
@@ -606,7 +611,7 @@ onBeforeUnmount(() => {
 .tile { border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
 .big { font-size: 26px; font-weight: 800; line-height: 1.1; }
 .big small { font-size: 13px; font-weight: 500; margin-left: 2px; }
-.inc-time { position: absolute; right: 72px; bottom: calc(408px - var(--fab-shift)); width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
+.inc-time { position: absolute; right: 72px; bottom: calc(352px - var(--fab-shift)); width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
 .inc-time-title { font-size: 11px; font-weight: 700; color: var(--cap); padding: 2px 6px 4px; }
 .inc-time-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--navy); text-align: left; }
 .inc-time-chip small { font-size: 10px; font-weight: 500; color: var(--cap); }
@@ -614,6 +619,6 @@ onBeforeUnmount(() => {
 .inc-time-chip:hover { background: var(--surf); }
 .inc-time-chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
 .inc-time-chip[aria-pressed="true"] small, .inc-time-chip[aria-pressed="true"] b { color: rgba(255,255,255,.85); }
-.inc-time-tag { position: absolute; right: 72px; bottom: calc(420px - var(--fab-shift)); padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
+.inc-time-tag { position: absolute; right: 72px; bottom: calc(364px - var(--fab-shift)); padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
 .inc-legend { position: absolute; right: 72px; bottom: calc(352px - var(--fab-shift)); display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); font-size: 12px; font-weight: 700; color: var(--navy); }
 </style>

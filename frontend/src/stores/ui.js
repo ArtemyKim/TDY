@@ -17,6 +17,8 @@ export const useUiStore = defineStore('ui', {
     dimMap: (() => { try { return localStorage.getItem('tdy.dimMap') === '1' } catch (e) { return false } })(),
     /** 지도 메인에 "항상 표시" 루틴 경로와 스케줄러 일정 경로를 그릴지 (전체 on/off, 브라우저에 기억) */
     showRoutines: (() => { try { return localStorage.getItem('tdy.showRoutines') !== '0' } catch (e) { return true } })(),
+    /** 지도에 이례상황(마커·범위)을 그릴지. 브라우저에 기억 */
+    showIncidents: (() => { try { return localStorage.getItem('tdy.showIncidents') !== '0' } catch (e) { return true } })(),
     /** 지도 이례상황을 종류별 색(집회·시위/행사·통제/사고/공사)으로 구분해 그릴지. 끄면 전부 빨강. 브라우저에 기억 */
     incidentColors: (() => { try { return localStorage.getItem('tdy.incidentColors') === '1' } catch (e) { return false } })(),
     /**
@@ -25,7 +27,7 @@ export const useUiStore = defineStore('ui', {
      * 다음 날에도 오후 집회(SPATIC)가 전부 숨겨져 "집회가 안 뜬다" 로 보였다. 예전에 저장된 값은 지운다.
      */
     incidentTime: (() => { try { localStorage.removeItem('tdy.incidentTime') } catch (e) { /* ignore */ } return 'all' })(),
-    /** 시간대 필터 칩 패널 열림 (세션 동안만) */
+    /** 이례상황 설정 패널(표시 on/off · 종류별 색 · 시간대) 열림 (세션 동안만) */
     incidentTimeOpen: false,
     // 지도 메인 하단 시트 펼침 여부 (세션 동안만 유지, 저장 안 함)
     sheetExpanded: false,
@@ -55,6 +57,10 @@ export const useUiStore = defineStore('ui', {
     toggleDimMap() {
       this.dimMap = !this.dimMap
       try { localStorage.setItem('tdy.dimMap', this.dimMap ? '1' : '0') } catch (e) { /* ignore */ }
+    },
+    toggleIncidents() {
+      this.showIncidents = !this.showIncidents
+      try { localStorage.setItem('tdy.showIncidents', this.showIncidents ? '1' : '0') } catch (e) { /* ignore */ }
     },
     toggleIncidentColors() {
       this.incidentColors = !this.incidentColors

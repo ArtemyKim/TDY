@@ -18,8 +18,7 @@ const incidentRoutineCount = computed(() => (auth.isLoggedIn ? routines.list.fil
 
 /** 상단 메뉴: [경로, 아이콘, 라벨, 활성 판정 접두어들] */
 const items = computed(() => [
-  { to: '/', icon: 'search', label: '검색', match: ['/', '/stops', '/stations', '/place', '/routes'] },
-  { to: '/directions', icon: 'route', label: '길찾기', match: ['/directions', '/transit'] },
+  { to: '/', icon: 'search', label: '검색', match: ['/', '/stops', '/stations', '/place', '/routes', '/directions', '/transit'] }, // 길찾기는 검색 패널의 버튼으로 들어간다
   { to: '/chat', icon: 'chat', label: '메신저', match: ['/chat'] }, // 내 주변 100m 정류장 익명 메신저
   { to: '/routines', icon: 'clock', label: '내 루틴', match: ['/routines', '/notification'], badge: incidentRoutineCount.value },
   { to: '/schedules', icon: 'cal', label: '스케줄러', match: ['/schedules'] },
@@ -87,16 +86,16 @@ function logout() {
 .item.on .lbl { color: var(--primary); }
 .item .avatar { background: var(--surf2); border-radius: 50%; width: 36px; }
 .badge { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
-/* 세로가 짧은 화면 (노트북 + 윈도우 배율 150~200%): 원래 크기는 세로 725px 부터 아래 버튼(설정·로그인)이 잘린다 → 간격을 줄이고, 더 짧으면 글자를 숨긴다
-   (메뉴가 6개로 늘어 기준을 올렸다. 메뉴를 더 늘리면 이 두 기준도 다시 재야 한다) */
-@media (max-height: 730px) {
+/* 세로가 짧은 화면 (노트북 + 윈도우 배율 150~200%): 원래 크기는 세로 650px 부터 아래 버튼(설정·로그인)이 잘린다 → 간격을 줄이고, 더 짧으면 글자를 숨긴다
+   (메뉴 5개 기준으로 잰 값. 메뉴 수를 바꾸면 이 두 기준도 다시 재야 한다 — 메뉴 하나에 71px, 좁힌 상태 55px) */
+@media (max-height: 655px) {
   .rail { gap: 6px; padding: 10px 10px 8px; }
   .brand { padding: 2px 0 8px; }
   .brand-t small { display: none; }
   .item { gap: 2px; padding: 4px 2px 3px; }
   .item .ic { height: 30px; }
 }
-@media (max-height: 570px) {
+@media (max-height: 512px) {
   .brand-t, .item .lbl { display: none; }
 }
 </style>

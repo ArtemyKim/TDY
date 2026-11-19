@@ -57,6 +57,12 @@ const groups = computed(() => {
   if (stations.length) g.push({ title: '지하철역', rows: stations })
   return g
 })
+/** 결과 종류 탭 — '' = 전체. 고른 종류가 새 결과에 없으면 전체로 보여 준다 */
+const tab = ref('')
+const shownGroups = computed(() => {
+  const g = groups.value.filter((x) => x.title === tab.value)
+  return g.length ? g : groups.value
+})
 const recentRows = computed(() =>
   search.recent.map((r) => ({ kind: r.targetType, badge: r.targetType === 'ROUTE' ? r.name.split('번')[0] : { STOP: '정류장', STATION: '지하철', PLACE: '장소' }[r.targetType] || '검색', badgeClass: r.targetType === 'ROUTE' ? 'blue' : '', name: r.name, sub: r.sub || '', data: r, recent: true })),
 )
@@ -130,7 +136,7 @@ onMounted(() => {
       <div class="box">
         <Icon name="search" color="#4472B8" />
         <!-- v-model 은 한글 조합이 끝나야 값이 바뀌어 마지막 글자가 검색에서 빠진다 → input 이벤트로 바로 받는다 -->
-        <input ref="inputEl" :value="q" type="search" @input="q = $event.target.value" placeholder="장소, 버스 정류장, 노선 번호 검색" autocomplete="off" @keydown.enter="groups[0] && open(groups[0].rows[0])" />
+        <input ref="inputEl" :value="q" type="search" @input="q = $event.target.value" placeholder="장소, 버스 정류장, 노선 번호 검색" autocomplete="off" @keydown.enter="shownGroups[0] && open(shownGroups[0].rows[0])" />
         <button v-if="q" type="button" class="x" aria-label="검색어 지우기" @click="clear"><Icon name="x" /></button>
       </div>
       <button type="button" class="dirbtn" title="길찾기" @click="router.push('/directions')"><Icon name="route" color="#fff" /><span>길찾기</span></button>
@@ -151,7 +157,12 @@ onMounted(() => {
       <template v-if="q.trim()">
         <div v-if="searching && !groups.length" class="empty">검색 중…</div>
         <div v-else-if="!groups.length" class="empty">'{{ q.trim() }}' 검색 결과가 없어요</div>
-        <section v-for="g in groups" :key="g.title" class="sec">
+        <!-- 종류별로 따로 보기: 장소가 많아도 버스·정류장을 스크롤 없이 찾게 -->
+        <div v-if="groups.length > 1" class="tabs" role="tablist" aria-label="검색 결과 종류">
+          <button type="button" class="tab" role="tab" :aria-selected="shownGroups.length > 1" @click="tab = ''">전체</button>
+          <button v-for="g in groups" :key="g.title" type="button" class="tab" role="tab" :aria-selected="shownGroups.length === 1 && shownGroups[0].title === g.title" @click="tab = g.title">{{ g.title }} <small>{{ g.rows.length }}</small></button>
+        </div>
+        <section v-for="g in shownGroups" :key="g.title" class="sec">
           <h3>{{ g.title }} <small>{{ g.rows.length }}</small></h3>
           <SearchRow v-for="(r, i) in g.rows" :key="i" :badge="r.badge" :badge-class="r.badgeClass || ''" :name="r.name" :sub="r.sub" :chat="r.kind === 'STOP'" @click="open(r)" @chat="openChat(r)" />
         </section>
@@ -187,6 +198,11 @@ onMounted(() => {
 .dirbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 56px; height: 48px; border-radius: 10px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 700; }
 .dirbtn :deep(svg) { width: 18px; height: 18px; }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 24px; }
+.tabs { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 0 8px; background: #fff; }
+.tab { height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line); font-size: 13px; font-weight: 700; color: var(--body); }
+.tab small { font-weight: 700; color: var(--primary); }
+.tab[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tab[aria-selected="true"] small { color: #fff; }
 .sec { padding-top: 18px; }
 .sec h3 { font-size: 13px; font-weight: 800; color: var(--navy); margin: 0 0 4px; }
 .sec h3 small { color: var(--primary); font-weight: 700; margin-left: 4px; }

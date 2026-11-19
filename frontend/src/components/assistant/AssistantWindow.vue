@@ -181,8 +181,8 @@ watch(() => [store.log.length, store.busy, store.thinking], async () => {
       </div>
       <!-- 머리줄 오른쪽: 메뉴 다시 띄우기 (대화 지우기는 창 닫기로) -->
       <div class="as-tools">
-        <button type="button" class="as-tool" title="메뉴" aria-label="메뉴" @click="store.menu()">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>
+        <button type="button" class="as-tool" title="처음으로" aria-label="처음으로" @click="store.menu()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5" /><path d="M6 10v10h4.5v-5.5h3V20H18V10" /></svg>
         </button>
       </div>
     </header>
