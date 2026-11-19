@@ -13,8 +13,6 @@ export const useUiStore = defineStore('ui', {
     showStops: (() => { try { return localStorage.getItem('tdy.showStops') !== '0' } catch (e) { return true } })(),
     // 지도에 정류장 근처 화장실 표시 여부 — 기본은 꺼짐(정류장 핀과 겹쳐 복잡해지지 않게). 브라우저에 기억
     showToilets: (() => { try { return localStorage.getItem('tdy.showToilets') === '1' } catch (e) { return false } })(),
-    // 지도 타일 연하게 (라벨은 타일에 구워져 있어 숨길 수 없으므로 채도만 낮춘다). 브라우저에 기억
-    dimMap: (() => { try { return localStorage.getItem('tdy.dimMap') === '1' } catch (e) { return false } })(),
     /** 지도 메인에 "항상 표시" 루틴 경로와 스케줄러 일정 경로를 그릴지 (전체 on/off, 브라우저에 기억) */
     showRoutines: (() => { try { return localStorage.getItem('tdy.showRoutines') !== '0' } catch (e) { return true } })(),
     /** 지도에 이례상황(마커·범위)을 그릴지. 브라우저에 기억 */
@@ -53,10 +51,6 @@ export const useUiStore = defineStore('ui', {
     toggleRoutines() {
       this.showRoutines = !this.showRoutines
       try { localStorage.setItem('tdy.showRoutines', this.showRoutines ? '1' : '0') } catch (e) { /* ignore */ }
-    },
-    toggleDimMap() {
-      this.dimMap = !this.dimMap
-      try { localStorage.setItem('tdy.dimMap', this.dimMap ? '1' : '0') } catch (e) { /* ignore */ }
     },
     toggleIncidents() {
       this.showIncidents = !this.showIncidents

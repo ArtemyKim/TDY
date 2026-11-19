@@ -18,3 +18,16 @@ const style = computed(() => (props.size ? `font-size:${props.size}px;padding:3p
 <template>
   <span class="badge" :class="[cls, { dim }]" :style="style">{{ text }}</span>
 </template>
+
+<style scoped>
+/* 번호가 길어도 줄바꿈하지 않는다 — "2200-1"(6글자)까지 한 줄에 들어가게 글자 자리를 6글자 폭으로 고정해
+   모든 노선 배지가 같은 크기의 직사각형이 된다. 좌우 여백은 기존 값을 그대로 쓰려고 content-box 로 둔다 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: content-box;
+  min-width: 6ch;
+  white-space: nowrap;
+}
+</style>

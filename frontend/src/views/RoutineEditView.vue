@@ -1,6 +1,8 @@
-<!-- 루틴 등록·수정 (v3) — 장소 → 장소 + 카카오 경로 선택.
-     ① 출발·도착 장소(장소 검색 패널)  ② "경로 찾기" → 후보 경로 목록(버스 시작 먼저, 지하철 시작은 구분선 아래 "임시"): 경로 체크 + 버스 구간의 탈 노선 체크
-     ③ 이름·희망 탑승 시각·도보 보정(±분)·알림 여유·예상 알림(/routines/preview)·요일·위젯/알람 토글
+<!-- 루틴 등록·수정 (v3) — 장소 → 장소 + 카카오 경로 선택. **한 화면에 한 단계만** 보여 주는 3단계 화면 (스크롤 대신 [다음]).
+     ① 출발·도착 — 칸에 바로 검색어를 치면 아래에 결과(장소·정류장·역). 둘 다 정해져야 [다음]
+     ② 탈 노선 — [다음]을 누를 때 경로를 찾아 후보 목록(버스 시작 먼저, 지하철 시작은 구분선 아래 "임시"): 경로 체크 + 버스 구간의 탈 노선 체크
+     ③ 이름·희망 탑승 시각 + 도보 보정(±분)·알림 여유·예상 알림(/routines/preview)·요일·위젯/알람 토글 → 저장
+     머리에 진행 표시(1/3·2/3·3/3), ← 는 앞 단계로(1단계에서는 목록으로), 수정은 ③부터 연다
      체크한 경로의 버스 구간에는 "+ 노선 추가"(같은 승·하차 정류장을 지나는 다른 노선, /routes/candidates/legs)로 노선을 더 넣을 수 있다 — 형상은 원래 선 하나.
      저장 시 선택 경로를 스냅샷(itinerary 복사본 + selectedRouteIds)으로 보낸다. 장소를 바꾸면 경로를 다시 찾아야 한다 (FR-06, FR-07, API.md §9) -->
 <script setup>
@@ -30,6 +32,9 @@ const { toast } = useToast()
 
 const editId = computed(() => (route.params.id ? String(route.params.id) : null))
 const edit = computed(() => !!editId.value)
+
+/** 지금 보고 있는 단계 — ① 출발·도착 ② 탈 노선 ③ 이름·탑승 시각·알림 설정 */
+const step = ref(1)
 
 /** 폼 상태 (RoutineInput) */
 const f = ref({
@@ -65,6 +70,19 @@ const stale = computed(() => !!placeKey.value && candKey.value !== placeKey.valu
 const busStart = computed(() => candidates.value.filter((it) => it.firstMode !== 'SUBWAY'))
 const subwayStart = computed(() => candidates.value.filter((it) => it.firstMode === 'SUBWAY'))
 const chosenList = computed(() => [...chosen.value.values()])
+/** ③ 요약 줄에 보여 줄 "고른 노선 번호" (1004 · 7770) */
+const pickedNumbers = computed(() => {
+  const out = []
+  for (const c of chosenList.value) {
+    ;(c.itinerary.legs || []).forEach((l, i) => {
+      const sel = (c.selectedRouteIds[String(i)] || []).map(String)
+      ;(l.routes || []).forEach((r) => {
+        if (sel.includes(String(r.routeId)) && !out.includes(r.number)) out.push(r.number)
+      })
+    })
+  }
+  return out
+})
 
 /* ---------- ② 경로 찾기 ---------- */
 async function findCandidates() {
@@ -175,13 +193,47 @@ watch(
   },
 )
 
-/* ---------- ① 장소 선택 ---------- */
-function openPick(which) {
-  pickPlace.value = pickPlace.value === which ? null : which
+/* ---------- ① 장소 입력 — 칸에 바로 검색어를 치면 아래에 결과가 뜬다 ("출발 선택" 단계 없이) ---------- */
+const pickQuery = ref('')
+function focusPick(which) {
+  if (pickPlace.value === which) return
+  pickPlace.value = which
+  pickQuery.value = ''
 }
 function onPickPlace(p) {
   f.value[pickPlace.value] = p
   pickPlace.value = null
+  pickQuery.value = ''
+}
+
+/* ---------- 단계 이동 — 한 화면에 한 단계만 ---------- */
+async function goNext() {
+  if (step.value === 1) {
+    if (!f.value.from || !f.value.to) return toast('출발·도착을 모두 골라 주세요')
+    // 이미 찾아 둔 후보가 그대로면 다시 찾지 않는다 (루틴 수정에서 저장된 경로·선택이 지워지지 않게)
+    if (stale.value || !candidates.value.length) {
+      await findCandidates()
+      if (!candidates.value.length) return
+    }
+    pickPlace.value = null
+    step.value = 2
+    return
+  }
+  if (step.value === 2) {
+    if (!chosenList.value.length) return toast('탈 노선을 하나 이상 골라 주세요')
+    step.value = 3
+  }
+}
+function goBack() {
+  if (step.value > 1) {
+    step.value -= 1
+    return
+  }
+  router.push('/routines')
+}
+function onSubmit() {
+  if (step.value === 3) save()
+  else goNext()
 }
 function swapPlaces() {
   const a = f.value.from
@@ -272,42 +324,55 @@ onMounted(async () => {
     candKey.value = placeKey.value
     candSource.value = '저장된 경로'
     chosen.value = new Map(snaps.map((it) => [it.itinerary.id, { itinerary: JSON.parse(JSON.stringify(it.itinerary)), selectedRouteIds: { ...(it.selectedRouteIds || {}) } }]))
+    // 수정은 장소·노선이 이미 정해져 있으니 마지막 단계부터 연다 (← 로 앞 단계로 갈 수 있다)
+    if (chosen.value.size) step.value = 3
   }
 })
-const placeBtn = (active) => `gap:10px;height:48px;padding:0 14px;text-align:left;background:${active ? '#F7F7F7' : '#fff'}`
 </script>
 
 <template>
   <div class="scr">
     <div class="hdr" style="padding-bottom:8px">
-      <button class="iconbtn" aria-label="뒤로 가기" @click="router.push('/routines')"><Icon name="back" /></button>
+      <button class="iconbtn" aria-label="뒤로 가기" @click="goBack"><Icon name="back" /></button>
       <h1>{{ edit ? '루틴 수정' : '루틴 추가' }}</h1>
       <button v-if="edit" type="button" style="margin-left:auto;font-size:13px;font-weight:700;color:var(--navy);background:var(--warn-soft);padding:8px;border-radius:6px" @click="remove">삭제</button>
     </div>
-    <form class="scroll col" style="gap:14px;padding:6px 20px 8px" @submit.prevent="save">
-      <!-- ① 장소 -->
-      <div class="field">
-        <span class="row" style="justify-content:space-between"><span style="font-size:13px;font-weight:700;color:var(--body)">① 어디서 어디로</span><button type="button" style="font-size:12px;color:var(--primary);font-weight:700" @click="swapPlaces">↕ 바꾸기</button></span>
+    <!-- 진행 표시 — 지금 몇 번째 단계인지 (1/3 · 2/3 · 3/3) -->
+    <div class="row steps3" aria-label="진행 단계">
+      <span class="num sno">{{ step }} / 3</span>
+      <span v-for="n in 3" :key="n" class="sbar" :class="{ on: step >= n }"></span>
+    </div>
+    <form class="scroll col" style="gap:14px;padding:6px 20px 8px" @submit.prevent="onSubmit">
+      <!-- 2·3단계 머리: 앞 단계에서 정한 것 (시안의 요약 줄) -->
+      <div v-if="step > 1" class="row sum">
+        <span class="dot8" style="background:#4472B8;flex-shrink:0"></span><span class="ellipsis">{{ f.from?.name }}</span>
+        <Icon name="arrow" />
+        <span class="dot8" style="background:#FFBE87;flex-shrink:0"></span><span class="ellipsis">{{ f.to?.name }}</span>
+        <span v-if="step === 3 && pickedNumbers.length" class="num snum">· {{ pickedNumbers.join(' · ') }}</span>
+      </div>
+      <!-- ① 출발·도착 — 칸에 바로 입력하면 아래에 결과가 뜬다 -->
+      <div v-if="step === 1" class="field">
+        <span class="row" style="justify-content:space-between"><span class="qtitle">어디서 어디로 가세요?</span><button type="button" style="font-size:12px;color:var(--primary);font-weight:700" @click="swapPlaces">↕ 바꾸기</button></span>
         <div class="col" style="border:1.5px solid var(--line);border-radius:12px;overflow:hidden">
-          <button type="button" class="row" :style="placeBtn(pickPlace === 'from') + ';border-bottom:1px solid #E8EDF5'" @click="openPick('from')">
-            <span class="dot8" style="background:#4472B8"></span><span style="font-size:12px;color:var(--sub);width:36px;flex-shrink:0">출발</span>
-            <span class="ellipsis" style="flex:1;font-size:15px;font-weight:700" :style="f.from ? '' : 'color:#66769A;font-weight:500'">{{ f.from?.name || '출발 장소 선택 (집 등)' }}</span><Icon name="chev" />
-          </button>
-          <button type="button" class="row" :style="placeBtn(pickPlace === 'to')" @click="openPick('to')">
-            <span class="dot8" style="background:#FFBE87"></span><span style="font-size:12px;color:var(--sub);width:36px;flex-shrink:0">도착</span>
-            <span class="ellipsis" style="flex:1;font-size:15px;font-weight:700" :style="f.to ? '' : 'color:#66769A;font-weight:500'">{{ f.to?.name || '도착 장소 선택 (회사 등)' }}</span><Icon name="chev" />
-          </button>
+          <div class="row placerow" :class="{ on: pickPlace === 'from' }" style="border-bottom:1px solid #E8EDF5">
+            <span class="dot8" style="background:#4472B8;flex-shrink:0"></span><span class="plabel">출발</span>
+            <input :value="pickPlace === 'from' ? pickQuery : f.from?.name || ''" placeholder="출발 장소 · 정류장 · 역 검색" autocomplete="off" @focus="focusPick('from')" @input="pickQuery = $event.target.value" />
+            <Icon v-if="f.from && pickPlace !== 'from'" name="check" color="#4472B8" :size="16" />
+          </div>
+          <div class="row placerow" :class="{ on: pickPlace === 'to' }">
+            <span class="dot8" style="background:#FFBE87;flex-shrink:0"></span><span class="plabel">도착</span>
+            <input :value="pickPlace === 'to' ? pickQuery : f.to?.name || ''" placeholder="도착 장소 · 정류장 · 역 검색" autocomplete="off" @focus="focusPick('to')" @input="pickQuery = $event.target.value" />
+            <Icon v-if="f.to && pickPlace !== 'to'" name="check" color="#4472B8" :size="16" />
+          </div>
         </div>
-        <PlacePickerSheet v-if="pickPlace" :which="pickPlace" :current="f[pickPlace]" @select="onPickPlace" />
-        <button type="button" class="btn p" style="height:46px;border-radius:12px;font-size:14px" :disabled="candLoading || !f.from || !f.to" @click="findCandidates">
-          {{ candLoading ? '경로를 찾는 중…' : stale || candidates.length ? '경로 찾기' : '② 경로 찾기' }}
-        </button>
+        <PlacePickerSheet v-if="pickPlace" :which="pickPlace" :current="f[pickPlace]" :query="pickQuery" @select="onPickPlace" />
       </div>
 
-      <!-- ② 후보 경로 -->
-      <div v-if="candidates.length && !stale" class="field" style="gap:8px">
+      <!-- ② 탈 노선 고르기 -->
+      <div v-else-if="step === 2 && candidates.length" class="field" style="gap:8px">
+        <span class="qtitle">어떤 버스를 타세요?</span>
         <span class="row" style="justify-content:space-between">
-          <span style="font-size:13px;font-weight:700;color:var(--body)">② 늘 타는 경로 선택 <span style="font-weight:400;color:var(--sub)">· 여러 개 가능</span></span>
+          <span style="font-size:13px;font-weight:700;color:var(--body)">늘 타는 경로 <span style="font-weight:400;color:var(--sub)">· 여러 개 가능</span></span>
           <span style="font-size:11px;color:var(--cap)">{{ chosenList.length }}개 선택 · {{ candSource === 'KAKAO' ? '카카오맵' : candSource }}</span>
         </span>
         <p style="font-size:12px;color:var(--sub);line-height:1.5;margin:0">버스 구간에 노선이 여러 개면 <b>타고 싶은 노선</b>을 눌러 고르세요. 실제로는 그중 먼저 오는 버스로 알려드려요.</p>
@@ -338,11 +403,10 @@ const placeBtn = (active) => `gap:10px;height:48px;padding:0 14px;text-align:lef
           </div>
         </template>
       </div>
-      <div v-else-if="stale && candidates.length" style="padding:14px;border-radius:12px;background:var(--surf);font-size:13px;color:var(--sub);line-height:1.5">장소가 바뀌었어요. 위의 "경로 찾기"를 눌러 주세요.</div>
 
-      <!-- ③ 설정 -->
-      <template v-if="chosenList.length">
-        <span style="font-size:13px;font-weight:700;color:var(--body)">③ 알림 설정</span>
+      <!-- ③ 루틴 이름 · 탑승 시각 + 알림 설정 -->
+      <template v-else-if="step === 3">
+        <span class="qtitle">루틴 이름과<br />탑승 시간을 정해주세요</span>
         <div class="field"><label for="rname">루틴 이름</label><input id="rname" ref="nameEl" v-model="f.name" class="inp" placeholder="예: 출근" style="height:48px" autocomplete="off" /></div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
           <div class="field"><label for="rboard" style="font-size:12px">희망 탑승</label><input id="rboard" v-model="f.boardTime" class="inp num" type="time" @click="$event.target.showPicker?.()" style="height:48px;padding:0 10px;font-size:14px" /></div>
@@ -385,9 +449,11 @@ const placeBtn = (active) => `gap:10px;height:48px;padding:0 14px;text-align:lef
         </div>
       </template>
     </form>
-    <div style="flex-shrink:0;display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 20px calc(24px + var(--safe-bottom));border-top:1px solid var(--surf)">
-      <button type="button" class="btn s" @click="router.push('/routines')">취소</button>
-      <button type="button" class="btn p" :disabled="saving || !chosenList.length" @click="save">{{ saving ? '저장 중…' : edit ? '변경 저장' : '루틴 저장' }}</button>
+    <!-- 버튼은 화면 하단 고정 — 단계마다 하나씩 -->
+    <div style="flex-shrink:0;padding:12px 20px calc(24px + var(--safe-bottom));border-top:1px solid var(--surf)">
+      <button v-if="step === 1" type="button" class="btn p" :disabled="!f.from || !f.to || candLoading" @click="goNext">{{ candLoading ? '경로를 찾는 중…' : '다음' }}</button>
+      <button v-else-if="step === 2" type="button" class="btn p" :disabled="!chosenList.length" @click="goNext">다음</button>
+      <button v-else type="button" class="btn p" :disabled="saving || !chosenList.length" @click="save">{{ saving ? '저장 중…' : edit ? '변경 저장' : '저장' }}</button>
     </div>
   </div>
 </template>
@@ -398,4 +464,22 @@ const placeBtn = (active) => `gap:10px;height:48px;padding:0 14px;text-align:lef
 .optrow { justify-content: space-between; gap: 12px; height: 48px; padding: 0 14px; cursor: pointer; }
 .cand { padding: 12px 14px; gap: 6px; border: 1.5px solid transparent; }
 .cand.on { border-color: var(--primary); background: #F7FAFF; }
+/* 아직 조건이 안 찬 [다음] 은 회색 (누를 수 있는지 한눈에) */
+.btn.p:disabled { background: var(--surf2); color: var(--cap); }
+/* 진행 표시 (1/3 · 2/3 · 3/3) */
+.steps3 { gap: 8px; padding: 0 20px 10px; }
+.sno { font-size: 12px; font-weight: 800; color: var(--primary); flex-shrink: 0; }
+.sbar { flex: 1; height: 4px; border-radius: 2px; background: var(--line2); }
+.sbar.on { background: var(--primary); }
+/* 단계마다 맨 위 한 줄 질문 */
+.qtitle { font-size: 19px; font-weight: 800; letter-spacing: -.4px; color: var(--navy); line-height: 1.35; }
+/* 2·3단계 머리의 요약 줄 */
+.sum { gap: 6px; padding: 9px 12px; border-radius: 10px; background: var(--surf); font-size: 13px; font-weight: 700; color: var(--navy); }
+.sum .snum { color: var(--route-red); flex-shrink: 0; }
+/* ① 출발·도착 입력 칸 */
+.placerow { gap: 10px; height: 48px; padding: 0 14px; background: #fff; }
+.placerow.on { background: #F7F7F7; }
+.plabel { font-size: 12px; color: var(--sub); width: 36px; flex-shrink: 0; }
+.placerow input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 15px; font-weight: 700; }
+.placerow input::placeholder { color: #66769A; font-weight: 500; }
 </style>

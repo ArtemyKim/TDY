@@ -135,7 +135,8 @@ h1, h2, h3, p { margin: 0; }
 .steps .st.on span { background: var(--primary); color: #fff; }
 .steps .ln { flex: 1; height: 1.5px; background: var(--line); }
 .srow { display: flex; align-items: center; gap: 12px; height: 56px; border-bottom: 1px solid var(--surf); flex-shrink: 0; }
-.srow .bx { width: 36px; height: 36px; border-radius: 10px; background: var(--surf); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--primary); }
+/* 노선 번호가 "2200-1"(6글자)까지 줄바꿈 없이 한 줄에 들어가도록 가로를 넓힌 직사각형 (정류장·장소 박스도 같은 폭으로 맞춰 왼쪽 줄을 맞춘다) */
+.srow .bx { width: 48px; height: 36px; border-radius: 10px; background: var(--surf); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--primary); white-space: nowrap; }
 .srow .bx.red { background: var(--route-red); color: #fff; }
 .srow .bx.green { background: var(--route-green); color: #fff; }
 .srow .bx.blue { background: var(--route-blue); color: #fff; }
@@ -151,8 +152,6 @@ h1, h2, h3, p { margin: 0; }
 .dot10 { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .dot6 { width: 6px; height: 6px; border-radius: 50%; }
 .errnote { font-size: 12px; color: var(--navy); background: var(--warn-soft); padding: 2px 8px; border-radius: 6px; display: inline-block; font-weight: 500; }
-/* 지도 연하게: 타일(img)만 채도·대비를 낮춘다. HTML 마커는 div 라 선명하게 유지 */
-.tmap-root.tiles-dim img { filter: saturate(.35) contrast(.8) brightness(1.08); }
 /* 지도 드래그가 마우스를 뗀 뒤에도 이어지는 현상 완화: 타일 img 의 브라우저 기본 드래그(고스트 이미지)와 마커 텍스트 선택을 막아 mouseup 이 지도에 전달되게 한다 */
 .tmap-root img { -webkit-user-drag: none; user-drag: none; user-select: none; }
 .tmap-root { user-select: none; -webkit-user-select: none; }

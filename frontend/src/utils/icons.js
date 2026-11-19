@@ -33,9 +33,8 @@ const I = {
   arrow: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#66769A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
   up: (c = '#5A6B86') => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`,
   down: (c = '#5A6B86') => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`,
-  // 지도 연하게 (타일 채도 낮추기): 글자 A 에 사선
+  // 루틴·일정 경로: 두 점을 잇는 꺾인 선
   routeMap: (c = '#10294E') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19c4-1 4-9 8-9s4 8 8 7"/><circle cx="4" cy="19" r="2" fill="${c}"/><circle cx="20" cy="17" r="2" fill="${c}"/></svg>`,
-  mapDim: (c = '#10294E') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 19l6-14 6 14M8.6 13h6.8"/><path d="M3 21L21 3"/></svg>`,
   toilet: (c = '#10294E') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4" stroke="${c}" stroke-width="2"/><text x="12" y="15.6" text-anchor="middle" font-size="8.5" font-weight="800" fill="${c}" font-family="system-ui,sans-serif">WC</text></svg>`,
   minus: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#10294E" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>`,
 }

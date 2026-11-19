@@ -125,8 +125,19 @@ const mapSchedules = computed(() => {
   const today = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
   return schedules.upcoming(today, `${pad2(d.getHours())}:${pad2(d.getMinutes())}`).filter((s) => s.itinerary?.legs?.length)
 })
-/** 오른쪽 "루틴·일정 경로 표시" 버튼을 보일지 — 지도에 그릴 루틴(로그인 + 루틴 있음)이나 일정이 있을 때만 */
-const showRoutineFab = computed(() => (auth.isLoggedIn && routines.list.length > 0) || mapSchedules.value.length > 0)
+/* ---------- 오른쪽 버튼: + (표시 설정) · 내 위치 · 챗봇(App.vue 의 교통 도우미) ----------
+   표시 토글 4개(화장실·이례상황·노선·정류장)는 + 를 눌렀을 때만 왼쪽에 펼쳐진다 */
+const layersOpen = ref(false)
+function toggleLayers() {
+  layersOpen.value = !layersOpen.value
+  // 이례상황 설정 패널과 자리가 겹치므로 한쪽을 열면 다른 쪽은 닫는다
+  if (layersOpen.value && ui.incidentTimeOpen) ui.toggleIncidentTimeOpen()
+}
+/** 이례상황은 켜고 끄는 것 말고 종류별 색·시간대도 고를 수 있어 토글 대신 설정 패널을 연다 */
+function openIncidentSettings() {
+  layersOpen.value = false
+  if (!ui.incidentTimeOpen) ui.toggleIncidentTimeOpen()
+}
 /** 이례상황 종류별 색 (토글이 켜져 있을 때만). 범위(IncidentLayer)와 마커(MapMarkers)가 같은 함수를 쓴다 */
 const incidentColorFn =computed(() => (ui.incidentColors ? (inc) => incidentColor(inc.kind, true) : null))
 /** 범례: 지금 화면에 있는 종류만 */
@@ -368,6 +379,7 @@ function closePopup() {
 function onMapClick() {
   if (popupInc.value && Date.now() - popupOpenedAt > 350) closePopup()
   if (popupToilets.value.length && Date.now() - popupOpenedAt > 350) popupToilets.value = []
+  layersOpen.value = false
 }
 /* 화장실 팝업 — WC 마커를 누르면 그 위치에 묶인 화장실 목록. 이례상황 팝업과 같은 자리라 한쪽을 열면 다른 쪽은 닫는다.
    토글을 끄면 같이 닫는다 */
@@ -462,8 +474,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- --fab-shift: 루틴 경로 버튼이 없을 때(비로그인·루틴 없음) 그 위의 버튼·범례를 한 칸(56px) 내려 빈 자리를 없앤다 -->
-  <div class="scr map" style="padding:0" :style="{ '--fab-shift': showRoutineFab ? '0px' : '56px' }">
+  <div class="scr map" style="padding:0">
     <TmapContainer ref="mapRef" :center="map.center" :zoom="15" @ready="onReady" @moveend="onMoveEnd" @click="onMapClick">
       <MapMarkers
         :map="tmap"
@@ -498,23 +509,35 @@ onBeforeUnmount(() => {
         <Icon name="search" /><span class="ellipsis">노선 번호 · 정류장 · 장소 검색</span>
       </button>
     </div>
-    <FloatButton label="내 위치로 이동" btn-style="position:absolute;right:16px;bottom:238px" @click="locate(false)"><Icon name="locate" /></FloatButton>
-    <!-- 정류장 핀 표시/숨김 (내 위치 버튼 아래). 꺼져 있으면 흐리게 -->
-    <FloatButton :label="ui.showStops ? '정류장 숨기기' : '정류장 표시'" :btn-style="'position:absolute;right:16px;bottom:182px;' + (ui.showStops ? '' : 'opacity:.55')" @click="ui.toggleStops()"><Icon :name="ui.showStops ? 'pinOn' : 'pinOff'" /></FloatButton>
+    <!-- 오른쪽 버튼 3개: + (표시 설정) · 내 위치 · 챗봇(교통 도우미는 App.vue 의 AssistantWindow 가 그린다) -->
+    <FloatButton class="plusfab" :class="{ open: layersOpen }" :label="layersOpen ? '지도 표시 설정 닫기' : '지도 표시 설정'" :btn-style="'position:absolute;right:16px;bottom:182px;z-index:6;' + (layersOpen ? 'background:var(--primary)' : '')" @click="toggleLayers()">
+      <!-- 열면 + 를 45° 돌려 × 로 보이게 한다 -->
+      <Icon name="plus" :color="layersOpen ? '#fff' : '#10294E'" />
+    </FloatButton>
+    <FloatButton label="내 위치로 이동" btn-style="position:absolute;right:16px;bottom:126px" @click="locate(false)"><Icon name="locate" /></FloatButton>
 
-    <!-- 지도 타일 연하게 (라벨은 타일에 구워져 있어 숨길 수 없으므로 채도만 낮춤). 켜져 있으면 primary 테두리 -->
-    <!-- 루틴·스케줄러 일정 경로 표시/숨기기 (전체) — 루틴별 on/off 는 내 루틴 화면. 그릴 루틴·일정이 없으면 버튼도 없다 -->
-    <FloatButton v-if="showRoutineFab" :label="ui.showRoutines ? '루틴·일정 경로 숨기기' : '루틴·일정 경로 표시'" :btn-style="'position:absolute;right:16px;bottom:294px;' + (ui.showRoutines ? '' : 'opacity:.55')" @click="ui.toggleRoutines()"><Icon name="routeMap" /></FloatButton>
+    <!-- + 를 누르면 왼쪽에 펼쳐지는 표시 토글 (위→아래: 화장실 · 이례상황 · 노선 · 정류장). 켜져 있으면 primary 배경 -->
+    <div v-if="layersOpen" class="layerfabs" role="group" aria-label="지도 표시 설정">
+      <button type="button" class="layerfab" :class="{ on: ui.showToilets }" :aria-pressed="ui.showToilets" @click="ui.toggleToilets()">
+        <Icon name="toilet" :size="18" :color="ui.showToilets ? '#fff' : '#10294E'" /><span>화장실</span>
+      </button>
+      <!-- 이례상황은 켜고 끄기 말고 종류별 색·시간대도 고를 수 있어 토글 대신 설정 패널을 연다 -->
+      <button type="button" class="layerfab" :class="{ on: ui.showIncidents }" aria-label="이례상황 표시 설정" @click="openIncidentSettings()">
+        <Icon name="warn" :size="18" :color="ui.showIncidents ? '#fff' : '#10294E'" /><span>이례상황</span>
+      </button>
+      <button type="button" class="layerfab" :class="{ on: ui.showRoutines }" :aria-pressed="ui.showRoutines" @click="ui.toggleRoutines()">
+        <Icon name="routeMap" :size="18" :color="ui.showRoutines ? '#fff' : '#10294E'" /><span>노선</span>
+      </button>
+      <button type="button" class="layerfab" :class="{ on: ui.showStops }" :aria-pressed="ui.showStops" @click="ui.toggleStops()">
+        <Icon :name="ui.showStops ? 'pinOn' : 'pinOff'" :size="18" :color="ui.showStops ? '#fff' : '#10294E'" /><span>정류장</span>
+      </button>
+    </div>
     <!-- 종류별 색 범례 (설정 패널이 열려 있으면 자리가 겹쳐 숨긴다) -->
     <div v-if="legendGroups.length && !ui.incidentTimeOpen" class="inc-legend" aria-label="이례상황 종류별 색">
       <span v-for="g in legendGroups" :key="g.key" class="row" style="gap:6px"><span class="dot8" :style="`background:${g.color}`"></span>{{ g.label }}</span>
     </div>
-    <!-- 이례상황 설정 (버튼 하나): 누르면 왼쪽에 패널 — 지도에 표시 on/off · 종류별 색 구분 · 시간대(전체/지금/오전/오후/저녁·밤).
-         꺼져 있으면 버튼이 흐리고, 색 구분이나 시간대 필터가 걸려 있으면 primary 테두리 + 현재 시간대 글자 -->
-    <FloatButton :label="'이례상황 표시 설정' + (!ui.showIncidents ? ' · 꺼짐' : incidentTimeActive ? ' · ' + incidentTimeLabel(ui.incidentTime) : '')" :btn-style="'position:absolute;right:16px;bottom:calc(350px - var(--fab-shift));' + (!ui.showIncidents ? 'opacity:.55;' : '') + (ui.incidentTimeOpen || (ui.showIncidents && (ui.incidentColors || incidentTimeActive)) ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleIncidentTimeOpen()">
-      <Icon name="warn" :color="ui.showIncidents && incidentTimeActive ? '#4472B8' : '#10294E'" />
-    </FloatButton>
-    <span v-if="ui.showIncidents && incidentTimeActive && !ui.incidentTimeOpen" class="inc-time-tag num">{{ incidentTimeLabel(ui.incidentTime) }}</span>
+    <!-- 이례상황 설정 패널 — + 안의 "이례상황" 을 누르면 열린다. 지도에 표시 on/off · 종류별 색 구분 · 시간대(전체/지금/오전/오후/저녁·밤) -->
+    <span v-if="ui.showIncidents && incidentTimeActive && !ui.incidentTimeOpen && !layersOpen" class="inc-time-tag num">{{ incidentTimeLabel(ui.incidentTime) }}</span>
     <div v-if="ui.incidentTimeOpen" class="inc-time" role="group" aria-label="이례상황 표시 설정">
       <span class="inc-time-title">이례상황</span>
       <button type="button" class="inc-time-chip" :aria-pressed="ui.showIncidents" @click="ui.toggleIncidents()"><span>지도에 표시</span><b>{{ ui.showIncidents ? '켜짐' : '꺼짐' }}</b></button>
@@ -524,9 +547,6 @@ onBeforeUnmount(() => {
         <span>{{ t.label }}<small v-if="t.hint"> {{ t.hint }}</small></span><b class="num">{{ incidentTimeCounts[t.key] }}</b>
       </button>
     </div>
-    <!-- 정류장 근처 화장실 표시/숨김. 켜져 있으면 primary 테두리 -->
-    <FloatButton :label="ui.showToilets ? '화장실 숨기기' : '정류장 근처 화장실 표시'" :btn-style="'position:absolute;right:16px;bottom:calc(406px - var(--fab-shift));' + (ui.showToilets ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleToilets()"><Icon name="toilet" :color="ui.showToilets ? '#4472B8' : '#10294E'" /></FloatButton>
-    <FloatButton :label="ui.dimMap ? '지도 원래대로' : '지도 연하게'" :btn-style="'position:absolute;right:16px;bottom:126px;' + (ui.dimMap ? 'box-shadow:var(--shadow-float),inset 0 0 0 2px var(--primary)' : '')" @click="ui.toggleDimMap()"><Icon name="mapDim" /></FloatButton>
 
     <!-- 하단 시트: 접힘 = 정류장 이름·번호·노선 유형 칩 / 펼침 = 대표 버스 카드 + 정류장 상세 보기 -->
     <div class="mainsheet" :class="{ open: ui.sheetExpanded }">
@@ -611,7 +631,14 @@ onBeforeUnmount(() => {
 .tile { border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
 .big { font-size: 26px; font-weight: 800; line-height: 1.1; }
 .big small { font-size: 13px; font-weight: 500; margin-left: 2px; }
-.inc-time { position: absolute; right: 72px; bottom: calc(352px - var(--fab-shift)); width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
+.plusfab :deep(svg) { transition: transform .18s ease; }
+.plusfab.open :deep(svg) { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .plusfab :deep(svg) { transition: none } }
+/* + 버튼 왼쪽에 펼쳐지는 표시 토글 4개 — 48px 사각형에 아이콘 + 작은 이름 */
+.layerfabs { position: absolute; right: 72px; bottom: 182px; z-index: 6; display: flex; flex-direction: column; gap: 8px; }
+.layerfab { width: 48px; height: 48px; border-radius: 14px; background: #fff; box-shadow: var(--shadow-float); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 9px; font-weight: 700; color: var(--navy); }
+.layerfab.on { background: var(--primary); color: #fff; }
+.inc-time { position: absolute; right: 72px; bottom: 182px; width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
 .inc-time-title { font-size: 11px; font-weight: 700; color: var(--cap); padding: 2px 6px 4px; }
 .inc-time-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--navy); text-align: left; }
 .inc-time-chip small { font-size: 10px; font-weight: 500; color: var(--cap); }
@@ -619,6 +646,6 @@ onBeforeUnmount(() => {
 .inc-time-chip:hover { background: var(--surf); }
 .inc-time-chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
 .inc-time-chip[aria-pressed="true"] small, .inc-time-chip[aria-pressed="true"] b { color: rgba(255,255,255,.85); }
-.inc-time-tag { position: absolute; right: 72px; bottom: calc(364px - var(--fab-shift)); padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
-.inc-legend { position: absolute; right: 72px; bottom: calc(352px - var(--fab-shift)); display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); font-size: 12px; font-weight: 700; color: var(--navy); }
+.inc-time-tag { position: absolute; right: 72px; bottom: 195px; padding: 4px 8px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); pointer-events: none; }
+.inc-legend { position: absolute; left: 16px; bottom: 126px; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.92); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); font-size: 12px; font-weight: 700; color: var(--navy); }
 </style>

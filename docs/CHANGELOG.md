@@ -3,6 +3,8 @@
 새 항목은 맨 위에. 날짜 · 한 줄 요약 · 관련 파일. PR 머지 때 한 줄씩 추가한다.
 
 ## 작업 중 (미머지)
+- 2026-11-19 · **화면 정리 4건** — ① 검색 패널 입력 전 화면에서 내 루틴·스케줄러·즐겨찾기 바로가기를 빼고 **최근 검색만** 남김(왼쪽 레일에 같은 메뉴가 있음) ② 노선 번호 배지를 **6글자에 맞춘 같은 크기의 직사각형**으로 — `2200-1` 처럼 긴 번호가 줄바꿈되던 것을 막고 번호 길이와 상관없이 폭이 같다(`RouteBadge` `min-width:6ch`, 검색 행 `.srow .bx` 36×36 → 48×36) ③ **루틴 추가를 3단계 화면으로** — 한 화면 스크롤 대신 ① 출발·도착(칸에 바로 검색) ② 탈 노선 ③ 이름·탑승 시각+알림 설정, 진행 표시(1/3)와 하단 고정 버튼 하나. 수정은 ③부터 연다 ④ **지도 오른쪽 버튼을 3개로** — `+` · 내 위치 · 챗봇만 두고 표시 토글 4개(화장실·이례상황·노선·정류장)는 `+` 안으로. **"지도 연하게" 는 뺐다**(`ui.dimMap`·`.tiles-dim`·`mapDim` 아이콘까지 정리)
+  · `views/web/WebSearchPanel.vue` `components/common/RouteBadge.vue` `styles/base.css` / `views/RoutineEditView.vue` `components/routine/PlacePickerSheet.vue` / `views/MapView.vue` `components/map/TmapContainer.vue` `stores/ui.js` `utils/icons.js` / `docs/DESIGN.md`
 - 2026-11-18 · **원탭은 입력창에 넣고, 종류는 둘로** — ① 원탭 문구를 누르면 바로 전송하지 않고 **입력창에 들어간다**(종류가 정보글로 바뀌고 커서가 입력창으로). 그대로 보내도 되고 덧붙여 써도 된다 ② 직접 쓸 때 고르는 종류를 `일반글 · 정보글` **둘**로(전에는 혼잡도·잔여좌석·버스 통과까지 넷). 쓴 사람에게 종류를 자세히 묻지 않고 유효시간이 걸리는지만 정한다 — 새 종류 `INFO`(10분). 원탭 문구는 서버가 내용을 아니까 `CROWD`·`SEAT`·`PASS` 로 더 정확하게 나뉜다
   · `ChatKind.java` `ChatTemplates.java` / `components/chat/QuickMessages.vue` `ChatInput.vue` `views/MessengerView.vue` / `docs/API.md` `docs/DESIGN.md`
 - 2026-11-18 · **직접 쓸 때 종류를 고른다** — 입력창 위 종류 칩(`일반글 · 혼잡도 · 잔여좌석 · 버스 통과`, 서버가 준다)으로 **유효시간**을 정한다. 전에는 직접 쓴 글이 전부 24시간이라 `정류장에 사람 별로 없어요` 가 하루 종일 멀쩡해 보였다. 원탭 문구와 글자가 같은 글은 전처럼 서버가 종류를 고정한다(위장 불가). 종류를 바꿔 자유글 제한을 피할 수 없게, 제한은 **"직접 쓴 글인가"**(`chat_messages.typed`, V8)로 따로 건다

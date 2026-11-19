@@ -1,6 +1,6 @@
 <!-- PC 웹 왼쪽 패널 — 검색 (네이버 지도 PC 처럼). 패널 맨 위 검색창에 바로 입력하면 아래에 결과가 뜬다 (지도 위 검색바 없음).
      결과 선택: 정류장·역·노선 → 패널에서 상세, 장소 → 패널 위쪽 장소 카드(출발지로/도착지로) + 지도 이동.
-     입력 전: 바로가기, 최근 검색 (이례상황은 지도에서만) (FR-02, FR-10, FR-11) -->
+     입력 전: 최근 검색만 (내 루틴·스케줄러·즐겨찾기 바로가기는 왼쪽 메뉴에 있어 지웠다. 이례상황은 지도에서만) (FR-02, FR-10, FR-11) -->
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
@@ -170,13 +170,6 @@ onMounted(() => {
 
       <!-- 입력 전 -->
       <template v-else>
-        <div class="quick">
-          <button type="button" @click="router.push('/routines')"><Icon name="clock" /><span>내 루틴</span></button>
-          <button type="button" @click="router.push('/schedules')"><Icon name="cal" /><span>스케줄러</span></button>
-          <button type="button" @click="router.push('/favorites')"><Icon name="star" /><span>즐겨찾기</span></button>
-        </div>
-
-
         <section class="sec">
           <h3 class="row" style="justify-content:space-between">최근 검색<button v-if="recentRows.length" type="button" class="clr" @click="search.clearRecent()">전체 삭제</button></h3>
           <div v-if="!recentRows.length" class="empty sm">최근 검색 기록이 없어요</div>
@@ -209,10 +202,6 @@ onMounted(() => {
 .clr { font-size: 12px; color: var(--sub); font-weight: 500; }
 .empty { padding: 32px 0; text-align: center; font-size: 13px; color: var(--sub); }
 .empty.sm { padding: 10px 0; text-align: left; }
-.quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 16px; }
-.quick button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; border-radius: 10px; background: var(--surf); font-size: 13px; font-weight: 700; color: var(--navy); }
-.quick button:hover { background: var(--surf2); }
-.quick :deep(svg) { width: 18px; height: 18px; }
 .placecard { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px solid var(--line2); display: flex; flex-direction: column; gap: 2px; }
 .placecard b { font-size: 16px; font-weight: 800; }
 .placecard .sub { font-size: 12px; color: var(--sub); }

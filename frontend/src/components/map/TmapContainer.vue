@@ -1,7 +1,6 @@
-<!-- 지도 컨테이너 — useMap 으로 SDK 로드(TMAP 또는 카카오맵, 서버 설정 mapProvider), ready/moveend emit, map·el expose. 키가 없으면 안내 패널. ui.dimMap 이면 루트에 tiles-dim (타일 img 만 연하게) (FR-01, EI-07) -->
+<!-- 지도 컨테이너 — useMap 으로 SDK 로드(TMAP 또는 카카오맵, 서버 설정 mapProvider), ready/moveend emit, map·el expose. 키가 없으면 안내 패널 (FR-01, EI-07) -->
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { useUiStore } from '@/stores/ui'
 import { useMap, createMap, setCenter as tmSetCenter, getCenter as tmGetCenter, fitBounds as tmFitBounds, on as tmOn, getZoom, getViewRadiusM, resize, destroy } from '@/composables/useMap'
 
 const props = defineProps({
@@ -10,7 +9,6 @@ const props = defineProps({
   interactive: { type: Boolean, default: true },
 })
 const emit = defineEmits(['ready', 'moveend', 'click', 'fail'])
-const ui = useUiStore()
 
 const el = ref(null)
 let ro = null // ResizeObserver
@@ -140,7 +138,7 @@ defineExpose({ map, el, status, setCenter, getCenter, fitBounds })
 </script>
 
 <template>
-  <div class="tmap-wrap tmap-root" :class="{ 'tiles-dim': ui.dimMap }">
+  <div class="tmap-wrap tmap-root">
     <div ref="el" class="tmap-el"></div>
     <!-- 키 없음/실패: 프로토타입의 가짜 지도처럼 surf2 배경 + 안내. 시트·카드는 그대로 동작한다 -->
     <div v-if="status === 'nokey' || status === 'failed'" class="tmap-fallback">
