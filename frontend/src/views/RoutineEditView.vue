@@ -22,7 +22,7 @@ import { getCandidates, previewRoutine } from '@/api/routine'
 import { getLegCandidates } from '@/api/route'
 import RouteBadge from '@/components/common/RouteBadge.vue'
 import { daysToFlags, flagsToDays } from '@/utils/format'
-import { isoToHHMM } from '@/utils/time'
+import { isoToHHMM, minText } from '@/utils/time'
 import { legColor } from '@/composables/useItineraryDraw'
 
 const router = useRouter()
@@ -101,16 +101,27 @@ const pickedNumbers = computed(() => {
 })
 
 /* ---------- ② 경로 찾기 ---------- */
-async function findCandidates() {
+/**
+ * @param keepChosen 체크해 둔 경로를 그대로 두고 후보만 새로 받는다 (루틴 수정: 저장한 경로 말고 다른 경로도 보여 주려고).
+ *                   새 후보에 없는 저장 경로는 목록 맨 앞에 남겨 둔다
+ */
+async function findCandidates({ keepChosen = false } = {}) {
   if (!f.value.from || !f.value.to) return toast('출발·도착 장소를 먼저 골라 주세요')
   candLoading.value = true
   try {
     const res = await getCandidates(f.value.from, f.value.to)
-    candidates.value = res.itineraries || []
+    const list = res.itineraries || []
+    if (keepChosen && chosen.value.size) {
+      const ids = new Set(list.map((it) => String(it.id)))
+      const kept = [...chosen.value.values()].map((c) => c.itinerary).filter((it) => !ids.has(String(it.id)))
+      candidates.value = [...kept, ...list]
+    } else {
+      candidates.value = list
+      chosen.value = new Map()
+    }
     candSource.value = res.source || ''
     candKey.value = placeKey.value
-    chosen.value = new Map()
-    if (!candidates.value.length) toast('경로를 찾지 못했어요')
+    if (!list.length) toast('경로를 찾지 못했어요')
   } catch (e) {
     toast(e?.message || '경로를 찾지 못했어요')
   } finally {
@@ -226,9 +237,11 @@ function onPickPlace(p) {
 async function goNext() {
   if (step.value === 1) {
     if (!f.value.from || !f.value.to) return toast('출발·도착을 모두 골라 주세요')
-    // 이미 찾아 둔 후보가 그대로면 다시 찾지 않는다 (루틴 수정에서 저장된 경로·선택이 지워지지 않게)
-    if (stale.value || !candidates.value.length) {
-      await findCandidates()
+    // 수정으로 들어오면 후보가 "저장된 경로" 뿐이라 다른 경로를 고를 수 없다 → 한 번은 새로 찾되 체크는 유지한다.
+    // 장소를 바꿨으면(stale) 체크도 버리고 처음부터 찾는다
+    const savedOnly = candSource.value === '저장된 경로'
+    if (stale.value || !candidates.value.length || savedOnly) {
+      await findCandidates({ keepChosen: !stale.value })
       if (!candidates.value.length) return
     }
     pickPlace.value = null
@@ -400,7 +413,7 @@ onMounted(async () => {
             <button type="button" class="row" style="gap:10px;text-align:left;width:100%" @click="toggleItinerary(it)">
               <Checkbox :on="isChosen(it)" />
               <span class="col" style="flex:1;min-width:0;gap:2px">
-                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800">{{ it.totalMin }}</b><span style="font-size:12px;color:var(--sub)">분 · {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회 · 도보 {{ walkMin(it) }}분{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
+                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800;white-space:nowrap">{{ minText(it.totalMin) }}</b><span style="font-size:12px;color:var(--sub)">· {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회 · 도보 {{ walkMin(it) }}분{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
                 <span class="row" style="gap:3px;height:8px"><span v-for="(s, i) in segs(it)" :key="i" :style="`flex-grow:${s.grow};height:100%;border-radius:4px;background:${s.color}`"></span></span>
               </span>
               <Pill v-if="it.tag" :bg="it.tag === '우회 추천' ? '#E7DFF8' : '#DCE3F0'" :color="it.tag === '우회 추천' ? '#5B3FA6' : '#4472B8'" pill-style="padding:3px 8px;flex-shrink:0">{{ it.tag }}</Pill>
@@ -467,10 +480,11 @@ onMounted(async () => {
         </div>
       </template>
     </form>
-    <!-- 버튼은 화면 하단 고정 — 단계마다 하나씩 -->
-    <div style="flex-shrink:0;padding:12px 20px calc(24px + var(--safe-bottom));border-top:1px solid var(--surf)">
+    <!-- 버튼은 화면 하단 고정 — 왼쪽 이전(1단계에서는 취소) · 오른쪽 다음/저장 -->
+    <div style="flex-shrink:0;display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 20px calc(24px + var(--safe-bottom));border-top:1px solid var(--surf)">
+      <button type="button" class="btn s" @click="goBack">{{ step === 1 ? '취소' : '이전' }}</button>
       <button v-if="step === 1" type="button" class="btn p" :disabled="!f.from || !f.to || candLoading" @click="goNext">{{ candLoading ? '경로를 찾는 중…' : '다음' }}</button>
-      <button v-else-if="step === 2" type="button" class="btn p" :disabled="!chosenList.length" @click="goNext">다음</button>
+      <button v-else-if="step === 2" type="button" class="btn p" :disabled="!chosenList.length || candLoading" @click="goNext">다음</button>
       <button v-else type="button" class="btn p" :disabled="saving || !chosenList.length" @click="save">{{ saving ? '저장 중…' : edit ? '변경 저장' : '저장' }}</button>
     </div>
   </div>

@@ -14,7 +14,7 @@ import PlacePickerSheet from '@/components/routine/PlacePickerSheet.vue'
 import { useScheduleStore, SCHEDULE_COLORS, PRE_OPTIONS, preText } from '@/stores/schedule'
 import { useToast } from '@/composables/useToast'
 import { findTransitRoutes } from '@/api/transit'
-import { isoToHHMM, todayISO } from '@/utils/time'
+import { isoToHHMM, todayISO, minText } from '@/utils/time'
 import { legColor } from '@/composables/useItineraryDraw'
 import { links, syncScheduleAll, removeFromCalendars } from '@/composables/calendars'
 
@@ -203,7 +203,7 @@ onMounted(async () => {
       <div class="sgrp">
         <button type="button" class="srw" :disabled="candLoading || !f.from || !f.to" @click="findCandidates">
           <Icon name="route" color="#5A6B86" :size="16" /><span class="sl">경로</span>
-          <span class="sv" :class="{ set: f.itinerary }">{{ f.itinerary ? `${f.itinerary.totalMin}분 · 환승 ${f.itinerary.transfers}회` : '선택' }}</span>
+          <span class="sv" :class="{ set: f.itinerary }">{{ f.itinerary ? `${minText(f.itinerary.totalMin)} · 환승 ${f.itinerary.transfers}회` : '선택' }}</span>
           <span class="act" :class="{ dim: candLoading || !f.from || !f.to }">{{ routeLabel }}</span>
         </button>
         <div v-if="candidates.length && !stale" class="cands">
@@ -215,7 +215,7 @@ onMounted(async () => {
             <button type="button" class="row" style="gap:10px;text-align:left;width:100%" @click="choose(it)">
               <Checkbox :on="!!isChosen(it)" />
               <span class="col" style="flex:1;min-width:0;gap:2px">
-                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800">{{ it.totalMin }}</b><span style="font-size:12px;color:var(--sub)">분 · {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
+                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800;white-space:nowrap">{{ minText(it.totalMin) }}</b><span style="font-size:12px;color:var(--sub)">· {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
                 <span class="row" style="gap:3px;height:8px"><span v-for="(s, i) in segs(it)" :key="i" :style="`flex-grow:${s.grow};height:100%;border-radius:4px;background:${s.color}`"></span></span>
               </span>
               <Pill v-if="it.tag" :bg="it.tag === '우회 추천' ? '#E7DFF8' : '#DCE3F0'" :color="it.tag === '우회 추천' ? '#5B3FA6' : '#4472B8'" pill-style="padding:3px 8px;flex-shrink:0">{{ it.tag }}</Pill>

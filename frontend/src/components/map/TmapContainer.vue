@@ -148,7 +148,6 @@ defineExpose({ map, el, status, setCenter, getCenter, fitBounds })
         <span>{{ status === 'nokey' ? `backend/application-local.yml 의 ${info.keyName} 를 채우고 백엔드를 다시 켜 주세요` : info.failHint || '네트워크 상태를 확인한 뒤 다시 열어 주세요' }}</span>
       </div>
     </div>
-    <span class="tmap-tag" style="top:calc(var(--safe-top) + 66px)">{{ info.label }}</span>
     <slot />
   </div>
 </template>

@@ -155,4 +155,3 @@ h1, h2, h3, p { margin: 0; }
 /* 지도 드래그가 마우스를 뗀 뒤에도 이어지는 현상 완화: 타일 img 의 브라우저 기본 드래그(고스트 이미지)와 마커 텍스트 선택을 막아 mouseup 이 지도에 전달되게 한다 */
 .tmap-root img { -webkit-user-drag: none; user-drag: none; user-select: none; }
 .tmap-root { user-select: none; -webkit-user-select: none; }
-.tmap-tag { position: absolute; left: 12px; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,.85); font-size: 10px; font-weight: 700; color: var(--sub); pointer-events: none; z-index: 3; }

@@ -247,6 +247,13 @@ async function onLike(m) {
   chat.loadMe() // 받은 👍·광고 제거권 진행도 갱신
 }
 
+/** 내가 쓴 글 지우기 (말풍선에서 한 번 더 확인한 뒤 들어온다) */
+async function onRemove(m) {
+  const err = await chat.removeMessage(m.id)
+  if (err) return toast(err)
+  toast('글을 지웠어요')
+}
+
 /** 정류장별 경유 노선 (원탭 "만석이에요/줄이 길어요" 의 광역 노선 목록) — stopId → Route[] */
 const routesByStop = ref({})
 async function ensureRoutes(stopId) {
@@ -467,7 +474,8 @@ onMounted(async () => {
     const wasAtBottom = atBottom()
     chat.loadActiveStops()
     loadForFilter(wasAtBottom)
-  }, (like) => chat.applyLike(like)) // 다른 사람이 누른 👍 수도 따라 바뀌게
+  }, (like) => chat.applyLike(like), // 다른 사람이 누른 👍 수도 따라 바뀌게
+  (del) => chat.applyDeleted(del)) // 글쓴이가 지운 글은 내 화면에서도 사라지게
   // 위치: 1회 조회 → 주변 정류장 (글쓰기 권한·주변 모드 목록에 필요)
   try {
     const p = await geo.locate()
@@ -569,6 +577,7 @@ onBeforeUnmount(() => {
         :show-stop="isAllTab"
         :now="now"
         @like="onLike"
+        @remove="onRemove"
       />
       <div v-if="!chat.messages.length" class="empty">
         {{ (!hereId && locating) ? '내 주변 정류장을 찾는 중이에요…'

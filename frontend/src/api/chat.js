@@ -15,6 +15,8 @@ export const templates = () => http.get('/chat/templates').then((r) => r.data)
 export const likeMessage = (id) => http.post(`/chat/messages/${id}/like`).then((r) => r.data)
 /** 👍 취소 🔒 (한 번 더 누르면) → { id, likeCount, liked:false } */
 export const unlikeMessage = (id) => http.delete(`/chat/messages/${id}/like`).then((r) => r.data)
+/** 내가 쓴 글 지우기 🔒 (글쓴이 본인만) → { id, deleted:true } */
+export const deleteMessage = (id) => http.delete(`/chat/messages/${id}`).then((r) => r.data)
 /** 내 참여 상태 🔒 → { band, freePostsLeft, writeBlockUntil, adFree, adFreeNeed, likes7d, likes30d, weekPosts, weekHelped } */
 export const myChatStatus = () => http.get('/chat/me').then((r) => r.data)
 

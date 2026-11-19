@@ -43,6 +43,11 @@
     VALUES (#{stopId}, #{userId}, #{nickname}, #{avatarColor}, #{content}, #{kind}, #{typed})
   </insert>
 
+  <!-- 내 글 지우기: user_id 가 같을 때만 지워진다 (남의 글은 0건) -->
+  <delete id="deleteMine">
+    DELETE FROM chat_messages WHERE id = #{id} AND user_id = #{userId}
+  </delete>
+
   <delete id="deleteBefore">
     DELETE FROM chat_messages WHERE created_at &lt; #{before}
   </delete>
@@ -84,6 +89,10 @@
 
   <delete id="deleteLikesBefore">
     DELETE FROM chat_likes WHERE created_at &lt; #{before}
+  </delete>
+
+  <delete id="deleteLikesOf">
+    DELETE FROM chat_likes WHERE message_id = #{messageId}
   </delete>
 
   <!-- ===== 신뢰도 ===== -->

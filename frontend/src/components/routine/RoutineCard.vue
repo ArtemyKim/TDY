@@ -6,6 +6,7 @@ import DayMini from '@/components/common/DayMini.vue'
 import Icon from '@/components/common/Icon.vue'
 import IncidentChip from '@/components/incident/IncidentChip.vue'
 import { usableRoutes } from '@/stores/routine'
+import { minText } from '@/utils/time'
 defineProps({ routine: { type: Object, required: true } })
 defineEmits(['edit', 'toggle', 'toggle-map', 'incident'])
 /** 경로의 첫 대중교통 구간에서 탈 노선 칩 (지하철이면 호선 하나) */
@@ -35,7 +36,7 @@ function firstChips(it) {
       </span>
       <span v-for="it in routine.itineraries || []" :key="it.id" class="row" style="gap:6px;flex-wrap:wrap">
         <RouteChips :routes="firstChips(it)" :active-id="null" />
-        <span style="font-size:11px;color:var(--sub)">{{ it.summary }} · {{ it.totalMin }}분</span>
+        <span style="font-size:11px;color:var(--sub)">{{ it.summary }} · {{ minText(it.totalMin) }}</span>
       </span>
       <span class="row" style="justify-content:space-between;padding-top:10px;border-top:1px solid var(--surf);width:100%">
         <span class="row" style="gap:6px;font-size:13px;color:var(--sub)"><Icon name="bell" /><span class="num">{{ routine.alarmTime || '--:--' }} 알림</span></span>

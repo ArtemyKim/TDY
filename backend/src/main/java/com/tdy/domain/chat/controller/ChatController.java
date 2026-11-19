@@ -2,6 +2,7 @@ package com.tdy.domain.chat.controller;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -36,6 +37,7 @@ import com.tdy.global.security.UserPrincipal;
  *          GET  /api/chat/stops/active → [{ stopId, name, count }]
  *          GET  /api/chat/templates → 원탭 메시지 문구 (종류·유효시간·노선 선택 여부)
  *          POST/DELETE /api/chat/messages/{id}/like 🔒 → 👍 도움됐어요 / 취소
+ *          DELETE /api/chat/messages/{id} 🔒 → 내가 쓴 글 지우기 (/topic/chat/deleted 로 알린다)
  *          GET  /api/chat/me 🔒 → 내 참여 상태 (신뢰도 구간·광고 제거권·주간 집계)
  * - STOMP: SEND /app/chat { stopId, content, lat, lng } 🔒 → /topic/chat/stop/{stopId} 와 /topic/chat/all 로 브로드캐스트(mine=false)
  *          보낸 사람에게는 /user/queue/chat 으로 mine=true 사본
@@ -100,6 +102,15 @@ public class ChatController {
     public ChatLikeResult unlike(@PathVariable long id, @AuthenticationPrincipal UserPrincipal me) {
         if (me == null) throw new BusinessException(ErrorCode.UNAUTHORIZED);
         return broadcast(chatService.unlike(me.id(), id));
+    }
+
+    /** 내 글 지우기 🔒 — 글쓴이 본인만. 지워진 id 를 모두에게 알려 화면에서도 사라지게 한다 */
+    @DeleteMapping("/api/chat/messages/{id}")
+    public Map<String, Object> remove(@PathVariable long id, @AuthenticationPrincipal UserPrincipal me) {
+        if (me == null) throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        chatService.delete(me.id(), id);
+        messaging.convertAndSend("/topic/chat/deleted", Map.of("id", id));
+        return Map.of("id", id, "deleted", true);
     }
 
     /** 다른 사람 화면의 👍 수도 따라 바뀌게 (liked 는 보는 사람마다 다르므로 false 로 보낸다) */

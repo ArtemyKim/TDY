@@ -63,8 +63,10 @@ const shownGroups = computed(() => {
   const g = groups.value.filter((x) => x.title === tab.value)
   return g.length ? g : groups.value
 })
+/** 최근 기록에는 노선 객체가 없고 이름이 "1004번 · 직행좌석" 꼴이라, 뒤의 유형 글자로 배지 색을 정한다 (검색 결과와 같은 기준) */
+const recentBadgeClass = (r) => (r.targetType === 'ROUTE' ? routeClass({ type: String(r.name || '').split('·')[1] }) : '')
 const recentRows = computed(() =>
-  search.recent.map((r) => ({ kind: r.targetType, badge: r.targetType === 'ROUTE' ? r.name.split('번')[0] : { STOP: '정류장', STATION: '지하철', PLACE: '장소' }[r.targetType] || '검색', badgeClass: r.targetType === 'ROUTE' ? 'blue' : '', name: r.name, sub: r.sub || '', data: r, recent: true })),
+  search.recent.map((r) => ({ kind: r.targetType, badge: r.targetType === 'ROUTE' ? r.name.split('번')[0] : { STOP: '정류장', STATION: '지하철', PLACE: '장소' }[r.targetType] || '검색', badgeClass: recentBadgeClass(r), name: r.name, sub: r.sub || '', data: r, recent: true })),
 )
 
 /** 정류장 행의 익명 게시판 아이콘 — 이 아이콘을 눌렀을 때만 메신저로 간다 (행 자체는 기존대로 정류장 상세) */

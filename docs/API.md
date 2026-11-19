@@ -257,9 +257,10 @@ FavPlace = { "id","name","address","lat","lng" }
 - `GET /chat/templates` → `{ kinds: KindOption[], templates: ChatTemplate[] }` 글쓰기 선택지 — 직접 쓸 때 고르는 **종류**와 **원탭 문구**. 둘 다 서버가 소유한다(유효시간을 서버가 정하므로 프론트가 하드코딩하지 않는다). `kinds` 의 첫 번째가 기본값(`FREE`)
 - `POST /chat/messages/{id}/like` 🔒 → `ChatLikeResult` 👍 도움됐어요. 한 계정이 한 글에 한 번, 내 글·유효시간이 지난 제보는 `CHAT_LIKE_NOT_ALLOWED`
 - `DELETE /chat/messages/{id}/like` 🔒 → `ChatLikeResult` 👍 취소 (화면에서 한 번 더 누르면). 누른 적이 없어도 200(현재 수를 그대로), **유효시간이 지난 글도 취소는 된다** — 막으면 잘못 누른 채로 갇힌다
+- `DELETE /chat/messages/{id}` 🔒 → `{ id, deleted:true }` **내가 쓴 글 지우기**. 글쓴이 본인만(남의 글은 `FORBIDDEN`), 되돌리기는 없다. 그 글에 달린 👍 도 함께 지운다(지운 글로 광고 제거권이 계속 쌓이지 않게). 주간 요약의 "제보 n건" 은 이미 센 값이라 줄이지 않는다
 - `GET /chat/me` 🔒 → `ChatMe` 내 참여 상태. **신뢰도 점수는 내려주지 않는다**(사용자에게 숫자를 보이지 않는 규칙) — 구간과 제한·광고 제거권만
 - 화면의 필터 칩은 **내 위치 100m 안의 정류장** — 기존 `GET /stops?lat&lng&radius=100` 을 그대로 쓰고, 글 수는 `stops/active` 와 맞춘다
-- WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`(둘 다 `mine:false`), `/topic/chat/likes`(👍 수 변화 `{ id, likeCount, liked:false }`); 전송 🔒 `/app/chat` `{ stopId, content, kind, lat, lng }` — `kind` 는 직접 쓸 때 고른 종류(없으면 `FREE`)
+- WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`(둘 다 `mine:false`), `/topic/chat/likes`(👍 수 변화 `{ id, likeCount, liked:false }`), `/topic/chat/deleted`(글쓴이가 지운 글 `{ id }` — 보고 있던 사람 화면에서도 사라진다); 전송 🔒 `/app/chat` `{ stopId, content, kind, lat, lng }` — `kind` 는 직접 쓸 때 고른 종류(없으면 `FREE`)
 - 보낸 사람에게는 같은 글을 `/user/queue/chat` 으로 한 번 더 보낸다(`mine:true`). 브로드캐스트에는 작성자를 알 수 있는 값이 없으므로(익명, `userId` 비공개) 화면은 이 사본으로 "내 글"을 판단한다 — 닉네임·내용 비교 같은 추측을 쓰지 않는다
 - 규칙: 사용자 위치와 정류장 거리 ≤ **100m** 아니면 `CHAT_TOO_FAR`(전송 시점에 서버가 다시 계산, 좌표가 없으면 거부). 닉네임은 **(사용자, 정류장, 날짜)마다 랜덤 생성**(예: "파란우산")되어 같은 날 같은 정류장에서는 유지. 24시간 지난 글은 숨김(배치 삭제).
 - 입력 제한: 최대 **200자**(`tdy.chat.max-length`, 넘으면 `VALIDATION_ERROR`), 제어문자 제거 + `<` `>` 전각 변환. 도배 방지 — 연속 전송 최소 3초·분당 10건(사용자 단위), **같은 정류장에 같은 내용 60초**(사용자·정류장 단위 — 원탭 문구가 고정이라 옆 정류장에서는 막지 않는다) (`tdy.chat.min-interval-seconds` / `max-per-minute` / `same-content-seconds`), 걸리면 `CHAT_TOO_FAST`

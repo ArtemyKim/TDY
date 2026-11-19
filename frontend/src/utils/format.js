@@ -4,7 +4,8 @@
 export function routeClass(r) {
   if (!r) return 'blue'
   const type = String(r.type || '')
-  if (r.typeGroup === 'EXPRESS' || r.isExpress) return 'red'
+  // typeGroup 이 없고 type 글자만 있는 경우(최근 검색 기록 등)도 광역으로 본다 — Route.java 의 EXPRESS 판정과 같은 낱말
+  if (r.typeGroup === 'EXPRESS' || r.isExpress || /광역|공항|시외|직행/.test(type)) return 'red'
   if (/순환|따복/.test(type)) return 'yellow'
   if (/간선|심야/.test(type)) return 'blue'
   if (/지선|일반|마을|농어촌/.test(type)) return 'green'

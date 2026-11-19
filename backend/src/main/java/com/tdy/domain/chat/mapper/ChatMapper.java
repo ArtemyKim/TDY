@@ -26,6 +26,8 @@ public interface ChatMapper {
     ChatMessage findById(@Param("id") long id);
     List<ActiveChatStop> findActiveStops(@Param("since") OffsetDateTime since);
     int insert(ChatMessage m);
+    /** 내 글 지우기 — 글쓴이 본인일 때만 지워진다(다른 사람 id 면 0) */
+    int deleteMine(@Param("id") long id, @Param("userId") long userId);
     int deleteBefore(@Param("before") OffsetDateTime before);
     /** since 이후 이 사용자가 **직접 쓴** 글 수 (신뢰도 30~49 의 "하루 3개" 검사. 고른 종류와 무관) */
     int countTypedSince(@Param("userId") long userId, @Param("since") OffsetDateTime since);
@@ -46,6 +48,8 @@ public interface ChatMapper {
      */
     int countLikesReceived(@Param("authorId") long authorId, @Param("since") OffsetDateTime since);
     int deleteLikesBefore(@Param("before") OffsetDateTime before);
+    /** 글을 지울 때 그 글에 달린 👍 도 함께 지운다 (지운 글로 광고 제거권이 계속 쌓이지 않게) */
+    int deleteLikesOf(@Param("messageId") long messageId);
 
     // ===== 신뢰도 =====
     ChatTrust findTrust(@Param("userId") long userId);
