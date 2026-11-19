@@ -1,5 +1,6 @@
 <!-- 일정 추가/수정 — 프로토타입(일정 스케줄러)의 설정 행(그룹) 폼을 따른다.
      ① 제목 + 색  ② 출발·도착 장소(루틴과 같은 PlacePickerSheet) · 날짜 · 출발 시각  ③ 경로 찾기 → 하나 선택
+     **일정 이름만 있으면 저장된다** — 출발·도착·경로는 비워 두고 나중에 골라도 된다(경로가 없으면 저장 뒤 지도 대신 목록으로)
      ④ 미리 알림 · 출발 알림(나갈 시각보다 n분 먼저) · 알림 받기
      저장 구조는 기존 그대로(출발·도착·출발 시각·경로 스냅샷). 계정별 서버 저장(stores/schedule.js, /api/schedules), 경로는 선택 시점 스냅샷을 지도에 그린다 (FR-02 재사용) -->
 <script setup>
@@ -7,15 +8,13 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import Pill from '@/components/common/Pill.vue'
-import Checkbox from '@/components/common/Checkbox.vue'
 import TdyToggle from '@/components/common/TdyToggle.vue'
-import LegList from '@/components/transit/LegList.vue'
+import RouteCandidates from '@/components/transit/RouteCandidates.vue'
 import PlacePickerSheet from '@/components/routine/PlacePickerSheet.vue'
 import { useScheduleStore, SCHEDULE_COLORS, PRE_OPTIONS, preText } from '@/stores/schedule'
 import { useToast } from '@/composables/useToast'
 import { findTransitRoutes } from '@/api/transit'
-import { isoToHHMM, todayISO, minText } from '@/utils/time'
-import { legColor } from '@/composables/useItineraryDraw'
+import { todayISO, minText } from '@/utils/time'
 import { links, syncScheduleAll, removeFromCalendars } from '@/composables/calendars'
 
 const router = useRouter()
@@ -82,9 +81,14 @@ async function findCandidates() {
   }
 }
 const isChosen = (it) => f.value.itinerary && f.value.itinerary.id === it.id
-function choose(it) { f.value.itinerary = isChosen(it) ? null : JSON.parse(JSON.stringify(it)) }
-function segs(it) { return (it.legs || []).map((l) => ({ grow: Math.max(1, (l.min || 1) / 4), color: legColor(l) })) }
-const hhmm = (iso) => (/^\d{2}:\d{2}$/.test(iso || '') ? iso : isoToHHMM(iso))
+/**
+ * 경로 체크/해제 (RouteCandidates 가 올린다). **일정 하나에 경로 하나** — 다른 경로가 체크된 동안은
+ * 잠긴 카드라 RouteCandidates 가 클릭을 막고 안내 줄을 깜빡이므로, 여기로는 "고르기" 또는 "해제" 만 온다
+ */
+function choose(it) {
+  if (isChosen(it)) f.value.itinerary = null
+  else if (!f.value.itinerary) f.value.itinerary = JSON.parse(JSON.stringify(it))
+}
 const routeLabel = computed(() => (candLoading.value ? '경로를 찾는 중…' : stale.value || candidates.value.length ? '경로 찾기' : '경로 찾기'))
 
 /* ---------- 알림 ---------- */
@@ -101,22 +105,32 @@ const alarmPreview = computed(() => {
 })
 
 /* ---------- 저장 ---------- */
-const canSave = computed(() => !!(f.value.date && f.value.time && f.value.from && f.value.to))
+/**
+ * 저장 조건 — **일정 이름만 있으면** 저장된다(출발·도착·경로는 나중에 골라도 된다).
+ * 이름을 비웠어도 도착지를 골랐으면 "{도착지} 가기" 로 채워 저장한다. 날짜·시각은 처음부터 기본값이 들어 있다
+ */
+const titleEl = ref(null)
+const savedTitle = computed(() => f.value.title.trim() || (f.value.to?.name ? `${f.value.to.name} 가기` : ''))
+const canSave = computed(() => !!(savedTitle.value && f.value.date && f.value.time))
 /* ---------- 외부 캘린더(구글·톡캘린더)에도 등록 — 연결한 적이 있는 캘린더만. 그 캘린더에서 가져온 일정은 원본을 건드리지 않으므로 뺀다 ---------- */
 const calOn = ref(Object.fromEntries(links.map((l) => [l.key, l.connected.value]))) // 새 일정은 켠 채로 시작. 수정은 onMounted 에서 "이미 등록했는지"로 맞춘다
 const calLinks = computed(() => links.filter((l) => l.connected.value && l.writable(f.value)))
 
 const saving = ref(false)
 async function save() {
-  if (!canSave.value) return toast('날짜·시각·출발·도착을 채워 주세요')
-  if (!f.value.itinerary) return toast('경로를 하나 골라 주세요')
+  if (!savedTitle.value) {
+    toast('일정 이름을 입력해 주세요')
+    titleEl.value?.focus()
+    return
+  }
+  if (!canSave.value) return toast('날짜·시각을 골라 주세요')
   if (saving.value) return
-  const title = f.value.title.trim() || `${f.value.to.name} 가기`
   saving.value = true
   try {
-    const saved = await schedules.save({ ...f.value, title, lead: Number(f.value.lead) || 0, id: editId.value || undefined })
+    const saved = await schedules.save({ ...f.value, title: savedTitle.value, lead: Number(f.value.lead) || 0, id: editId.value || undefined })
     const done = edit.value ? '일정을 수정했어요' : '일정을 추가했어요'
-    const next = `/schedules/${saved.id}/map`
+    // 경로가 있으면 지도로, 없으면(이름만 저장) 그날 일정 목록으로
+    const next = saved.itinerary ? `/schedules/${saved.id}/map` : `/schedules?date=${saved.date}`
     // 외부 캘린더 반영: 로그인이 끊겨 있으면 그 로그인에 다녀온 뒤(캘린더 연동 화면이 처리) next 로 돌아온다
     const wants = Object.fromEntries(calLinks.value.map((l) => [l.key, !!calOn.value[l.key]]))
     const g = await syncScheduleAll(saved, wants, next)
@@ -160,13 +174,13 @@ onMounted(async () => {
     <div class="row topbar">
       <button type="button" class="tb" @click="cancel">취소</button>
       <span style="font-size:16px;font-weight:800">{{ edit ? '일정 수정' : '새 일정' }}</span>
-      <button type="button" class="tb save" :disabled="!canSave || !f.itinerary || saving" @click="save">저장</button>
+      <button type="button" class="tb save" :disabled="!canSave || saving" @click="save">저장</button>
     </div>
 
     <form class="scroll col" style="gap:12px;padding:2px 16px 24px" @submit.prevent="save">
       <!-- ① 제목 + 색 -->
       <div class="sgrp" style="padding:14px 16px 12px;gap:12px">
-        <input v-model="f.title" class="title" placeholder="제목 (비우면 도착지 이름)" maxlength="40" aria-label="일정 제목" />
+        <input ref="titleEl" v-model="f.title" class="title" placeholder="일정 이름" maxlength="40" aria-label="일정 이름" />
         <div class="row" style="gap:10px">
           <button v-for="c in SCHEDULE_COLORS" :key="c" type="button" class="cdot" :aria-pressed="f.color === c" aria-label="색상" :style="`background:${c};box-shadow:${f.color === c ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : 'none'}`" @click="f.color = c"></button>
           <Pill v-if="f.src === 'google' || f.src === 'kakao'" bg="#DCE3F0" color="#4472B8" pill-style="margin-left:auto;padding:3px 8px">{{ f.src === 'google' ? 'Google 캘린더' : '톡캘린더' }}</Pill>
@@ -200,28 +214,22 @@ onMounted(async () => {
       </div>
 
       <!-- ③ 경로 -->
-      <div class="sgrp">
+      <div class="sgrp pathgrp">
         <button type="button" class="srw" :disabled="candLoading || !f.from || !f.to" @click="findCandidates">
           <Icon name="route" color="#5A6B86" :size="16" /><span class="sl">경로</span>
           <span class="sv" :class="{ set: f.itinerary }">{{ f.itinerary ? `${minText(f.itinerary.totalMin)} · 환승 ${f.itinerary.transfers}회` : '선택' }}</span>
           <span class="act" :class="{ dim: candLoading || !f.from || !f.to }">{{ routeLabel }}</span>
         </button>
+        <!-- 정렬 칩 · 경로 하나만 · 안내 줄 · 탈 수 있는 버스 목록 — 루틴 등록 ②단계와 같은 부품 -->
         <div v-if="candidates.length && !stale" class="cands">
-          <div class="row" style="justify-content:space-between;padding:0 2px 4px">
-            <span style="font-size:12px;font-weight:700;color:var(--cap)">이날 탈 경로 · 하나 선택</span>
-            <span style="font-size:11px;color:var(--cap)">{{ f.source === 'KAKAO' ? '카카오맵' : f.source }}</span>
-          </div>
-          <div v-for="it in candidates" :key="it.id" class="cand" :class="{ on: isChosen(it) }">
-            <button type="button" class="row" style="gap:10px;text-align:left;width:100%" @click="choose(it)">
-              <Checkbox :on="!!isChosen(it)" />
-              <span class="col" style="flex:1;min-width:0;gap:2px">
-                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800;white-space:nowrap">{{ minText(it.totalMin) }}</b><span style="font-size:12px;color:var(--sub)">· {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
-                <span class="row" style="gap:3px;height:8px"><span v-for="(s, i) in segs(it)" :key="i" :style="`flex-grow:${s.grow};height:100%;border-radius:4px;background:${s.color}`"></span></span>
-              </span>
-              <Pill v-if="it.tag" :bg="it.tag === '우회 추천' ? '#E7DFF8' : '#DCE3F0'" :color="it.tag === '우회 추천' ? '#5B3FA6' : '#4472B8'" pill-style="padding:3px 8px;flex-shrink:0">{{ it.tag }}</Pill>
-            </button>
-            <LegList :legs="it.legs" compact />
-          </div>
+          <RouteCandidates
+            :candidates="candidates"
+            :chosen-ids="f.itinerary ? [f.itinerary.id] : []"
+            title="이날 탈 경로"
+            :source="f.source === 'KAKAO' ? '카카오맵' : f.source"
+            message="한 개의 일정은 한 개의 경로만 가질 수 있습니다."
+            @toggle="choose"
+          />
         </div>
         <div v-else-if="stale && candidates.length" class="srw sub" style="color:var(--sub);font-size:12px">장소가 바뀌었어요. "경로 찾기"를 다시 눌러 주세요.</div>
         <div v-else-if="!candidates.length" class="srw sub" style="color:var(--cap);font-size:12px">출발·도착을 고른 뒤 "경로 찾기"를 누르면 후보가 나와요</div>
@@ -275,6 +283,8 @@ onMounted(async () => {
 
 /* 설정 행 그룹 (프로토타입 .sgrp / .srw) */
 .sgrp { background: #fff; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; }
+/* 경로 묶음: 모서리는 그대로 자르되(clip) 스크롤 상자는 만들지 않아 안의 안내 줄이 스크롤해도 위에 붙는다(sticky) */
+.sgrp.pathgrp { overflow: clip; }
 .srw { flex-shrink: 0; height: auto; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 16px; border-top: 1px solid #F1F3F7; text-align: left; width: 100%; color: var(--navy); }
 .sgrp > .srw:first-child { border-top: 0; }
 button.srw:hover:not(:disabled) { background: #FAFBFC; }
@@ -297,8 +307,6 @@ button.srw:hover:not(:disabled) { background: #FAFBFC; }
 .leadinp::-webkit-inner-spin-button, .leadinp::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
 .cands { display: flex; flex-direction: column; gap: 8px; padding: 6px 12px 12px; border-top: 1px solid #F1F3F7; }
-.cand { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; border-radius: 14px; border: 1.5px solid var(--line2); }
-.cand.on { border-color: var(--primary); background: #F7FAFF; }
 .delbtn { height: 50px; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #D9534F; flex-direction: row; }
 .delbtn:hover { background: #FFF5F5; }
 </style>

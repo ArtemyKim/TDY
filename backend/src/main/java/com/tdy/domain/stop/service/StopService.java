@@ -132,7 +132,7 @@ public class StopService {
     /**
      * 정류장 목록에 direction(방면) 채우기 — 한 번의 IN 쿼리.
      * 같은 이름 정류장이 여러 개인 곳(구로구청 등)에서 어느 쪽인지 사람이 알아보게 하는 용도라,
-     * 필요한 화면(익명 메신저의 주변 정류장 칩)에서만 쓴다. 지도 마커처럼 수백 개를 그리는 곳에서는 호출하지 않는다.
+     * 필요한 화면(익명 메신저의 주변 정류장 칩, 통합 검색의 정류장 결과)에서만 쓴다. 지도 마커처럼 수백 개를 그리는 곳에서는 호출하지 않는다.
      */
     public void fillDirections(List<Stop> stops) {
         if (stops == null || stops.isEmpty()) return;

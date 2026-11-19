@@ -39,7 +39,7 @@ User = { "id":1, "loginId":"kim", "nickname":"김탈때", "email":"k@x.com", "ro
 ## 2. 검색 (검색 화면·장소 선택)
 | Method | Path | Query | 응답 |
 | --- | --- | --- | --- |
-| GET | `/search` | `q`, `lat`,`lng`(거리순) | `{ routes:Route[], stops:Stop[], stations:Station[], places:Place[] }` 각 최대 20 |
+| GET | `/search` | `q`, `lat`,`lng`(거리순) | `{ routes:Route[], stops:Stop[], stations:Station[], places:Place[] }` 각 최대 20. `stops[].direction` 에 **방면**(그 정류장 다음 정류장 이름, 가장 많은 노선 기준 — 종점이면 null)을 채운다 |
 | GET | `/geocode/reverse` | `lat`,`lng` | `{ address, nearestStop: Stop\|null }` "지도에서 직접 찍기" 안내문. 카카오 REST 키·TMAP 키가 둘 다 없으면 address = "위도,경도" |
 | GET 🔒 | `/recent-searches` | | `RecentSearch[]` 최근 10건 (비회원은 localStorage) |
 | POST 🔒 | `/recent-searches` | `{ targetType:"ROUTE"\|"STOP"\|"STATION"\|"PLACE", targetId?, name, sub?, lat?, lng? }` | `201` |
@@ -93,7 +93,7 @@ Toilet = { "id", "name", "kind":"공공개방"|"민간개방"|"공중화장실"|
 | GET | `/routes/{routeId}/path?fromStopId&toStopId` | `{ points:[{lat,lng}], fromStop?, toStop? }` 형상(route_paths, 서울만)이 없으면 정류장 직선. from/to 를 주면 그 구간만 잘라 주고 양 끝 정류장 정보 포함 |
 | GET | `/routes/{routeId}/incidents` | `IncidentImpact[]` 오늘 이 노선에 걸린 이례상황 |
 | GET | `/routes/candidates?fromStopId&toStopId` | `Route[]` 두 정류장을 모두 지나는 노선 (정류장 상세용) |
-| GET | `/routes/candidates/legs?fromStopId&toStopId` | `LegRoute[]` 승차→하차 정류장을 **순서대로** 지나는 노선, 순번 포함 — 루틴 등록의 "+ 노선 추가" (경로 구간에 사용자가 노선을 더 넣을 때) |
+| GET | `/routes/candidates/legs?fromStopId&toStopId` | `LegRoute[]` 승차→하차 정류장을 **순서대로** 지나는 노선, 순번 포함 — 예전 루틴 등록의 "+ 노선 추가" 용. **지금 화면에서는 쓰지 않는다**(노선 추가 기능을 없앴다, 엔드포인트는 남아 있음) |
 | GET | `/stream/routes/{routeId}` | SSE event `buses` = `/buses` 응답. 30초 |
 
 ```json

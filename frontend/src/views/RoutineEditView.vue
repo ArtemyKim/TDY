@@ -1,29 +1,25 @@
 <!-- 루틴 등록·수정 (v3) — 장소 → 장소 + 카카오 경로 선택. **한 화면에 한 단계만** 보여 주는 3단계 화면 (스크롤 대신 [다음]).
      ① 출발·도착 — 칸에 바로 검색어를 치면 아래에 결과(장소·정류장·역). 둘 다 정해져야 [다음]
-     ② 탈 노선 — [다음]을 누를 때 경로를 찾아 후보 목록(버스 시작 먼저, 지하철 시작은 구분선 아래 "임시"): 경로 체크 + 버스 구간의 탈 노선 체크
+     ② 경로 — [다음]을 누를 때 경로를 찾아 후보 목록(버스 시작 먼저, 지하철 시작은 구분선 아래 "임시").
+        **루틴 하나에 경로 하나**: 하나를 체크하면 나머지는 흐리게 잠기고, 누르면 "한 개의 루틴은 한 개의 경로만 가질 수 있습니다".
+        탈 버스는 **고르지 않는다** — 구간마다 탈 수 있는 버스를 목록으로만 보여 주고, 저장은 우리 DB 에 있는 버스 전부(알림은 그중 먼저 오는 버스)
      ③ 이름·희망 탑승 시각 + 도보 보정(±분)·알림 여유·예상 알림(/routines/preview)·요일·위젯/알람 토글 → 저장
-     머리에 진행 표시(1/3·2/3·3/3), ← 는 앞 단계로(1단계에서는 목록으로). 수정도 ①부터 연다(장소까지 고칠 수 있게)
-     체크한 경로의 버스 구간에는 "+ 노선 추가"(같은 승·하차 정류장을 지나는 다른 노선, /routes/candidates/legs)로 노선을 더 넣을 수 있다 — 형상은 원래 선 하나.
+     머리에 진행 표시(1/3·2/3·3/3), ← 는 앞 단계로(1단계에서는 목록으로). 수정도 ①부터 연다(장소까지 고칠 수 있게).
+     예전에 경로를 여러 개 저장한 루틴은 수정할 때 첫 번째 경로만 체크해 둔다.
      저장 시 선택 경로를 스냅샷(itinerary 복사본 + selectedRouteIds)으로 보낸다. 장소를 바꾸면 경로를 다시 찾아야 한다 (FR-06, FR-07, API.md §9) -->
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
-import Checkbox from '@/components/common/Checkbox.vue'
 import TdyToggle from '@/components/common/TdyToggle.vue'
 import DayChips from '@/components/common/DayChips.vue'
-import Pill from '@/components/common/Pill.vue'
 import AlarmPreview from '@/components/routine/AlarmPreview.vue'
 import PlacePickerSheet from '@/components/routine/PlacePickerSheet.vue'
-import LegList from '@/components/transit/LegList.vue'
+import RouteCandidates from '@/components/transit/RouteCandidates.vue'
 import { useRoutineStore } from '@/stores/routine'
 import { useToast } from '@/composables/useToast'
 import { getCandidates, previewRoutine } from '@/api/routine'
-import { getLegCandidates } from '@/api/route'
-import RouteBadge from '@/components/common/RouteBadge.vue'
 import { daysToFlags, flagsToDays } from '@/utils/format'
-import { isoToHHMM, minText } from '@/utils/time'
-import { legColor } from '@/composables/useItineraryDraw'
 
 const router = useRouter()
 const route = useRoute()
@@ -67,24 +63,6 @@ const nameEl = ref(null)
 
 const placeKey = computed(() => (f.value.from && f.value.to ? `${f.value.from.lat},${f.value.from.lng}>${f.value.to.lat},${f.value.to.lng}` : ''))
 const stale = computed(() => !!placeKey.value && candKey.value !== placeKey.value) // 장소가 바뀌어 경로를 다시 찾아야 함
-/* ② 후보 정렬 — 무엇을 아끼고 싶은지로 고른다 (기본: 최소 시간) */
-const SORTS = [
-  { key: 'time', label: '최소 시간' },
-  { key: 'transfer', label: '최소 환승' },
-  { key: 'walk', label: '최소 도보' },
-]
-const sortKey = ref('time')
-/** 경로의 도보 시간 합(분) */
-const walkMin = (it) => (it.legs || []).filter((l) => l.mode === 'WALK').reduce((s, l) => s + (l.min || 0), 0)
-function sortCands(list) {
-  const arr = [...list]
-  if (sortKey.value === 'transfer') arr.sort((a, b) => a.transfers - b.transfers || a.totalMin - b.totalMin)
-  else if (sortKey.value === 'walk') arr.sort((a, b) => walkMin(a) - walkMin(b) || a.totalMin - b.totalMin)
-  else arr.sort((a, b) => a.totalMin - b.totalMin || a.transfers - b.transfers)
-  return arr
-}
-const busStart = computed(() => sortCands(candidates.value.filter((it) => it.firstMode !== 'SUBWAY')))
-const subwayStart = computed(() => sortCands(candidates.value.filter((it) => it.firstMode === 'SUBWAY')))
 const chosenList = computed(() => [...chosen.value.values()])
 /** ③ 요약 줄에 보여 줄 "고른 노선 번호" (1004 · 7770) */
 const pickedNumbers = computed(() => {
@@ -128,7 +106,7 @@ async function findCandidates({ keepChosen = false } = {}) {
     candLoading.value = false
   }
 }
-/** 첫 버스 구간의 매칭된 노선 ID 들 (기본 선택 = 전부) */
+/** 버스 구간마다 우리 DB 에 매칭된 노선 ID 전부 — 탈 버스는 고르지 않는다(알림은 그중 먼저 오는 버스로) */
 function defaultSelection(it) {
   const sel = {}
   ;(it.legs || []).forEach((l, i) => {
@@ -138,64 +116,21 @@ function defaultSelection(it) {
   })
   return sel
 }
-const isChosen = (it) => chosen.value.has(it.id)
+/**
+ * 경로 체크/해제 (RouteCandidates 가 올린다). **루틴 하나에 경로 하나만** — 다른 경로가 체크된 동안은
+ * 잠긴 카드라 RouteCandidates 가 클릭을 막고 안내 줄을 깜빡이므로 여기로는 오지 않는다(아래 줄은 방어용).
+ * 탈 버스는 고르지 않고 구간마다 우리 DB 에 있는 버스를 전부 넣는다
+ */
 function toggleItinerary(it) {
-  const m = new Map(chosen.value)
-  if (m.has(it.id)) m.delete(it.id)
-  else {
-    const first = (it.legs || []).find((l) => l.mode !== 'WALK')
-    if (first?.mode === 'BUS' && !(first.routes || []).some((r) => r.routeId)) return toast('첫 버스 구간의 노선이 우리 데이터에 없어 알림을 계산할 수 없어요')
-    // 복사본을 넣어 "+ 노선 추가" 로 수정해도 후보 목록 원본은 그대로
-    m.set(it.id, { itinerary: JSON.parse(JSON.stringify(it)), selectedRouteIds: defaultSelection(it) })
+  if (chosen.value.has(it.id)) {
+    chosen.value = new Map()
+    return
   }
-  chosen.value = m
+  if (chosen.value.size) return
+  const first = (it.legs || []).find((l) => l.mode !== 'WALK')
+  if (first?.mode === 'BUS' && !(first.routes || []).some((r) => r.routeId)) return toast('첫 버스 구간의 노선이 우리 데이터에 없어 알림을 계산할 수 없어요')
+  chosen.value = new Map([[it.id, { itinerary: JSON.parse(JSON.stringify(it)), selectedRouteIds: defaultSelection(it) }]])
 }
-/* ---------- ② "+ 노선 추가": 같은 승·하차 정류장을 지나는 다른 노선 ---------- */
-const addPick = ref(null) // { itId, legIdx, list: LegRoute[], loading }
-async function openAddRoute(it, { legIdx, leg }) {
-  const c = chosen.value.get(it.id)
-  if (!c) return
-  addPick.value = { itId: it.id, legIdx, list: [], loading: true }
-  try {
-    const have = new Set((c.itinerary.legs[legIdx].routes || []).map((r) => String(r.routeId)))
-    const list = await getLegCandidates(leg.from.stopId, leg.to.stopId)
-    addPick.value.list = (list || []).filter((r) => !have.has(String(r.routeId)))
-  } catch (e) {
-    toast(e?.message || '추가할 노선을 찾지 못했어요')
-    addPick.value = null
-  } finally {
-    if (addPick.value) addPick.value.loading = false
-  }
-}
-function addRoute(r) {
-  const p = addPick.value
-  const c = p && chosen.value.get(p.itId)
-  if (!c) return
-  const leg = c.itinerary.legs[p.legIdx]
-  leg.routes = [...(leg.routes || []), { ...r, arrival: null, predictedSeat: null }]
-  const key = String(p.legIdx)
-  c.selectedRouteIds = { ...c.selectedRouteIds, [key]: [...(c.selectedRouteIds[key] || []), String(r.routeId)] }
-  p.list = p.list.filter((x) => String(x.routeId) !== String(r.routeId))
-  chosen.value = new Map(chosen.value)
-  toast(`${r.number}번을 이 구간에 추가했어요`)
-}
-/** 화면에 그릴 경로: 체크된 경로는 수정된 복사본, 아니면 후보 원본 */
-const shownIt = (it) => chosen.value.get(it.id)?.itinerary || it
-function toggleRoute(it, { legIdx, route }) {
-  const c = chosen.value.get(it.id)
-  if (!c) return toggleItinerary(it)
-  const key = String(legIdx)
-  const cur = (c.selectedRouteIds[key] || []).map(String)
-  const id = String(route.routeId)
-  const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
-  if (!next.length) return toast('구간마다 노선을 하나 이상 남겨 주세요')
-  c.selectedRouteIds = { ...c.selectedRouteIds, [key]: next }
-  chosen.value = new Map(chosen.value)
-}
-function segs(it) {
-  return (it.legs || []).map((l) => ({ grow: Math.max(1, (l.min || 1) / 4), color: legColor(l) }))
-}
-const hhmm = (iso) => (/^\d{2}:\d{2}$/.test(iso || '') ? iso : isoToHHMM(iso))
 
 /* ---------- ③ 예상 알림 미리보기 (400ms 디바운스) ---------- */
 let pvTimer = null
@@ -249,7 +184,7 @@ async function goNext() {
     return
   }
   if (step.value === 2) {
-    if (!chosenList.value.length) return toast('탈 노선을 하나 이상 골라 주세요')
+    if (!chosenList.value.length) return toast('경로를 하나 골라 주세요')
     step.value = 3
   }
 }
@@ -300,7 +235,7 @@ async function save() {
   }
   if (!v.from || !v.to) return toast('출발·도착 장소를 골라 주세요')
   if (stale.value) return toast('장소가 바뀌었어요. 경로를 다시 찾아 주세요')
-  if (!chosenList.value.length) return toast('경로를 하나 이상 골라 주세요')
+  if (!chosenList.value.length) return toast('경로를 하나 골라 주세요')
   if (!v.days.some(Boolean)) return toast('반복 요일을 하나 이상 골라 주세요')
   saving.value = true
   try {
@@ -352,7 +287,10 @@ onMounted(async () => {
     candidates.value = snaps.map((it) => it.itinerary)
     candKey.value = placeKey.value
     candSource.value = '저장된 경로'
-    chosen.value = new Map(snaps.map((it) => [it.itinerary.id, { itinerary: JSON.parse(JSON.stringify(it.itinerary)), selectedRouteIds: { ...(it.selectedRouteIds || {}) } }]))
+    // 루틴 하나에 경로 하나 — 예전에 여러 개 저장한 루틴은 **첫 번째 경로만** 체크해 둔다(저장하면 그 하나만 남는다).
+    // 탈 버스도 고르지 않으므로 예전에 일부만 골라 둔 구간이 있어도 다시 전부로 맞춘다
+    const first = snaps[0]?.itinerary
+    chosen.value = first ? new Map([[first.id, { itinerary: JSON.parse(JSON.stringify(first)), selectedRouteIds: defaultSelection(first) }]]) : new Map()
   }
 })
 </script>
@@ -398,39 +336,15 @@ onMounted(async () => {
       <!-- ② 탈 노선 고르기 -->
       <div v-else-if="step === 2 && candidates.length" class="field" style="gap:8px">
         <span class="qtitle">어떤 버스를 타세요?</span>
-        <span class="row" style="justify-content:space-between">
-          <span style="font-size:13px;font-weight:700;color:var(--body)">늘 타는 경로 <span style="font-weight:400;color:var(--sub)">· 여러 개 가능</span></span>
-          <span style="font-size:11px;color:var(--cap)">{{ chosenList.length }}개 선택 · {{ candSource === 'KAKAO' ? '카카오맵' : candSource }}</span>
-        </span>
-        <!-- 무엇을 아끼고 싶은지로 후보를 정렬한다 (고른 경로는 그대로 유지) -->
-        <div class="row sorts" role="group" aria-label="경로 정렬">
-          <button v-for="s in SORTS" :key="s.key" type="button" class="sortchip" :aria-pressed="sortKey === s.key" @click="sortKey = s.key">{{ s.label }}</button>
-        </div>
-        <template v-for="(group, gi) in [busStart, subwayStart]" :key="gi">
-          <div v-if="gi === 1 && group.length" class="row" style="gap:8px;font-size:12px;color:var(--sub)"><span style="flex:1;height:1px;background:var(--line)"></span>첫 구간이 지하철 · 임시(시간표 기반, 실시간 없음)<span style="flex:1;height:1px;background:var(--line)"></span></div>
-          <div v-for="it in group" :key="it.id" class="card cand" :class="{ on: isChosen(it) }">
-            <button type="button" class="row" style="gap:10px;text-align:left;width:100%" @click="toggleItinerary(it)">
-              <Checkbox :on="isChosen(it)" />
-              <span class="col" style="flex:1;min-width:0;gap:2px">
-                <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800;white-space:nowrap">{{ minText(it.totalMin) }}</b><span style="font-size:12px;color:var(--sub)">· {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회 · 도보 {{ walkMin(it) }}분{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
-                <span class="row" style="gap:3px;height:8px"><span v-for="(s, i) in segs(it)" :key="i" :style="`flex-grow:${s.grow};height:100%;border-radius:4px;background:${s.color}`"></span></span>
-              </span>
-              <Pill v-if="it.tag" :bg="it.tag === '우회 추천' ? '#E7DFF8' : '#DCE3F0'" :color="it.tag === '우회 추천' ? '#5B3FA6' : '#4472B8'" pill-style="padding:3px 8px;flex-shrink:0">{{ it.tag }}</Pill>
-            </button>
-            <LegList :legs="shownIt(it).legs" compact :select-mode="isChosen(it)" :selected="chosen.get(it.id)?.selectedRouteIds || {}" @toggle-route="toggleRoute(it, $event)" @add-route="openAddRoute(it, $event)" />
-            <!-- 노선 추가 패널: 같은 승·하차 정류장을 순서대로 지나는 우리 DB 노선 -->
-            <div v-if="addPick && addPick.itId === it.id" class="col" style="gap:6px;padding:10px 12px;border-radius:10px;background:var(--surf)">
-              <span class="row" style="justify-content:space-between;font-size:12px;color:var(--sub)"><span>{{ shownIt(it).legs[addPick.legIdx]?.from?.name }} → {{ shownIt(it).legs[addPick.legIdx]?.to?.name }} 를 지나는 다른 노선</span><button type="button" style="font-weight:700;color:var(--primary)" @click="addPick = null">닫기</button></span>
-              <div v-if="addPick.loading" style="font-size:12px;color:var(--sub)">찾는 중…</div>
-              <div v-else-if="!addPick.list.length" style="font-size:12px;color:var(--sub)">추가할 수 있는 노선이 더 없어요</div>
-              <div v-else style="display:flex;flex-wrap:wrap;gap:6px">
-                <button v-for="r in addPick.list" :key="r.routeId" type="button" class="row" style="gap:6px;height:30px;padding:0 10px 0 6px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:12px" @click="addRoute(r)">
-                  <RouteBadge :route="r" :size="11" /><span style="color:var(--body)">{{ r.type }}</span><span style="color:var(--primary);font-weight:700">+</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </template>
+        <!-- 정렬 칩 · 경로 하나만 · 안내 줄 · 탈 수 있는 버스 목록 — 스케줄러 일정과 같은 부품 -->
+        <RouteCandidates
+          :candidates="candidates"
+          :chosen-ids="[...chosen.keys()]"
+          title="늘 타는 경로"
+          :source="candSource === 'KAKAO' ? '카카오맵' : candSource"
+          message="한 개의 루틴은 한 개의 경로만 가질 수 있습니다."
+          @toggle="toggleItinerary"
+        />
       </div>
 
       <!-- ③ 루틴 이름 · 탑승 시각 + 알림 설정 -->
@@ -491,13 +405,6 @@ onMounted(async () => {
 .numbox { height: 48px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 12px; gap: 4px; }
 .numbox input { width: 100%; min-width: 0; border: 0; background: transparent; font-size: 14px; outline: none; }
 .optrow { justify-content: space-between; gap: 12px; height: 48px; padding: 0 14px; cursor: pointer; }
-.cand { padding: 12px 14px; gap: 6px; border: 1.5px solid transparent; }
-.cand.on { border-color: var(--primary); background: #F7FAFF; }
-/* ② 경로 정렬 칩 */
-.sorts { gap: 6px; flex-wrap: wrap; }
-.sortchip { height: 30px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; font-size: 12.5px; font-weight: 700; color: var(--body); }
-.sortchip:hover { background: var(--surf); }
-.sortchip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
 /* 아직 조건이 안 찬 [다음] 은 회색 (누를 수 있는지 한눈에) */
 .btn.p:disabled { background: var(--surf2); color: var(--cap); }
 /* 진행 표시 (1/3 · 2/3 · 3/3) */

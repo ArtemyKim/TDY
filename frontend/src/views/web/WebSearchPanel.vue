@@ -22,6 +22,7 @@ const { toast } = useToast()
 const q = ref('')
 const inputEl = ref(null)
 const results = ref(null)
+const resultQ = ref('') // results 를 받아 온 검색어 (입력 중인 q 와 다를 수 있다)
 const searching = ref(false)
 const place = ref(null) // 고른 장소 { name, address, lat, lng }
 
@@ -34,6 +35,7 @@ watch(q, (v) => {
     searching.value = true
     try {
       results.value = await searchApi(v.trim(), map.center.lat, map.center.lng)
+      resultQ.value = v.trim()
     } catch (e) {
       results.value = { routes: [], stops: [], stations: [], places: [] }
     } finally {
@@ -42,13 +44,19 @@ watch(q, (v) => {
   }, 250)
 })
 
+/**
+ * 노선 번호처럼 생긴 검색어 — "1004", "2200-1", "M4101", "G6005".
+ * 정류장을 번호로 찾는 사람은 없으므로 이때는 버스 정류장 묶음을 빼고 장소·버스 노선만 보여 준다
+ */
+const isNumberQuery = computed(() => /^[A-Za-z]{0,2}\d[\d-]*$/.test(resultQ.value))
 /** 결과를 종류별 묶음으로 */
 const groups = computed(() => {
   const r = results.value
   if (!r) return []
   const g = []
   const routes = (r.routes || []).map((x) => ({ kind: 'ROUTE', badge: x.number, badgeClass: routeClass(x), name: `${x.number}번 · ${x.type}`, sub: `${x.origin} → ${x.destination}`, data: x }))
-  const stops = (r.stops || []).map((x) => ({ kind: 'STOP', badge: '정류장', name: `${x.name} 정류장`, sub: `${x.stopNumber || ''}${x.direction ? ' · ' + x.direction : ''}`, data: x }))
+  // 정류장 아래 줄은 번호 대신 "어디 방면" (다음 정류장 이름, 서버가 채운다). 종점처럼 방면을 모르면 비운다
+  const stops = isNumberQuery.value ? [] : (r.stops || []).map((x) => ({ kind: 'STOP', badge: '정류장', name: `${x.name} 정류장`, sub: x.direction ? `${x.direction} 방면` : '', data: x }))
   const stations = (r.stations || []).map((x) => ({ kind: 'STATION', badge: '지하철', name: x.name, sub: x.line, data: x }))
   const places = (r.places || []).map((x) => ({ kind: 'PLACE', badge: '장소', name: x.name, sub: x.address, data: x }))
   if (places.length) g.push({ title: '장소', rows: places })

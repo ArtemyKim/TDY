@@ -73,19 +73,21 @@ public class ScheduleAlarmScheduler {
         User user = userMapper.findById(s.getUserId());
         if (user == null || !user.pushEnabled()) return;
 
-        String route = name(s.getFromJson()) + " → " + name(s.getToJson());
+        // 장소를 하나도 안 고른 일정(이름만 저장)은 "? → ?" 대신 출발·도착 부분을 빼고 보낸다
+        String from = name(s.getFromJson()), to = name(s.getToJson());
+        String route = "?".equals(from) && "?".equals(to) ? "" : " · " + from + " → " + to;
         String at = departAt.format(TimeUtil.HHMM);
         String url = s.getItineraryJson() != null && !s.getItineraryJson().isBlank() ? "/schedules/" + s.getId() + "/map" : "/schedules";
         long left = Duration.between(now, departAt).toMinutes();
         if (due == Due.DEPART) {
             if (mapper.markLeadSent(s.getId()) == 0) return;
             mapper.markPreSent(s.getId()); // 출발 알림이 나갔으면 미리 알림은 더 보낼 이유가 없다
-            String body = (left >= 1 ? left + "분 뒤 나갈 시간이에요" : "지금 나갈 시간이에요") + " — " + at + " 출발 · " + route;
+            String body = (left >= 1 ? left + "분 뒤 나갈 시간이에요" : "지금 나갈 시간이에요") + " — " + at + " 출발" + route;
             pushService.send(s.getUserId(), PushPayload.schedule("SCHEDULE_DEPART", "출발 알림 · " + s.getTitle(), body, url));
             log.info("[일정 DEPART] id={} user={} {}", s.getId(), s.getUserId(), body);
         } else {
             if (mapper.markPreSent(s.getId()) == 0) return;
-            String body = leftText(left) + " " + at + " 출발 — " + route;
+            String body = leftText(left) + " " + at + " 출발" + route;
             pushService.send(s.getUserId(), PushPayload.schedule("SCHEDULE_PRE", "일정 미리 알림 · " + s.getTitle(), body, url));
             log.info("[일정 PRE] id={} user={} {}", s.getId(), s.getUserId(), body);
         }

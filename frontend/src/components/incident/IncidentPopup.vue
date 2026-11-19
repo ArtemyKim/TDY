@@ -5,6 +5,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
 import { isoToHHMM } from '@/utils/time'
+import { incidentColor } from '@/utils/incidents'
 
 const props = defineProps({
   incident: { type: Object, default: null }, // 목록의 Incident (바로 표시)
@@ -14,6 +15,8 @@ const props = defineProps({
 const emit = defineEmits(['close', 'route-click'])
 
 const inc = computed(() => props.detail || props.incident)
+/** 지도 마커·범위와 같은 종류별 색 */
+const kindColor = computed(() => incidentColor(inc.value?.kind, true))
 const impacts = computed(() => props.detail?.impacts || [])
 const MAX_ROWS = 4
 /** 영향 노선은 기본 4개만 — "더보기…" 를 눌러야 나머지가 보인다 */
@@ -81,7 +84,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div class="grab" @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"><span class="handle"></span></div>
 
     <div class="head">
-      <span class="kind"><Icon name="warn" color="#fff" />{{ inc.kindLabel || '이례상황' }}</span>
+      <!-- 종류 배지 — 지도 마커와 같은 종류별 색 (집회·시위 빨강 / 행사·통제 주황 / 사고 보라 / 공사 회색 / 인파 초록) -->
+      <span class="kind" :style="{ background: kindColor }"><Icon name="warn" color="#fff" />{{ inc.kindLabel || '이례상황' }}</span>
       <span v-if="statusText" class="status" :class="{ live: statusText === '진행 중' }">{{ statusText }}</span>
       <span style="flex:1"></span>
       <button type="button" class="close" aria-label="닫기" @click="$emit('close')"><Icon name="x" /></button>
