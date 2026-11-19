@@ -132,12 +132,11 @@ const stopGroups = computed(() => {
   stopEntries.value.forEach((s) => {
     let g = byName.get(s.name)
     if (!g) {
-      g = { name: s.name, stops: [], count: 0 }
+      g = { name: s.name, stops: [] }
       byName.set(s.name, g)
       groups.push(g)
     }
     g.stops.push(s)
-    g.count += s.count || 0
   })
   return groups
 })
@@ -232,7 +231,6 @@ const statusLine = computed(() => {
   if (!auth.isLoggedIn || !me) return ''
   if (blockedUntil.value) return `같은 내용을 반복해서 올려 ${blockedMin.value}분 동안 글쓰기가 제한됐어요`
   const parts = []
-  if (me.weekPosts) parts.push(`이번 주 제보 ${me.weekPosts}건`)
   if (me.weekHelped) parts.push(`${me.weekHelped}명에게 도움`)
   if (me.adFree) parts.push('광고 제거 적용 중')
   else if (me.adFreeNeed > 0 && me.likes7d > 0) parts.push(`광고 제거까지 👍 ${me.adFreeNeed}개`)
@@ -538,7 +536,6 @@ onBeforeUnmount(() => {
             <span class="caret"><Icon name="chev" :color="groupOn(g) ? '#fff' : '#5A6B86'" :size="13" /></span>
             {{ g.name }}
             <span v-if="pickedDirOf(g)" class="pick">· {{ pickedDirOf(g) }}</span>
-            <span v-if="g.count" class="n">{{ g.count }}</span>
           </button>
         </template>
       </div>

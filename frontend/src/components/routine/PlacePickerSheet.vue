@@ -86,7 +86,8 @@ const isCur = (p) => props.current && Number(props.current.lat).toFixed(4) === N
   <div class="col" style="gap:8px;padding:10px 12px 12px;margin-top:8px;border-radius:12px;background:var(--surf)">
     <div class="row" style="gap:8px;height:44px;padding:0 12px;border-radius:12px;background:#fff;border:1.5px solid var(--primary)">
       <Icon name="search" color="#4472B8" :size="18" />
-      <input ref="inputEl" v-model="q" :placeholder="`${which === 'from' ? '출발' : '도착'} 장소 · 정류장 · 역 검색`" autocomplete="off" style="flex:1;min-width:0;border:0;background:transparent;font-size:14px;outline:none" />
+      <!-- v-model 은 한글 조합이 끝나야 값이 바뀌어 마지막 글자가 검색에서 빠진다 → input 이벤트로 바로 받는다 -->
+      <input ref="inputEl" :value="q" @input="q = $event.target.value" :placeholder="`${which === 'from' ? '출발' : '도착'} 장소 · 정류장 · 역 검색`" autocomplete="off" style="flex:1;min-width:0;border:0;background:transparent;font-size:14px;outline:none" />
     </div>
     <div class="col" style="gap:8px">
       <template v-if="q.trim()">

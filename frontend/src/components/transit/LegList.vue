@@ -1,7 +1,7 @@
 <!-- 경로 구간 세로 목록 — 한 줄에 구간 하나 (BUS/WALK/SUBWAY 순서대로). 왼쪽 색 마커(대표 노선 번호 배지·호선 배지·도보 아이콘), 가운데 문구, 오른쪽 예측 좌석 pill.
      BUS 구간에 노선이 여러 개(카카오 "같은 구간을 가는 노선 묶음")면 아래에 노선 칩을 나열한다.
        · 기본: 대표(가장 빨리 오는 버스)만 진하게, 칩을 누르면 pick-route → 부모가 representativeIdx 를 바꿔 도착·좌석 기준이 바뀐다
-       · selectMode: 루틴 등록용 — 칩이 체크 토글(toggle-route). 우리 DB 에 매칭 안 된 노선(routeId 없음)은 점선 칩, 선택 불가 (FR-02, FR-05, FR-06) -->
+       · selectMode: 루틴 등록용 — 칩을 누르면 선택 토글(toggle-route, 선택 여부는 배경색). 우리 DB 에 매칭 안 된 노선(routeId 없음)은 점선 칩, 선택 불가 (FR-02, FR-05, FR-06) -->
 <script setup>
 import Icon from '@/components/common/Icon.vue'
 import { legColor, legText, representative } from '@/composables/useItineraryDraw'
@@ -60,7 +60,6 @@ function onChip(legIdx, l, i) {
           :aria-pressed="selectMode ? isSel(li, r) : isRep(l, i)"
           @click="onChip(li, l, i)"
         >
-          <span v-if="selectMode" class="box" :class="{ on: isSel(li, r) }"><Icon v-if="isSel(li, r)" name="check" :size="12" /></span>
           <b>{{ r.number }}</b>
           <small v-if="chipSub(r)">{{ chipSub(r) }}</small>
           <small v-if="r.predictedSeat != null">· {{ r.predictedSeat }}석</small>
@@ -92,6 +91,4 @@ function onChip(legIdx, l, i) {
 .chip.rep b, .chip.sel b, .chip.rep small, .chip.sel small { color: #fff; }
 .chip.unmatched { border-style: dashed; opacity: .7; }
 .chip.add { border-style: dashed; color: var(--primary); font-weight: 700; }
-.box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--chk-border); background: #fff; display: inline-flex; align-items: center; justify-content: center; color: var(--c); }
-.box.on { border-color: #fff; }
 </style>

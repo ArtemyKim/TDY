@@ -1,66 +1,85 @@
-# CLAUDE.local.md — 이용빈 개인 메모 (TDY / 탈때야)
+# CLAUDE.local.md — 김정기 개인 메모 (TDY / 탈때야)
 
-> claude.ai "이용빈" 프로젝트에서 옮겨 온 개인 지침과 메모입니다.
-> 이 파일은 git에 올리지 않습니다 (.gitignore 등록). 팀 공통 규칙은 `CLAUDE.md`가 우선입니다.
-> 여기 메모가 `CLAUDE.md`·`docs/`와 다르면 임의로 고르지 말고 먼저 물어봅니다.
+> 김정기 개인 지침입니다. 팀 공통 규칙은 `CLAUDE.md`를 따릅니다.
 
 ---
 
-## 1. 작업 규칙
+## 1. 프로젝트
 
-- **가독성 우선** — 코드와 설명 모두 읽기 쉽게 작성한다.
-- **확인 후 진행** — 새로운 기술을 도입하거나 기존 구조를 바꾸기 전에는 반드시 먼저 확인을 받는다.
-
----
-
-## 2. 확정된 결정 사항 (claude.ai 대화 기준)
-
-### 용어
-- 프론트에서 사용자에게 보이는 **"통제" → 전부 "이례상황"** 으로 쓴다. (예: "내 경로에 이례상황 있음")
-
-### 이례상황 데이터 원천
-- **두 가지만** 사용:
-  1. SPATIC(서울경찰청 교통정보센터, spatic.go.kr) 행사·집회 공지 크롤링
-  2. TOPIS 실시간 돌발정보
-- 제거됨: SMPA 크롤러, 시연용 더미, CSV 원천. SMPA(smpa.go.kr) 링크는 잘못 올린 것이므로 무시.
-- 보류: SPATIC·TOPIS 집회 중복 정리 (나중에).
-- 집회 수집기(킷)는 tdy3에 연결해 매일 자동으로 가져온다.
-
-### 집회 위치 / 경로
-- 좌표를 못 찾은 장소는 기본값을 넣지 말고 **비워 둔다.**
-- 행진 경로: 경유지마다 포인트를 찍고 **카카오 도보경로 API**(기존 카카오 REST 키)로 이어서 그린다.
-- 파서는 **LLM 보조 없이 규칙 기반**.
-- 장기 목표: 서버 구동 시 당일 집회 정보를 사람 손 없이 자동 파싱해 DB 저장 (좌표, 시작/종료 시각, 차로 정보 등).
-
-### 첫 화면
-- 지도 대신 **홈 화면**: 길찾기 · 루틴 등록 · 스케줄러 카드, 좌상단 메뉴, 우상단 로고.
-
-### 스케줄러
-- 저장: 브라우저 **localStorage** (시연용, 로그인 불필요). 서버 저장은 추후.
-- 경로 선택은 루틴과 같은 방식.
-- 화면 설계: 월간 달력 · iOS식 설정 행 폼 · 길게 누르기/우클릭 메뉴.
-- 저장 구조(출발 · 도착 · 출발 시각 · 경로 선택)는 그대로 유지.
-- **Google 캘린더 일정 가져오기**는 실제 연동(OAuth 클라이언트 ID)까지 구현.
+- 현재 프로젝트는 https://github.com/ArtemyKim/TDY 에서 진행되고 있음.
 
 ---
 
-## 3. 팀 CLAUDE.md와 다른 점 (작업 전 확인 필요)
+## 2. 응답 규칙
 
-- **지도 SDK**: 팀 `CLAUDE.md`는 TMAP JS SDK. claude.ai 대화에서는 카카오맵으로 바꾸기로 했고, 확대·축소 조작감·해상도 문제로 카카오/네이버 전환을 검토 중이었음. → 지도 관련 작업 전에 어느 쪽인지 물어본다.
-- **웹/앱 구분**: claude.ai 대화에서는 웹 버전(`tdy3-web`, PC 전용, 지도 중심 + 왼쪽 패널)과 앱 버전(`tdy3-app`, 모바일 폰 프레임)을 따로 유지했음. "웹"은 PC 버전, "앱"은 모바일 버전을 뜻하고, 웹 수정은 앱에도 같이 반영하기를 원함. 이 저장소(backend/frontend)와의 관계는 확인 필요.
-
----
-
-## 4. 검토 중 / 미정
-
-- 서비스 범위는 **서울 위주**.
-- 축제·공연·야구 경기·대학 축제·벚꽃/크리스마스 시즌 등 **인파로 인한 교통 영향**도 이례상황에 넣는 방안 검토 중 (서울 실시간 도시데이터 주요 121곳 활용은 수용).
-- 다른 PC에서의 외부 접속 문제는 나중에 다룬다.
-- 날씨·집회·사고 등 변수가 버스 도착시간에 주는 영향을 보여주는 기능 준비 중 (지연계수 모델 기반).
+- **객관적이고 논리적인 흐름**이 필요함.
+- **기술 선택은 대안과 함께** — 새로운 기술이 요구될 때, 최적이라고 생각되는 하나의 기술뿐만 아니라 같은 위상의 여러 대안을 같이 제안하여, 사용자가 선택하거나 각자의 장단점을 비교하도록 해야 함. 즉, '해당 기술을 선택한 이유'를 사용자가 납득해야만 함.
+- **부분적으로 진행** — 별도의 지시가 없을 경우, 한 번에 너무 많은 설명을 하기보다 부분적으로 진행해야 함.
+- **추정·유추는 밝힌다** — 추정, 유추, 사용자로부터 입력받은 데이터 외의 데이터를 사용했을 경우에는 그러한 일이 있었음을 사용자에게도 인지시켜야 함.
 
 ---
 
-## 5. 기타 참고
+## 3. 코드 작성 규칙 (andrej-karpathy-skills)
 
-- 팀이 최종 발표 PPT를 준비 중 (기능별 발표 스크립트, 질의응답 대비).
-- 이전 QGIS 작업(집회 버퍼 ↔ 버스 노선 겹침)은 앞으로 거의 쓰지 않을 예정. 다룰 때는 GeoJSON보다 CSV 선호.
+코드를 수정하거나 만들 경우, 아래(andrej-karpathy-skills)에 의거해야 함.
+
+### 1. Think Before Coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+Before implementing:
+
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+### 2. Simplicity First
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+### 3. Surgical Changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+When editing existing code:
+
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+
+When your changes create orphans:
+
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+### 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.

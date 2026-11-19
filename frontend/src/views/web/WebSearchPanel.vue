@@ -129,7 +129,8 @@ onMounted(() => {
     <div class="top">
       <div class="box">
         <Icon name="search" color="#4472B8" />
-        <input ref="inputEl" v-model="q" type="search" placeholder="장소, 버스 정류장, 노선 번호 검색" autocomplete="off" @keydown.enter="groups[0] && open(groups[0].rows[0])" />
+        <!-- v-model 은 한글 조합이 끝나야 값이 바뀌어 마지막 글자가 검색에서 빠진다 → input 이벤트로 바로 받는다 -->
+        <input ref="inputEl" :value="q" type="search" @input="q = $event.target.value" placeholder="장소, 버스 정류장, 노선 번호 검색" autocomplete="off" @keydown.enter="groups[0] && open(groups[0].rows[0])" />
         <button v-if="q" type="button" class="x" aria-label="검색어 지우기" @click="clear"><Icon name="x" /></button>
       </div>
       <button type="button" class="dirbtn" title="길찾기" @click="router.push('/directions')"><Icon name="route" color="#fff" /><span>길찾기</span></button>
@@ -160,7 +161,7 @@ onMounted(() => {
       <template v-else>
         <div class="quick">
           <button type="button" @click="router.push('/routines')"><Icon name="clock" /><span>내 루틴</span></button>
-          <button type="button" @click="router.push('/schedules')"><Icon name="routeMap" /><span>스케줄러</span></button>
+          <button type="button" @click="router.push('/schedules')"><Icon name="cal" /><span>스케줄러</span></button>
           <button type="button" @click="router.push('/favorites')"><Icon name="star" /><span>즐겨찾기</span></button>
         </div>
 

@@ -30,7 +30,8 @@ watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediat
 
 <template>
   <div class="desk" :class="{ 'panel-hidden': panelHidden }">
-    <NavRail />
+    <!-- 패널을 접어 둔 상태에서 레일의 기능을 누르면 패널을 다시 펼친다 -->
+    <NavRail @click="collapsed = false" />
     <aside v-show="!panelHidden" class="panel">
       <router-view v-if="!isStage && route.path !== '/map'" v-slot="{ Component }">
         <component :is="Component" />

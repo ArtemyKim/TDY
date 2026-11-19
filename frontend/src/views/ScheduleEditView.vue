@@ -194,7 +194,8 @@ onMounted(async () => {
         </label>
         <label class="srw">
           <Icon name="clock" color="#5A6B86" :size="16" /><span class="sl">출발 시각</span>
-          <input v-model="f.time" type="time" class="sv set num timeinp" aria-label="출발 시각" required />
+          <!-- 시계 아이콘뿐 아니라 행 어디를 눌러도 시간 선택이 열리게 (label 을 누르면 이 input 의 click 으로 전달된다) -->
+          <input v-model="f.time" type="time" class="sv set num timeinp" aria-label="출발 시각" required @click="$event.target.showPicker?.()" />
         </label>
       </div>
 

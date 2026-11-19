@@ -72,7 +72,6 @@ const likeCount = computed(() => props.message.likeCount || 0)
         @click="emit('like', message)"
       >
         <Icon :name="message.liked ? 'thumbOn' : 'thumb'" :size="13" />
-        <span>도움됐어요</span>
         <b v-if="likeCount" class="num">{{ likeCount }}</b>
       </button>
     </span>

@@ -246,7 +246,7 @@ watch(() => [store.log.length, store.busy, store.thinking], async () => {
         <div v-else-if="t.screen === 'busSearch'" class="bub-bot wide">
           정류장 이름이나 노선 번호를 입력해 주세요.
           <form class="mini-form" @submit.prevent="(t.q || '').trim() && store.searchBus(t.q.trim())">
-            <input v-model="t.q" type="text" placeholder="예: 고촌, 1004" aria-label="정류장 이름 또는 노선 번호" />
+            <input :value="t.q" type="text" @input="t.q = $event.target.value" placeholder="예: 고촌, 1004" aria-label="정류장 이름 또는 노선 번호" />
             <button type="submit" class="act">찾기</button>
           </form>
         </div>
@@ -288,7 +288,7 @@ watch(() => [store.log.length, store.busy, store.thinking], async () => {
         <template v-else-if="t.screen === 'routeStops'">
           <div class="bub-bot wide">
             {{ t.route.number }}번, 어느 정류장에서 타세요?
-            <input v-model="t.filter" class="mini-input" type="text" placeholder="정류장 이름으로 찾기" aria-label="정류장 이름으로 찾기" />
+            <input :value="t.filter" class="mini-input" @input="t.filter = $event.target.value" type="text" placeholder="정류장 이름으로 찾기" aria-label="정류장 이름으로 찾기" />
           </div>
           <div class="list">
             <button v-for="s in filteredStops(t)" :key="s.stopId + '-' + s.seq" type="button" class="item" @click="store.pickArrival(t.route, s)">
@@ -355,12 +355,12 @@ watch(() => [store.log.length, store.busy, store.thinking], async () => {
             <div class="rf-row">
               <span class="rf-label">출발</span>
               <span v-if="t.useMe" class="rf-me">내 위치</span>
-              <input v-else v-model="t.oq" type="text" class="mini-input" placeholder="예: 광화문" aria-label="출발지" />
+              <input v-else :value="t.oq" type="text" @input="t.oq = $event.target.value" class="mini-input" placeholder="예: 광화문" aria-label="출발지" />
               <button type="button" class="act ghost sm" @click="t.useMe = !t.useMe">{{ t.useMe ? '직접 입력' : '내 위치' }}</button>
             </div>
             <div class="rf-row">
               <span class="rf-label">도착</span>
-              <input v-model="t.dq" type="text" class="mini-input" placeholder="예: 강남역" aria-label="도착지" />
+              <input :value="t.dq" type="text" @input="t.dq = $event.target.value" class="mini-input" placeholder="예: 강남역" aria-label="도착지" />
             </div>
             <button type="submit" class="act" :disabled="store.busy">경로 찾기</button>
           </form>

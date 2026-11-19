@@ -310,7 +310,7 @@ const placeBtn = (active) => `gap:10px;height:48px;padding:0 14px;text-align:lef
           <span style="font-size:13px;font-weight:700;color:var(--body)">② 늘 타는 경로 선택 <span style="font-weight:400;color:var(--sub)">· 여러 개 가능</span></span>
           <span style="font-size:11px;color:var(--cap)">{{ chosenList.length }}개 선택 · {{ candSource === 'KAKAO' ? '카카오맵' : candSource }}</span>
         </span>
-        <p style="font-size:12px;color:var(--sub);line-height:1.5;margin:0">버스 구간에 노선이 여러 개면 <b>타고 싶은 노선</b>을 체크하세요. 실제로는 그중 먼저 오는 버스로 알려드려요.</p>
+        <p style="font-size:12px;color:var(--sub);line-height:1.5;margin:0">버스 구간에 노선이 여러 개면 <b>타고 싶은 노선</b>을 눌러 고르세요. 실제로는 그중 먼저 오는 버스로 알려드려요.</p>
         <template v-for="(group, gi) in [busStart, subwayStart]" :key="gi">
           <div v-if="gi === 1 && group.length" class="row" style="gap:8px;font-size:12px;color:var(--sub)"><span style="flex:1;height:1px;background:var(--line)"></span>첫 구간이 지하철 · 임시(시간표 기반, 실시간 없음)<span style="flex:1;height:1px;background:var(--line)"></span></div>
           <div v-for="it in group" :key="it.id" class="card cand" :class="{ on: isChosen(it) }">

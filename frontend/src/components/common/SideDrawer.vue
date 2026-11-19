@@ -79,7 +79,7 @@ function previewNotification() {
           <!-- 오늘 이례상황이 걸린 루틴이 있으면 표시 -->
           <span v-if="incidentRoutineCount" class="badge" :title="`이례상황이 걸린 루틴 ${incidentRoutineCount}개`">이례상황 {{ incidentRoutineCount }}</span>
         </button>
-        <button type="button" @click="go('/schedules')"><Icon name="clock" /><span>스케줄러</span><span class="badge" style="background:var(--surf2);color:var(--sub)">시연</span></button>
+        <button type="button" @click="go('/schedules')"><Icon name="cal" /><span>스케줄러</span><span class="badge" style="background:var(--surf2);color:var(--sub)">시연</span></button>
         <button type="button" @click="previewNotification"><Icon name="bell" color="#10294E" /><span>알림 · 위젯 미리보기</span></button>
       </nav>
       <div style="margin-top:auto;padding:0 24px">
