@@ -42,7 +42,6 @@ const now = ref(Date.now())
 let nowTimer = null
 
 const radius = computed(() => ui.config.chatRadiusM || 100)
-const ttlHours = computed(() => ui.config.chatTtlHours || 24)
 
 /** 내 위치에서 이 정류장까지 거리(m). 위치를 모르면 null */
 function distTo(stop) {
@@ -297,15 +296,6 @@ const placeholder = computed(() => {
   if (blockedUntil.value) return `글쓰기가 제한됐어요 · ${blockedMin.value}분 뒤에 다시 쓸 수 있어요`
   if (freeLeft.value === 0) return '지금은 위의 원탭 제보만 올릴 수 있어요'
   return `${stopLabel(targetStop.value.name, targetStop.value.stopNumber, targetStop.value.stopId)}에 글 남기기`
-})
-const note = computed(() => {
-  if (!auth.isLoggedIn) return `글은 누구나 읽을 수 있어요. 쓰려면 로그인하고 정류장 ${radius.value}m 안에 있어야 해요.`
-  if (isAllTab.value) return `"전체"는 ${radius.value}m 안 정류장들의 글을 모아 보는 탭이에요. 글은 위에서 정류장을 고른 뒤 그 정류장에 올릴 수 있어요.`
-  if (locateError.value && !targetStop.value) return `${locateError.value} 글은 어디서나 읽을 수 있고, 쓰려면 위치 권한이 필요해요.`
-  if (!targetStop.value) return `정류장 ${radius.value}m 이내에서만 메시지를 작성할 수 있어요.`
-  if (blockedUntil.value) return `같은 내용을 반복해서 올려 ${blockedMin.value}분 동안 글쓰기가 제한됐어요. 제한이 풀리면 다시 쓸 수 있어요.`
-  if (freeLeft.value === 0) return '지금은 위의 원탭 제보만 올릴 수 있어요. 맞는 제보가 쌓이면 자유글을 다시 쓸 수 있어요.'
-  return `글은 내가 있는 정류장(${stopLabel(targetStop.value.name, targetStop.value.stopNumber, targetStop.value.stopId)})에 올라가요. 익명 닉네임은 정류장마다 자동 생성돼요.`
 })
 /** 주변 모드인데 100m 안에 정류장이 하나도 없을 때 (위치를 모르는 동안·위치를 못 받은 경우는 아니다) */
 const noNearStop = computed(() => !hereId.value && !chat.nearStops.length && !chat.loading && !locating.value && !locateError.value)
@@ -567,7 +557,7 @@ onBeforeUnmount(() => {
 
     <!-- 메시지 -->
     <div ref="listEl" class="chat-list">
-      <span class="daydiv" :title="filterHint">{{ filterTitle }} · 글은 {{ ttlHours }}시간 뒤 사라져요</span>
+      <span class="daydiv" :title="filterHint">{{ filterTitle }}</span>
       <ChatBubble
         v-for="m in chat.messages"
         :key="m.id"
@@ -608,7 +598,6 @@ onBeforeUnmount(() => {
         :logged-in="auth.isLoggedIn"
         :sending="sending"
         :placeholder="placeholder"
-        :note="note"
         :kinds="chat.kinds"
         @send="send"
         @login="router.push({ path: '/login', query: { next: route.fullPath } })"

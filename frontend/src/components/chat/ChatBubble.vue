@@ -60,7 +60,7 @@ const likeCount = computed(() => props.message.likeCount || 0)
 
     <!-- 접힌 글: 눌러야 펼쳐진다 -->
     <button v-if="folded" type="button" class="msg foldbtn" @click="opened = true">
-      눌러서 보기<span class="foldhint">· 아직 제보가 적게 쌓인 계정이에요</span>
+      눌러서 보기
     </button>
     <span v-else class="msg" :class="{ me: message.mine }">{{ message.content }}</span>
 
@@ -107,7 +107,6 @@ const likeCount = computed(() => props.message.likeCount || 0)
 .old { padding: 1px 6px; border-radius: 5px; background: var(--surf2); color: var(--cap); font-size: 10.5px; font-weight: 700; }
 /* 접힌 글 버튼은 말풍선과 같은 모양 */
 .foldbtn { text-align: left; color: var(--sub); font-weight: 500; }
-.foldhint { margin-left: 6px; font-size: 11px; color: var(--cap); }
 .likerow { display: inline-flex; align-items: center; gap: 4px; }
 .likebtn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px;
   background: var(--surf); border: 1px solid var(--line2); color: var(--sub); font-size: 11.5px; font-weight: 700; }

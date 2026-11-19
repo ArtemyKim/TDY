@@ -126,7 +126,6 @@ onMounted(async () => {
         <span style="width:30px;height:30px;border-radius:9px;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0"><Icon name="route" color="#5B3FA6" /></span>
         <span class="col" style="gap:1px;flex:1;min-width:0">
           <span style="font-size:13px;font-weight:800;color:#5B3FA6">이례상황 구간을 피하는 경로를 먼저 보여드려요</span>
-          <span style="font-size:11px;color:var(--sub)">집회·공사 구간을 지나는 경로는 아래에 "이 경로에 이례상황 있음"으로 표시돼요</span>
         </span>
       </div>
       <template v-for="(it, idx) in list" :key="it.id ?? idx">

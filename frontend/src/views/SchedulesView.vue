@@ -271,7 +271,6 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
           </button>
         </div>
       </template>
-      <div style="margin:18px 16px 0;font-size:12px;color:var(--cap);text-align:center">시연용 · 일정은 이 브라우저에만 저장돼요</div>
     </div>
 
     <!-- 추가 -->

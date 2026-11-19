@@ -90,8 +90,10 @@ const routeLabel = computed(() => {
    2) 서버 확인: 1분마다 목록을 다시 받아 조기 해제(TOPIS 에서 사라진 돌발 → 서버가 종료 처리)·새 돌발을 반영
    3) 앱/탭으로 돌아오면 바로 한 번 확인 */
 const nowMs = ref(Date.now())
-/** 지도에는 **지금 진행 중인 것만** 그린다 (예정·종료는 제외) */
-const liveIncidents = computed(() => (!ui.showIncidents ? [] : map.incidents.filter((i) => isOngoing(i, nowMs.value))))
+/** 지금 진행 중인 이례상황 (예정·종료는 제외) — 색 안내는 표시를 꺼도 이 목록으로 그대로 보여 준다 */
+const ongoingIncidents = computed(() => map.incidents.filter((i) => isOngoing(i, nowMs.value)))
+/** 지도에 실제로 그릴 것 — 표시를 끄면 비운다 */
+const liveIncidents = computed(() => (ui.showIncidents ? ongoingIncidents.value : []))
 let clockTimer = null
 let incidentTimer = null
 function refreshIncidentsNow() {
@@ -128,9 +130,9 @@ function openIncidentSettings() {
 }
 /** 이례상황은 항상 종류별 색으로 그린다. 범위(IncidentLayer)와 마커(MapMarkers)가 같은 함수를 쓴다 */
 const incidentColorFn = computed(() => (inc) => incidentColor(inc.kind, true))
-/** 색 안내: 지금 지도에 있는 종류만 */
+/** 색 안내: 지금 진행 중인 종류만 (지도 표시를 꺼도 그대로 둔다 — 색이 무슨 뜻인지는 계속 알려 준다) */
 const legendGroups = computed(() => {
-  const present = new Set(liveIncidents.value.map((i) => incidentColor(i.kind, true)))
+  const present = new Set(ongoingIncidents.value.map((i) => incidentColor(i.kind, true)))
   return INCIDENT_GROUPS.filter((g) => present.has(g.color))
 })
 
@@ -520,19 +522,16 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <!-- 이례상황 패널 — + 안의 "이례상황" 을 누르면 열린다.
-         위는 **누르는 버튼**(지도에 표시 on/off), 아래는 **읽기만 하는 안내**(종류별 색) — 눌러도 아무 일이 없으니
-         버튼처럼 보이지 않게 배경을 깔고 점 + 이름만 두 줄로 둔다 -->
+         위는 **읽기만 하는 안내**(종류별 색, 표시를 꺼도 그대로 둔다), 아래는 **누르는 버튼**(지도에 표시 on/off) -->
     <div v-if="ui.incidentPanelOpen" class="inc-time" role="group" aria-label="이례상황 표시 설정">
       <span class="inc-time-title">이례상황</span>
-      <button type="button" class="inc-time-chip" :aria-pressed="ui.showIncidents" @click="ui.toggleIncidents()"><span>지도에 표시</span><b>{{ ui.showIncidents ? '켜짐' : '꺼짐' }}</b></button>
-      <div v-if="ui.showIncidents" class="inc-note">
-        <span class="inc-note-t">종류별 색</span>
+      <div class="inc-note">
         <div v-if="legendGroups.length" class="inc-note-list">
           <span v-for="g in legendGroups" :key="g.key" class="row" style="gap:6px"><span class="dot8" :style="`background:${g.color}`"></span>{{ g.label }}</span>
         </div>
-        <span v-else class="inc-note-empty">지금 지도에 진행 중인 이례상황이 없어요</span>
+        <span v-else class="inc-note-empty">지금 진행 중인 이례상황이 없어요</span>
       </div>
-      <span class="inc-time-title" style="padding-bottom:0">지금 진행 중인 것만 표시해요</span>
+      <button type="button" class="inc-time-chip" :aria-pressed="ui.showIncidents" @click="ui.toggleIncidents()"><span>지도에 표시</span><b>{{ ui.showIncidents ? '켜짐' : '꺼짐' }}</b></button>
     </div>
 
     <!-- 하단 시트: 접힘 = 정류장 이름·번호·노선 유형 칩 / 펼침 = 대표 버스 카드 + 정류장 상세 보기 -->
@@ -634,8 +633,7 @@ onBeforeUnmount(() => {
 .inc-time-chip[aria-pressed="true"] { background: var(--primary); color: #fff; }
 .inc-time-chip[aria-pressed="true"] small, .inc-time-chip[aria-pressed="true"] b { color: rgba(255,255,255,.85); }
 /* 읽기만 하는 안내 — 누르는 버튼(.inc-time-chip)과 구분되게 회색 바탕에 글자만, hover·커서 없음 */
-.inc-note { margin-top: 2px; padding: 8px 10px; border-radius: 10px; background: var(--surf); display: flex; flex-direction: column; gap: 6px; cursor: default; }
-.inc-note-t { font-size: 10.5px; font-weight: 700; color: var(--cap); letter-spacing: -.2px; }
+.inc-note { padding: 9px 10px; border-radius: 10px; background: var(--surf); display: flex; flex-direction: column; gap: 6px; cursor: default; }
 .inc-note-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--body); }
 .inc-note-empty { font-size: 11.5px; color: var(--sub); line-height: 1.4; }
 </style>

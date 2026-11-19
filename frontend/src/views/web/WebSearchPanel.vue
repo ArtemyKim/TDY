@@ -203,7 +203,8 @@ onMounted(() => {
 .sec h3 small { color: var(--primary); font-weight: 700; margin-left: 4px; }
 .clr { font-size: 12px; color: var(--sub); font-weight: 500; }
 .empty { padding: 32px 0; text-align: center; font-size: 13px; color: var(--sub); }
-.empty.sm { padding: 10px 0; text-align: left; }
+/* 회색 바탕 안쪽 여백을 좌우에도 둬서 글자가 왼쪽에 붙지 않게 (전역 .empty 의 auto 여백도 끈다) */
+.empty.sm { margin: 0; padding: 12px 14px; text-align: left; }
 .placecard { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px solid var(--line2); display: flex; flex-direction: column; gap: 2px; }
 .placecard b { font-size: 16px; font-weight: 800; }
 .placecard .sub { font-size: 12px; color: var(--sub); }

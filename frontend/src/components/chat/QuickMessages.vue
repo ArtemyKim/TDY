@@ -71,7 +71,7 @@ watch(() => props.canWrite, (v) => { if (!v) picking.value = null })
       <span class="handle"></span>
       <div class="col" style="gap:2px">
         <strong class="pt">어느 버스인가요?</strong>
-        <span class="ps">{{ stopName }}에 정차하는 광역버스 · 고르면 “{{ picking }}” 가 입력창에 들어가요</span>
+        <span class="ps">{{ stopName }}에 정차하는 광역버스</span>
       </div>
       <div class="plist">
         <button v-for="r in expressRoutes" :key="r.routeId || r.number" type="button" class="prow" @click="pickRoute(r)">

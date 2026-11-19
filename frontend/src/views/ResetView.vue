@@ -97,9 +97,6 @@ async function submit() {
         <button type="submit" class="btn p" :disabled="busy" style="margin-top:8px;height:56px;border-radius:16px;font-size:16px">비밀번호 변경</button>
       </template>
     </form>
-    <div style="margin-top:20px;padding:12px 14px;border-radius:12px;background:var(--surf);display:flex;gap:10px;align-items:flex-start">
-      <Icon name="lock" /><span style="font-size:12px;color:var(--sub);line-height:1.5">링크는 30분 동안만 유효하고 한 번 쓰면 만료돼요. 비밀번호는 해시로만 저장돼 TDY도 원문을 알 수 없어요. (NFR-03)</span>
-    </div>
     <div style="margin-top:auto;text-align:center;font-size:13px;color:var(--sub)">기억났어요? <button type="button" style="font-weight:700;color:var(--primary)" @click="router.push('/login')">로그인</button></div>
   </div>
 </template>

@@ -183,11 +183,13 @@ onMounted(() => {
             <span class="col" style="gap:2px"><span style="font-size:15px;font-weight:500">위치 권한</span><span style="font-size:12px;color:var(--sub)">{{ locLabel }}</span></span>
             <Pill :bg="location === 'granted' ? '#C0D4B6' : location === 'denied' ? '#FCD1D1' : '#DCE3F0'">{{ location === 'granted' ? '허용' : location === 'denied' ? '거부' : '대기' }}</Pill>
           </button>
-          <div class="divider"></div>
-          <div style="padding:10px 16px 12px;background:#fff;font-size:12px;color:var(--sub);line-height:1.5">
-            지도에 내 위치 표시, 가까운 정류장 찾기, 메신저 글쓰기 범위(100m) 판정에 써요. 위치는 서버에 저장하지 않아요.
-            <template v-if="location === 'denied'"><br /><b style="color:var(--navy)">브라우저 주소창의 자물쇠 아이콘 → 위치 → 허용</b>으로 바꿀 수 있어요.</template>
-          </div>
+          <!-- 거부된 경우에만: 어떻게 되돌리는지 (설명이 아니라 조치 방법이라 남긴다) -->
+          <template v-if="location === 'denied'">
+            <div class="divider"></div>
+            <div style="padding:10px 16px 12px;background:#fff;font-size:12px;color:var(--sub);line-height:1.5">
+              <b style="color:var(--navy)">브라우저 주소창의 자물쇠 아이콘 → 위치 → 허용</b>으로 바꿀 수 있어요.
+            </div>
+          </template>
         </div>
       </div>
 

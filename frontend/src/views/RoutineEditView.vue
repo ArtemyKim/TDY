@@ -406,7 +406,6 @@ onMounted(async () => {
         <div class="row sorts" role="group" aria-label="경로 정렬">
           <button v-for="s in SORTS" :key="s.key" type="button" class="sortchip" :aria-pressed="sortKey === s.key" @click="sortKey = s.key">{{ s.label }}</button>
         </div>
-        <p style="font-size:12px;color:var(--sub);line-height:1.5;margin:0">버스 구간에 노선이 여러 개면 <b>타고 싶은 노선</b>을 눌러 고르세요. 실제로는 그중 먼저 오는 버스로 알려드려요.</p>
         <template v-for="(group, gi) in [busStart, subwayStart]" :key="gi">
           <div v-if="gi === 1 && group.length" class="row" style="gap:8px;font-size:12px;color:var(--sub)"><span style="flex:1;height:1px;background:var(--line)"></span>첫 구간이 지하철 · 임시(시간표 기반, 실시간 없음)<span style="flex:1;height:1px;background:var(--line)"></span></div>
           <div v-for="it in group" :key="it.id" class="card cand" :class="{ on: isChosen(it) }">
@@ -429,7 +428,6 @@ onMounted(async () => {
                   <RouteBadge :route="r" :size="11" /><span style="color:var(--body)">{{ r.type }}</span><span style="color:var(--primary);font-weight:700">+</span>
                 </button>
               </div>
-              <span style="font-size:11px;color:var(--cap)">추가한 노선도 알림·좌석 계산에 들어가요. 지도의 선은 원래 경로 하나로 그려져요.</span>
             </div>
           </div>
         </template>
@@ -444,7 +442,6 @@ onMounted(async () => {
           <div class="field"><label for="rwalk" style="font-size:12px">도보 보정</label><div class="row numbox"><input id="rwalk" v-model="f.walkAdjustMin" type="number" min="-60" max="120" /><span style="font-size:12px;color:var(--sub)">±분</span></div></div>
           <div class="field"><label for="rlead" style="font-size:12px">알림 여유시간</label><div class="row numbox"><input id="rlead" v-model="f.notifyMin" type="number" min="0" /><span style="font-size:12px;color:var(--sub)">분</span></div></div>
         </div>
-        <p style="font-size:11px;color:var(--cap);margin:-6px 0 0;line-height:1.5">도보 시간은 카카오 도보 경로 값이 기본이고, 빨리/늦게 걷는 만큼 ± 로 보정해요. 지하철 시작 경로의 열차 시각은 배차 간격 가정(임시)이에요.</p>
         <AlarmPreview :preview="preview" :board-time="f.boardTime" :walk-adjust-min="f.walkAdjustMin" :notify-min="f.notifyMin" :loading="previewLoading" />
 
         <div class="field" style="gap:8px"><span style="font-size:13px;font-weight:700;color:var(--body)">반복 요일</span><DayChips v-model="f.days" /></div>
