@@ -25,7 +25,8 @@ import com.tdy.infra.external.BusClient;
  */
 public class MockBusClient implements BusClient {
 
-    private static final int SEC_PER_STOP = 90;
+    /** 가상 차량이 정류장 하나를 지나는 시간(초). MockArrivalClient 가 같은 값으로 도착 예정을 만든다 */
+    public static final int SEC_PER_STOP = 90;
     private static final int VEHICLES_PER_ROUTE = 3;
 
     private final RouteMapper routeMapper;

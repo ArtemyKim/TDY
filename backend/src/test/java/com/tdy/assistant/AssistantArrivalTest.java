@@ -66,7 +66,7 @@ class AssistantArrivalTest {
     void 오는_차가_있으면_가장_빠른_차_한_대() {
         stopAtSeq(10);
         Arrival a = new Arrival("R1", "1004", "광역직행", "EXPRESS", "서울역", "V1", 2, "장릉입구", 180, null,
-                840, 9, 2, null, true, List.of(), "ARRIVING");
+                840, 9, 2, null, true, List.of(), "ARRIVING", null);
         when(busService.arrivalsForRoute(any(), any(), eq("S1"))).thenReturn(List.of(a));
 
         AssistantArrival res = service.arrival("R1", "S1");

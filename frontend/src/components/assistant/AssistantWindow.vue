@@ -320,7 +320,7 @@ watch(() => [store.log.length, store.busy, store.thinking], async () => {
               <p v-else class="seat"><span>혼잡도 <b>{{ t.data.arrival.congestion || '정보 없음' }}</b></span></p>
               <p v-if="t.data.arrival.nextArrivalSec != null" class="sub">{{ nextText(t.data.arrival.nextArrivalSec) }}</p>
             </template>
-            <p v-else>{{ t.data.arrival.status === 'DEPOT' ? '차고지에서 출발을 기다리고 있어요.' : '지금 이 정류장으로 오는 차가 없어요.' }}</p>
+            <p v-else>{{ t.data.arrival.status === 'DEPOT' ? '차고지에서 출발을 기다리고 있어요.' : t.data.arrival.status === 'CALL_FAILED' ? '도착 정보를 불러오지 못했어요 (호출 실패).' : t.data.arrival.status === 'NO_INFO' ? '이 노선의 도착 정보가 없어요.' : '지금 이 정류장으로 오는 차가 없어요.' }}</p>
             <div v-if="t.incidents?.length" class="acts"><button type="button" class="act ghost sm" @click="showImpactIncidents(t)">이례상황 {{ t.incidents.length }}건</button></div>
             <p v-if="t.data.stale || t.error" class="sub">{{ [t.data.stale && '최신 정보가 아닐 수 있어요', t.error].filter(Boolean).join(' · ') }}</p>
           </article>
