@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.tdy.domain.bus.service.ActiveRouteRegistry;
 import com.tdy.domain.incident.citydata.CitydataParser;
 import com.tdy.domain.incident.model.IncidentImpact;
 import com.tdy.domain.notification.service.PushService;
@@ -26,9 +25,10 @@ import com.tdy.infra.push.PushPayload;
 /**
  * 루틴 알람 스케줄러 (FR-07, FR-11, API.md §9·§10). 매 60초, Asia/Seoul 기준.
  *  - 오늘 요일에 해당하는 enabled 루틴마다 대상 버스를 결정(RoutineService.resolveToday)
- *  - 도착 30분 전부터 선택 경로의 노선을 활성 등록해 실시간 보정이 되도록 한다
+ *  - 탑승 30분 전부터는 대상 결정이 도착정보 API 를 조회한다 (이 스케줄러가 60초마다 돌면서 갱신). 도착 정보가 없으면 희망 탑승 시각 기준으로 알린다.
+ *    그 전에는 시간표 추정이라 버스 루틴의 알림을 보내지 않는다 (추정은 화면 표시용)
  *  - DEPART: alarmAt 이 되면 하루 1회 — routine_daily.depart_sent_at. 놓쳤어도 대상 버스가 오기 전이면 늦게라도 보낸다 (departDue).
- *      "10분 내 출발하세요 — 08:55 도착 · 예상 좌석 2석". 루틴을 고쳐 알림 시각이 바뀌면 그날 기록을 지워 다시 울린다 (RoutineService.update)
+ *      "10분 내 출발하세요 — 08:55 도착 · 예상 좌석 2석" / 도착 정보가 없으면 "10분 내 출발하세요 — 버스 도착 정보 없음 · 09:00 탑승 기준". 루틴을 고쳐 알림 시각이 바뀌면 그날 기록을 지워 다시 울린다 (RoutineService.update)
  *  - BOARDING_CHECK: 대상 도착 시각에 하루 1회 — routine_daily.boarding_check_sent_at ("08:55 1004번에 탔나요?")
  *  - INCIDENT: 선택 경로의 버스 구간에 새 이례상황이 걸리면 하루 1회 (메모리 기록, 재시작 시 다시 보낼 수 있음)
  * 사용자 설정(settings.push / departAlarm / boardingCheck)이 꺼져 있으면 보내지 않는다. 알람 시각은 이례상황으로 당기지 않는다.
@@ -43,16 +43,14 @@ public class RoutineScheduler {
 
     private final RoutineService routineService;
     private final PushService pushService;
-    private final ActiveRouteRegistry registry;
     private final UserMapper userMapper;
     /** "routineId:date:incidentId" — 오늘 이미 보낸 이례상황 알림 */
     private final Set<String> incidentNotified = ConcurrentHashMap.newKeySet();
     private LocalDate notifiedDate = null;
 
-    public RoutineScheduler(RoutineService routineService, PushService pushService, ActiveRouteRegistry registry, UserMapper userMapper) {
+    public RoutineScheduler(RoutineService routineService, PushService pushService, UserMapper userMapper) {
         this.routineService = routineService;
         this.pushService = pushService;
-        this.registry = registry;
         this.userMapper = userMapper;
     }
 
@@ -77,6 +75,13 @@ public class RoutineScheduler {
      */
     static String departBody(Routine r, RoutineTarget t, long minutesLeft) {
         RouteEstimate e = t.targetRoute();
+        String info = t.arrivalInfo();
+        if (e != null && ("NO_INFO".equals(info) || "CALL_FAILED".equals(info))) {
+            // 탈 버스의 도착 정보가 없다 — 시간표로 추정하지 않고 희망 탑승 시각 기준으로 알린다
+            return (minutesLeft >= 1 ? minutesLeft + "분 내 출발하세요 — " : "지금 출발하세요 — ")
+                    + ("CALL_FAILED".equals(info) ? "버스 도착 정보 호출 실패" : "버스 도착 정보 없음")
+                    + " · " + t.targetArrival().format(TimeUtil.HHMM) + " 탑승 기준";
+        }
         String what = e != null ? e.route().getNumber() + "번 도착" : "열차 (" + (t.target() != null ? t.target().itinerary().getSummary() : "") + ")";
         StringBuilder body = new StringBuilder()
                 .append(minutesLeft >= 1 ? minutesLeft + "분 내 출발하세요 — " : "지금 출발하세요 — ")
@@ -127,15 +132,12 @@ public class RoutineScheduler {
         User user = userMapper.findById(r.getUserId());
         if (user == null) return;
 
-        // 도착 30분 전부터 도착 10분 후까지 등록 노선을 활성화해 폴링/보정이 돌게 한다
-        if (!now.isBefore(t.targetArrival().minusMinutes(RoutineTargetResolver.REALTIME_WINDOW_MIN))
-                && now.isBefore(t.targetArrival().plusMinutes(10))) {
-            for (String routeId : r.getRouteIds()) registry.touch(routeId);
-        }
         if (!user.pushEnabled()) return;
+        // 버스 루틴의 알림은 도착정보 API 로 정한 시각에만 보낸다. 실시간 구간 전(시간표 추정)에는 보내지 않는다 — 추정은 화면 표시용
+        boolean estimateOnly = "ESTIMATE".equals(t.arrivalInfo());
 
         // 1) 출발 알림 — 알림 시각부터 대상 버스가 정류장에 올 때까지, 하루 1회 (departDue 참고)
-        if (Boolean.TRUE.equals(r.getDepartAlarm()) && user.departAlarmEnabled()
+        if (!estimateOnly && Boolean.TRUE.equals(r.getDepartAlarm()) && user.departAlarmEnabled()
                 && departDue(now, t.alarmAt(), t.targetArrival()) && d.getDepartSentAt() == null) {
             if (routineService.markDepartSent(r.getId(), t)) {
                 String body = departBody(r, t, java.time.Duration.between(now, t.departBy()).toMinutes());
@@ -145,7 +147,7 @@ public class RoutineScheduler {
         }
 
         // 2) 탑승 확인
-        if (Boolean.TRUE.equals(r.getBoardingCheck()) && user.boardingCheckEnabled()
+        if (!estimateOnly && Boolean.TRUE.equals(r.getBoardingCheck()) && user.boardingCheckEnabled()
                 && due(now, t.targetArrival()) && d.getBoardingCheckSentAt() == null) {
             if (routineService.markBoardingCheckSent(r.getId(), t)) {
                 RouteEstimate e = t.targetRoute();

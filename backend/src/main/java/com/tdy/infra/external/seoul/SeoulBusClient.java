@@ -75,14 +75,6 @@ public class SeoulBusClient {
         return fetchArrivals(BASE + "/stationinfo/getStationByUid?serviceKey=" + key + "&arsId=" + arsId + "&resultType=json");
     }
 
-    /**
-     * 노선의 모든 정류장별 도착 예정 (arrive/getArrInfoByRouteAll). 호출 1건으로 정류장마다 앞의 2대까지 온다.
-     * 실패하면 ArrivalApiException.
-     */
-    public List<StopArrival> fetchRouteArrivals(String routeId) {
-        return fetchArrivals(BASE + "/arrive/getArrInfoByRouteAll?serviceKey=" + key + "&busRouteId=" + routeId + "&resultType=json");
-    }
-
     private List<StopArrival> fetchArrivals(String url) {
         String body;
         try {

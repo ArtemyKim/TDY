@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
 
@@ -39,10 +40,12 @@ import com.tdy.global.exception.ErrorCode;
 @Service
 public class BusService {
 
-    /** 정류장 하나를 지나는 데 걸리는 평균 시간(초). 루틴의 시간표 추정(RoutineTargetResolver)에만 남아 있다 */
-    public static final int SEC_PER_STOP = 90;
     /** 대안 노선 최대 개수 (API.md §3) */
     private static final int MAX_ALTERNATIVES = 2;
+    /** 캐시가 비었을 때의 즉시 폴링을 다시 시도하기까지의 간격 */
+    private static final long POLL_RETRY_GAP_MS = 30_000;
+    /** 노선별 마지막 즉시 폴링 시각 (ms) */
+    private final Map<String, Long> lastPollTry = new ConcurrentHashMap<>();
 
     private final BusStateCache cache;
     private final ActiveRouteRegistry registry;
@@ -68,13 +71,20 @@ public class BusService {
         this.holidayService = holidayService;
     }
 
-    /** 노선을 활성 등록하고 캐시 상태를 돌려준다. 캐시가 없으면 즉시 폴링. */
+    /**
+     * 노선을 활성 등록하고 캐시 상태를 돌려준다. 캐시에 60초 안의 값이 없으면 즉시 폴링.
+     * 즉시 폴링은 노선마다 30초에 한 번만 — 호출이 계속 실패할 때(한도 초과 등) 사용자 요청마다 외부 API 를 부르지 않게.
+     */
     public Optional<RouteState> stateOf(String routeId) {
         // LIVE 모드: 실시간 위치의 정류장 순번을 DB 정류장과 맞추려면 실제 정류장 목록이 먼저 있어야 한다
         syncJob.ensureSynced(routeId);
         registry.touch(routeId);
         Optional<RouteState> s = cache.get(routeId);
         if (s.isEmpty()) {
+            long now = System.currentTimeMillis();
+            Long last = lastPollTry.get(routeId);
+            if (last != null && now - last < POLL_RETRY_GAP_MS) return Optional.empty();
+            lastPollTry.put(routeId, now);
             RouteState polled = pollingJob.pollOne(routeId);
             return Optional.ofNullable(polled);
         }
@@ -132,6 +142,19 @@ public class BusService {
      * @param state 이 노선의 실시간 위치 (없으면 null). 도착정보에 좌석이 없을 때의 잔여 좌석과 앞차·뒤차 간격에만 쓴다
      */
     public List<Arrival> arrivalsForRoute(Route route, RouteState state, String stopId) {
+        return arrivalsForRoute(route, state, stopId, false);
+    }
+
+    /**
+     * 3·4번째 차까지 (루틴 알람용 — 탈 버스가 앞의 2대보다 뒤에 있을 수 있다). 도착정보 API 를 한 번 더 부른다:
+     * 2번째 차가 지금 있는 정류장의 도착정보에서 그 뒤 2대를 찾고, 그 정류장에서 이 정류장까지 걸리는 시간(2번째 차의 도착 예정)을 더한다.
+     * 2026-11-19 M4403 로 확인: 40분 앞 예측이 나중에 API 가 직접 준 값과 58초 차이.
+     */
+    public List<Arrival> arrivalsForRouteExtended(Route route, String stopId) {
+        return arrivalsForRoute(route, null, stopId, true);
+    }
+
+    private List<Arrival> arrivalsForRoute(Route route, RouteState state, String stopId, boolean extend) {
         RouteStop target = routeMapper.findStop(route.getRouteId(), stopId);
         Stop stop = target == null ? null : stopMapper.findById(stopId);
         if (stop == null) return new ArrayList<>();
@@ -148,11 +171,14 @@ public class BusService {
                     route.getDestination(), "NO_INFO", null));
         }
 
+        List<StopArrival.Vehicle> vehicles = new ArrayList<>(row.vehicles());
+        if (extend && vehicles.size() == 2) vehicles.addAll(upstreamVehicles(route, target, fetched, vehicles));
+
         boolean express = route.isExpressGroup();
         // 실시간 위치: 도착정보에 좌석이 없는 광역버스(서울 정류장 응답)만 새로 조회하고, 그 외에는 이미 있는 값만 쓴다
         RouteState located = state;
         if (located == null) {
-            boolean seatMissing = express && row.vehicles().stream().anyMatch(v -> v.remainSeat() == null);
+            boolean seatMissing = express && vehicles.stream().anyMatch(v -> v.remainSeat() == null);
             located = seatMissing ? stateOf(route.getRouteId()).orElse(null) : cache.get(route.getRouteId()).orElse(null);
         }
         List<Bus> buses = located == null ? List.of() : located.buses();
@@ -161,7 +187,7 @@ public class BusService {
         boolean holiday = holidayService.isHoliday(now.toLocalDate());
         long elapsed = java.time.Duration.between(fetched.fetchedAt(), now).getSeconds();
         List<Arrival> out = new ArrayList<>();
-        for (StopArrival.Vehicle v : row.vehicles()) {
+        for (StopArrival.Vehicle v : vehicles) {
             Bus b = buses.stream().filter(x -> x.vehicleId().equals(v.vehicleId())).findFirst().orElse(null);
             // 조회 시각 기준 값이므로 그 뒤 흐른 시간만큼 뺀다
             int arrivalSec = (int) Math.max(0, v.arrivalSec() - elapsed);
@@ -175,7 +201,7 @@ public class BusService {
                 if (!buses.isEmpty()) {
                     for (Bus x : buses) if (x.stopSeq() != null) seqs.add(x.stopSeq());
                 } else {
-                    for (StopArrival.Vehicle o : row.vehicles()) if (o.stopsBefore() != null) seqs.add(target.getSeq() - o.stopsBefore());
+                    for (StopArrival.Vehicle o : vehicles) if (o.stopsBefore() != null) seqs.add(target.getSeq() - o.stopsBefore());
                 }
                 Integer ahead = seqs.stream().filter(s -> s > currentSeq).min(Integer::compare).orElse(null);
                 Integer behind = seqs.stream().filter(s -> s < currentSeq).max(Integer::compare).orElse(null);
@@ -198,6 +224,34 @@ public class BusService {
         // 다음 차: 도착정보의 2번째 차. 없으면 null (배차 간격으로 추정하지 않는다)
         for (int i = 0; i + 1 < out.size(); i++) {
             out.set(i, out.get(i).withNextArrivalSec(out.get(i + 1).arrivalSec()));
+        }
+        return out;
+    }
+
+    /** 3·4번째 차: 2번째 차가 있는 정류장 기준 도착 예정을 이 정류장 기준으로 바꿔서 돌려준다. 못 구하면 빈 목록 */
+    private List<StopArrival.Vehicle> upstreamVehicles(Route route, RouteStop target, StopArrivalFetcher.Result fetched,
+                                                       List<StopArrival.Vehicle> known) {
+        StopArrival.Vehicle second = known.get(1);
+        if (second.stopsBefore() == null || second.stopsBefore() <= 0) return List.of();
+        int upSeq = target.getSeq() - second.stopsBefore();
+        RouteStop upRouteStop = routeMapper.findStops(route.getRouteId()).stream()
+                .filter(s -> s.getSeq() != null && s.getSeq() == upSeq).findFirst().orElse(null);
+        Stop up = upRouteStop == null ? null : stopMapper.findById(upRouteStop.getStopId());
+        if (up == null) return List.of();
+        StopArrivalFetcher.Result upFetched = arrivalFetcher.get(up);
+        StopArrival upRow = upFetched.failure() != null ? null : upFetched.find(route.getRouteId(), upSeq);
+        if (upRow == null) return List.of();
+        // 그 정류장 → 이 정류장 소요 시간 = 2번째 차의 도착 예정 (2번째 차가 그 정류장에 아직 닿기 전이면 그만큼 뺀다)
+        int secondAtUp = upRow.vehicles().stream().filter(v -> java.util.Objects.equals(v.vehicleId(), second.vehicleId()))
+                .mapToInt(StopArrival.Vehicle::arrivalSec).findFirst().orElse(0);
+        long travel = second.arrivalSec() - secondAtUp
+                + java.time.Duration.between(fetched.fetchedAt(), upFetched.fetchedAt()).getSeconds(); // 두 조회의 시각 차이 보정
+        List<StopArrival.Vehicle> out = new ArrayList<>();
+        for (StopArrival.Vehicle v : upRow.vehicles()) {
+            if (known.stream().anyMatch(k -> java.util.Objects.equals(k.vehicleId(), v.vehicleId()))) continue;
+            out.add(new StopArrival.Vehicle(v.vehicleId(), v.plateNo(), (int) (v.arrivalSec() + travel),
+                    v.stopsBefore() == null ? null : v.stopsBefore() + second.stopsBefore(), v.whereStopName(),
+                    v.remainSeat(), v.congestion(), v.lowFloor(), v.doubleDecker()));
         }
         return out;
     }

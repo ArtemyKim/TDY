@@ -92,7 +92,7 @@ Toilet = { "id", "name", "kind":"공공개방"|"민간개방"|"공중화장실"|
 | --- | --- | --- |
 | GET | `/routes?number=` | `Route[]` 정확 일치 우선 |
 | GET | `/routes/{routeId}` | `Route + { stops: RouteStop[], runningBuses: int }` |
-| GET | `/routes/{routeId}/buses` | `{ routeId, buses: Bus[], updatedAt, stale }` |
+| GET | `/routes/{routeId}/buses` | `{ routeId, buses: Bus[], updatedAt, stale }` — 조회 실패 시 60초 안의 마지막 값은 `stale:true` 로, 그보다 오래됐으면 `buses: []` + `stale:true` (호출 실패) |
 | GET | `/routes/{routeId}/path?fromStopId&toStopId` | `{ points:[{lat,lng}], fromStop?, toStop? }` 형상(route_paths, 서울만)이 없으면 정류장 직선. from/to 를 주면 그 구간만 잘라 주고 양 끝 정류장 정보 포함 |
 | GET | `/routes/{routeId}/incidents` | `IncidentImpact[]` 오늘 이 노선에 걸린 이례상황 |
 | GET | `/routes/candidates?fromStopId&toStopId` | `Route[]` 두 정류장을 모두 지나는 노선 (정류장 상세용) |
@@ -163,7 +163,7 @@ IncidentImpact = { "incidentId","kindLabel","title","startsAt","endsAt","routeId
 | --- | --- | --- | --- |
 | GET | `/routines` | | `Routine[]` |
 | POST | `/routines/candidates` | `{ from:Place, to:Place }` | `TransitResponse` (§7, 버스 시작 먼저) — 등록 화면 2단계. **카카오 호출은 여기서만** |
-| POST | `/routines/preview` | `RoutineInput` | `RoutinePreview` 등록 화면 "예상 알림" (저장 안 함, 시간표 기준) |
+| POST | `/routines/preview` | `RoutineInput` | `RoutinePreview` 등록 화면 "예상 알림" (저장 안 함, 시간표 기준 — 도착정보 API 를 부르지 않는다. 버스는 탑승 30분 전부터 도착정보로 다시 정해진다) |
 | POST | `/routines` | `RoutineInput` | `201 Routine` |
 | PUT | `/routines/{id}` | `RoutineInput` | `Routine` (장소를 바꾸면 프론트가 candidates 를 다시 받아 재선택). 탑승 시각·요일·알림 분·도보 보정·경로가 바뀌어 알림 시각이 달라지면 오늘의 발송 기록을 지워 알림이 다시 울린다 |
 | PATCH | `/routines/{id}/enabled` | `{ enabled }` | `Routine` |
@@ -182,7 +182,7 @@ RoutineInput = { "name":"출근", "from":Place, "to":Place,
   "boardTime":"09:00", "walkAdjustMin":0, "notifyMin":10, "days":["MON","TUE","WED","THU","FRI"],
   "widgetStartTime":"08:30", "departAlarm":true, "boardingCheck":true, "failoverTransit":true, "alightAlarm":true, "showOnMap":true, "enabled":true }
   itineraries[].itinerary 는 candidates 응답을 그대로 쓰되, 버스 구간 routes[] 에 /routes/candidates/legs 로 받은 LegRoute 를 더 넣을 수 있다 (사용자 수정)
-Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alarmTime":"08:40",
+Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alarmTime":"08:40" (시간표 기준 추정. 버스 루틴의 실제 알림 시각은 탑승 30분 전부터 도착정보로 정해진다),
   "departSentAt":"2026-11-16T08:40:00+09:00"|null (오늘 출발 알림을 보낸 시각 — 앱이 열려 있으면 이 값을 보고 푸시와 별개로 화면에서 울린다),
   "incidents": IncidentImpact[] (오늘 탑승 구간에 걸린 이례상황 — 목록 카드·드로어 표시),
   "itineraries":[ RoutineItinerary ] }
@@ -195,9 +195,13 @@ RoutineStatus = { "routine":Routine, "today":"2026-11-03",
   "targetItineraryId", "targetRouteId", "targetOverridden":false,
   "candidates":[ { "itineraryId","firstMode","summary", "busArrivalAt","departBy", "isTarget","recommended","reason",
                    "routes":[ { "routeId","number","typeGroup","arrival":Arrival|null,"busArrivalAt","isTarget","recommended","reason" } ] } ],
-  "alarmAt","departBy","busArrivalAt", "incidents": IncidentImpact[], "updatedAt","stale" }
+  "alarmAt","departBy","busArrivalAt", "incidents": IncidentImpact[], "updatedAt","stale",
+  "arrivalInfo":"REALTIME"|"ESTIMATE"|"NO_INFO"|"CALL_FAILED"|"TIMETABLE" }
+  // arrivalInfo — REALTIME: 도착정보 API 로 탈 버스를 정함 / ESTIMATE: 실시간 구간 전 — 시간표(첫차 + 배차 간격) 추정 시각. 이 상태에서는 푸시를 보내지 않는다
+  //   NO_INFO(버스 도착 정보 없음) · CALL_FAILED(도착정보 API 호출 실패): 실시간 구간 안에서만. busArrivalAt = null, alarmAt·departBy 는 희망 탑승 시각 기준 (= boardTime − 도보 − notifyMin). 시간표로 대신하지 않는다
+  //   TIMETABLE: 지하철로 시작하는 경로
 알람 규칙 A′(확정): 선택 경로마다 —
-  첫 구간 BUS  : 그 구간에서 고른 노선들 각각 "희망 탑승 시각 이전 마지막 버스"(시간표 추정, 30분 전부터 실시간 보정) 중 가장 늦게 오는 것 = 그 경로의 대상 버스
+  첫 구간 BUS  : 그 구간에서 고른 노선들 각각 "희망 탑승 시각 이전 마지막 버스"(탑승 30분 전까지는 시간표 추정, 30분 전부터 도착정보 API 로 찾음 — 4번째 차까지. 도보+알림 분이 길면 그만큼 더 일찍 시작) 중 가장 늦게 오는 것 = 그 경로의 대상 버스
   첫 구간 SUBWAY: SubwayTimetable (임시 HeadwaySubwayTimetable: 희망 시각 − tdy.subway.headway-min). 실시간·좌석 없음. 구현체 교체 가능
   경로 출발 시각 departBy = 대상 도착 − (walkToFirstMin + walkAdjustMin)
   루틴 대상 = departBy 가 가장 늦은 경로. alarmAt = departBy − notifyMin. 사용자가 /target 으로 바꾸면 오늘만 그 경로(및 노선).

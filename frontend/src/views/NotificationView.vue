@@ -60,6 +60,11 @@ function minsUntil(iso) {
 }
 const departMin = computed(() => minsUntil(status.value?.departBy))
 const busMin = computed(() => minsUntil(status.value?.busArrivalAt))
+/** 버스 도착 정보를 못 얻은 사유 문구 (arrivalInfo: NO_INFO · CALL_FAILED). 알고 있으면(실시간·시간표 추정) 빈 문자열 */
+const arrivalNote = computed(() => ({
+  NO_INFO: '버스 도착 정보 없음',
+  CALL_FAILED: '버스 도착 정보 호출 실패',
+}[status.value?.arrivalInfo] || ''))
 /** 탈 것 이름 — 버스면 "버스", 지하철로 시작하는 경로면 "열차" */
 const rideWord = computed(() => (target.value ? '버스' : '열차'))
 
@@ -185,12 +190,13 @@ onBeforeUnmount(() => {
         <span class="wtitle">
           <template v-if="!status">불러오는 중</template>
           <template v-else-if="stage === 1">
-            <template v-if="departMin == null">출발 시각을 계산하는 중</template>
+            <template v-if="departMin == null">{{ arrivalNote || '출발 시각을 계산하는 중' }}</template>
             <template v-else-if="departMin <= 0">지금 출발하세요</template>
             <template v-else><span class="num">{{ departMin }}</span>분 내 출발하세요</template>
           </template>
           <template v-else>
             <template v-if="busMin != null && busMin >= 1"><span class="num">{{ busMin }}</span>분 뒤 {{ rideWord }}가 도착해요</template>
+            <template v-else-if="busMin == null && arrivalNote">{{ arrivalNote }}</template>
             <template v-else>{{ rideWord }}가 곧 도착해요</template>
           </template>
         </span>
@@ -199,7 +205,8 @@ onBeforeUnmount(() => {
         <div class="busrow">
           <RouteBadge v-if="target" :route="target" :size="15" badge-style="padding:6px 10px" />
           <span v-else style="font-size:13px;font-weight:700;max-width:40%" class="ellipsis">{{ targetIt?.summary || '' }}</span>
-          <b class="num btime">{{ hhmm(status?.busArrivalAt) }}</b>
+          <b v-if="status?.busArrivalAt || !arrivalNote" class="num btime">{{ hhmm(status?.busArrivalAt) }}</b>
+          <span v-else style="font-size:12px;font-weight:700;color:var(--sub)">{{ status?.arrivalInfo === 'CALL_FAILED' ? '호출 실패' : '도착 정보 없음' }}</span>
           <template v-if="target && isExpress">
             <span class="tile"><small>현재</small><b class="num">{{ arrival?.remainSeat ?? '-' }}</b></span>
             <span class="tile pred"><small>예측</small><b class="num">{{ arrival?.predictedSeat ?? '-' }}</b></span>

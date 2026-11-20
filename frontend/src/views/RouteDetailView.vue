@@ -27,6 +27,7 @@ const { toast } = useToast()
 
 const detail = ref(null) // Route + { stops, runningBuses }
 const buses = ref([]) // Bus[]
+const busStale = ref(false) // 버스 위치 조회가 실패했다 (60초 안의 옛 값이거나, 그보다 오래돼 빈 목록)
 const incidents = ref([]) // IncidentImpact[]
 const boardStopId = ref(route.query.stopId || map.selectedStopId || null)
 const arrival = ref(null) // 탑승 정류장의 이 노선 도착 정보
@@ -57,6 +58,7 @@ const crowd = computed(() => crowdStyle(arrival.value?.congestion))
 
 function applyBuses(data) {
   buses.value = data?.buses || []
+  busStale.value = !!data?.stale
 }
 async function loadArrival() {
   if (!onRoute.value) {
@@ -100,6 +102,7 @@ async function init() {
   clearInterval(arrivalTimer)
   detail.value = null
   buses.value = []
+  busStale.value = false
   incidents.value = []
   arrival.value = null
   boardStopId.value = route.query.stopId || map.selectedStopId || null
@@ -140,7 +143,7 @@ watch(() => route.params.id, () => init())
     </div>
     <template v-if="detail">
       <div style="display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 20px 12px;font-size:12px;color:var(--sub)">
-        <span>{{ detail.origin }} ⇄ {{ detail.destination }}</span><span>첫차 {{ detail.firstBus || '-' }}</span><span>정류장 {{ stops.length }}개</span><span>운행 중 {{ buses.length || detail.runningBuses || 0 }}대</span>
+        <span>{{ detail.origin }} ⇄ {{ detail.destination }}</span><span>첫차 {{ detail.firstBus || '-' }}</span><span>정류장 {{ stops.length }}개</span><span>운행 중 {{ buses.length || detail.runningBuses || 0 }}대</span><span v-if="busStale">{{ buses.length ? '최신 위치가 아닐 수 있어요' : '버스 위치 호출 실패' }}</span>
       </div>
       <IncidentChip v-if="incidents.length" :incident="incidents[0]" style="margin:0 16px 10px;width:auto" @click="router.push(`/transit/incident/${incidents[0].incidentId}`)" />
       <!-- 탑승 정류장 요약 -->

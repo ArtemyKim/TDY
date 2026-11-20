@@ -45,6 +45,7 @@ class BusServiceArrivalTest {
     private RealtimePollingJob pollingJob;
     private StopArrivalFetcher fetcher;
     private RouteMapper routeMapper;
+    private StopMapper stopMapper;
     private SeatPredictor predictor;
     private BusService service;
     private Route express;
@@ -57,7 +58,7 @@ class BusServiceArrivalTest {
         pollingJob = mock(RealtimePollingJob.class);
         fetcher = mock(StopArrivalFetcher.class);
         routeMapper = mock(RouteMapper.class);
-        StopMapper stopMapper = mock(StopMapper.class);
+        stopMapper = mock(StopMapper.class);
         predictor = mock(SeatPredictor.class);
         when(predictor.predict(any())).thenReturn(new PredictionResult(7, 0.8, "test"));
         service = new BusService(cache, registry, pollingJob, fetcher, routeMapper, stopMapper, predictor,
@@ -146,6 +147,46 @@ class BusServiceArrivalTest {
         assertEquals(12, a.remainSeat());
         assertEquals(7, a.predictedSeat());
         verify(registry).touch("R1");                      // 좌석이 없을 때만 이 노선의 위치를 활성 등록한다
+    }
+
+    @Test
+    void 위치_캐시는_60초가_지난_값을_버리고_즉시_폴링은_30초에_한번만() {
+        cache.put(new RouteState("R1", List.of(new Bus("V1", "경기77바2046", null, null, 23, null, 12, null, false, false)),
+                TimeUtil.now().minusSeconds(50), true));
+        assertTrue(cache.get("R1").isPresent());           // 60초 안: 실패한 값이라도 stale 로 보여 준다
+        cache.put(new RouteState("R1", List.of(), TimeUtil.now().minusSeconds(61), false));
+        assertTrue(cache.get("R1").isEmpty());             // 60초 넘음: 없는 것으로
+
+        when(pollingJob.pollOne("R1")).thenReturn(null);   // 호출 실패
+        assertTrue(service.getRouteBuses("R1").stale());
+        assertTrue(service.getRouteBuses("R1").buses().isEmpty());
+        verify(pollingJob).pollOne("R1");                  // 두 번 물어도 외부 호출은 한 번
+    }
+
+    @Test
+    void 세번째_네번째_차는_두번째_차가_있는_정류장의_도착정보로_잇는다() {
+        // 이 정류장(26번째): 1번째 차 300초, 2번째 차 1750초 (12정거장 전 = 14번째 정류장에 있음)
+        fetched(List.of(new StopArrival("S1", "R1", 26, List.of(vehicle("V1", 300, 3, 30), vehicle("V2", 1750, 12, 40)))), null);
+        // 14번째 정류장: 그 뒤 두 대가 663초, 842초 뒤 도착
+        RouteStop upRs = new RouteStop();
+        upRs.setStopId("S0");
+        upRs.setSeq(14);
+        when(routeMapper.findStops("R1")).thenReturn(List.of(upRs));
+        Stop up = new Stop();
+        up.setStopId("S0");
+        when(stopMapper.findById("S0")).thenReturn(up);
+        when(fetcher.get(up)).thenReturn(new StopArrivalFetcher.Result(
+                List.of(new StopArrival("S0", "R1", 14, List.of(vehicle("V3", 663, 6, 68), vehicle("V4", 842, 8, 41)))), TimeUtil.now(), null));
+
+        List<Arrival> list = service.arrivalsForRouteExtended(express, "S1");
+        assertEquals(4, list.size());
+        Arrival third = list.get(2);
+        assertEquals("V3", third.vehicleId());
+        assertTrue(Math.abs(third.arrivalSec() - (663 + 1750)) <= 2);   // 그 정류장까지 + 그 정류장에서 여기까지
+        assertEquals(18, third.stopsBefore());                          // 6 + 12
+        assertTrue(Math.abs(list.get(3).arrivalSec() - (842 + 1750)) <= 2);
+        // 2대만 묻는 기본 조회는 그대로 2대
+        assertEquals(2, service.arrivalsFor("R1", "S1").size());
     }
 
     @Test
