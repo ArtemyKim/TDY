@@ -129,6 +129,10 @@ npm run cap:open           # Android Studio 열기 → 실행
 
 - `capacitor.config.json` 의 `appId` 는 `app.tdy.routine`, `webDir` 는 `dist` 입니다. 개발 서버의 API 주소(`VITE_API_BASE`)는 PC IP 로 바꿔 빌드하세요.
 - Capacitor 앱(네이티브 WebView) 안에서는 `main.js` 가 서비스워커 등록을 건너뜁니다 (`window.Capacitor.isNativePlatform()`).
+- **앱 푸시(FCM)**: 앱 안에서는 웹 푸시가 안 되므로 FCM 으로 받습니다 (`composables/usePush.js`, `@capacitor/push-notifications`). 준비물 두 가지:
+  - `android/app/google-services.json` — Firebase 콘솔에서 Android 앱(`app.tdy.routine`)을 등록하고 받은 파일. 없으면 빌드는 되지만 푸시가 동작하지 않습니다.
+  - 백엔드 `application-local.yml` 의 `tdy.push.fcm-service-account` — Firebase 서비스 계정 키(JSON) 파일 경로. 파일은 비밀값이라 저장소 밖에 둡니다.
+- 앱은 로그인하면(계정의 푸시 설정이 켜져 있을 때) 알림 권한을 묻고 기기 토큰을 서버에 등록합니다. 마이페이지의 푸시 알림 토글로 켜고 끕니다.
 
 ## 8. VS Code 에서 열기
 

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">탈때야</string>
+    <string name="title_activity_main">탈때야</string>
+    <string name="package_name">app.tdy.routine</string>
+    <string name="custom_url_scheme">app.tdy.routine</string>
+</resources>

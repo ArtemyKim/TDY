@@ -10,6 +10,7 @@ import { searchStations } from '@/api/station'
 import { search as searchAll } from '@/api/search'
 import { getStop } from '@/api/stop'
 import { findRoutes, getRoute, getRouteIncidents } from '@/api/route'
+import { seoulDate } from '@/utils/time'
 import { listIncidents } from '@/api/incident'
 import { placeWords } from '@/assistant/intent'
 import { useSearchStore, MY_LOCATION } from '@/stores/search'
@@ -36,7 +37,7 @@ const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 /** 오늘 브리핑할 수 없는 이유: 'disabled'(꺼짐) | 'rest'(오늘 쉬는 요일) | null(오늘 실행) */
 export function routineOff(r) {
   if (!r.enabled) return 'disabled'
-  return (r.days || []).includes(DAY_CODES[new Date().getDay()]) ? null : 'rest'
+  return (r.days || []).includes(DAY_CODES[seoulDate().getDay()]) ? null : 'rest'
 }
 
 /** 루틴 오늘 상태 → 브리핑 카드 내용: 출발 시각, 오늘 탈 경로의 노선·호선, (실시간이면) 좌석·도착 문구, 이례상황 */

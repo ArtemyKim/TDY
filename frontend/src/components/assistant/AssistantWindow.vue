@@ -48,7 +48,7 @@ function filteredStops(t) {
 
 /** ISO 시각 → "16:58" */
 function hhmm(iso) {
-  return iso ? new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''
+  return iso ? new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' }) : ''
 }
 
 /** 후보 하나로 이동. 이례상황은 불러와야 해서 따로 (원래 입력 text 에서 장소 단어를 뽑는다) */
@@ -479,6 +479,12 @@ watch(() => [store.log.length, store.busy, store.thinking], async () => {
 .as-fab { position: absolute; right: 12px; bottom: 24px; z-index: 7; width: 56px; height: 56px; border: 0; border-radius: 18px; background: #fff; color: var(--navy); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-float); }
 .as-fab:hover { background: var(--surf); }
 .as-win { position: absolute; right: 80px; bottom: 24px; z-index: 7; width: 380px; height: 600px; max-height: calc(100% - 48px); border-radius: 20px; background: #fff; box-shadow: 0 10px 30px rgba(16,41,78,.22), 0 0 0 1px rgba(16,41,78,.08); display: flex; flex-direction: column; overflow: hidden; color: var(--navy); }
+/* 폰: 아이콘은 PC 처럼 버튼 열 맨 아래지만, 아래 정류장 시트에 가리지 않게 시트 바로 위(126px)에 둔다
+   — + · 내 위치는 MapView 의 --fab-shift 만큼 그 위로 올라간다. 창은 화면 폭에 맞춘다 */
+@media (max-width: 959px) {
+  .as-fab { bottom: 126px; }
+  .as-win { left: 8px; right: 8px; bottom: calc(8px + var(--safe-bottom)); width: auto; max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom)); z-index: 9; }
+}
 .as-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 12px 16px; border-bottom: 1px solid var(--line2); }
 .as-head img { flex-shrink: 0; }
 .as-title { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }

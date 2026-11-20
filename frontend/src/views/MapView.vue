@@ -28,6 +28,8 @@ import * as toiletApi from '@/api/toilet'
 import { etaText, whereText, typeLabel, crowdStyle, routeColor, arrivingOnly } from '@/utils/format'
 import { distanceM } from '@/utils/geo'
 import { INCIDENT_GROUPS, incidentColor, isOngoing } from '@/utils/incidents'
+import { seoulDate } from '@/utils/time'
+import { useIsPhone } from '@/composables/useIsPhone'
 
 const router = useRouter()
 const route = useRoute()
@@ -38,6 +40,7 @@ const routines = useRoutineStore()
 const schedules = useScheduleStore()
 const geo = useGeolocation()
 const { toast } = useToast()
+const phone = useIsPhone()
 
 const mapRef = ref(null)
 const tmap = ref(null) // Tmapv2.Map
@@ -111,7 +114,7 @@ function onVisible() {
  */
 const pad2 = (n) => String(n).padStart(2, '0')
 const mapSchedules = computed(() => {
-  const d = new Date(nowMs.value)
+  const d = seoulDate(new Date(nowMs.value)) // 일정 날짜·시각은 서울 기준
   const today = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
   return schedules.upcoming(today, `${pad2(d.getHours())}:${pad2(d.getMinutes())}`).filter((s) => s.itinerary?.legs?.length)
 })
@@ -315,6 +318,8 @@ async function onMoveEnd(c) {
 
 /** 핀 탭: 처음이면 선택, 이미 선택된 핀이면 상세로 */
 function onStopClick(s) {
+  // 폰: 아래 시트에 띄운다. 이미 고른 핀을 다시 누르면 상세로
+  if (phone.value && String(map.selectedStopId) !== String(s.stopId)) return map.selectStop(s)
   // PC 웹: 지도 아래 시트 대신 왼쪽 패널에 정류장 상세를 연다 (네이버 지도 PC 처럼)
   map.selectStop(s)
   router.push(`/stops/${s.stopId}`)
@@ -499,11 +504,11 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <!-- 오른쪽 버튼 3개: + (표시 설정) · 내 위치 · 챗봇(교통 도우미는 App.vue 의 AssistantWindow 가 그린다) -->
-    <FloatButton class="plusfab" :class="{ open: layersOpen }" :label="layersOpen ? '지도 표시 설정 닫기' : '지도 표시 설정'" :btn-style="'position:absolute;right:16px;bottom:182px;z-index:6;' + (layersOpen ? 'background:var(--primary)' : '')" @click="toggleLayers()">
+    <FloatButton class="plusfab" :class="{ open: layersOpen }" :label="layersOpen ? '지도 표시 설정 닫기' : '지도 표시 설정'" :btn-style="'position:absolute;right:16px;bottom:calc(182px + var(--fab-shift));z-index:6;' + (layersOpen ? 'background:var(--primary)' : '')" @click="toggleLayers()">
       <!-- 열면 + 를 45° 돌려 × 로 보이게 한다 -->
       <Icon name="plus" :color="layersOpen ? '#fff' : '#10294E'" />
     </FloatButton>
-    <FloatButton label="내 위치로 이동" btn-style="position:absolute;right:16px;bottom:126px" @click="locate(false)"><Icon name="locate" /></FloatButton>
+    <FloatButton label="내 위치로 이동" btn-style="position:absolute;right:16px;bottom:calc(126px + var(--fab-shift))" @click="locate(false)"><Icon name="locate" /></FloatButton>
 
     <!-- + 를 누르면 왼쪽에 펼쳐지는 표시 토글 (위→아래: 화장실 · 이례상황 · 노선 · 정류장). 켜져 있으면 primary 배경 -->
     <div v-if="layersOpen" class="layerfabs" role="group" aria-label="지도 표시 설정">
@@ -613,6 +618,15 @@ onBeforeUnmount(() => {
 /* 익명 게시판 바로가기 (정류장 선택 동작은 그대로 두고 아이콘만 추가) */
 .sheetchat { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--surf2); font-size: 12.5px; font-weight: 700; color: var(--primary); flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .sheetbody, .chev { transition: none } }
+/* 오른쪽 버튼 열(+ · 내 위치)을 위로 올리는 양. PC 는 0 — 챗봇(AssistantWindow .as-fab)이 그 아래 24px 에 있다.
+   폰은 아래에 정류장 시트가 있어, 챗봇이 내 위치 자리(126px)로 오고 두 버튼은 그만큼(챗봇 56px + 간격 8px) 올라간다 */
+.scr { --fab-shift: 0px; }
+/* 폰: 펼친 시트가 지도 버튼(+ z6 · 챗봇 z7)을 덮도록 그 위에 둔다 — 이례상황·화장실 팝업(z7)은 같은 자리라 시트보다 위로 */
+@media (max-width: 959px) {
+  .scr { --fab-shift: 64px; }
+  .mainsheet { z-index: 8; }
+  .scr :deep(.incpop), .scr :deep(.wcpop) { z-index: 9; }
+}
 .card.plain { border-radius: 20px; padding: 16px 18px; box-shadow: none; border: 1px solid var(--line2); }
 .tile { border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
 .big { font-size: 26px; font-weight: 800; line-height: 1.1; }
@@ -621,10 +635,10 @@ onBeforeUnmount(() => {
 .plusfab.open :deep(svg) { transform: rotate(45deg); }
 @media (prefers-reduced-motion: reduce) { .plusfab :deep(svg) { transition: none } }
 /* + 버튼 왼쪽에 펼쳐지는 표시 토글 4개 — 48px 사각형에 아이콘 + 작은 이름 */
-.layerfabs { position: absolute; right: 72px; bottom: 182px; z-index: 6; display: flex; flex-direction: column; gap: 8px; }
+.layerfabs { position: absolute; right: 72px; bottom: calc(182px + var(--fab-shift)); z-index: 6; display: flex; flex-direction: column; gap: 8px; }
 .layerfab { width: 48px; height: 48px; border-radius: 14px; background: #fff; box-shadow: var(--shadow-float); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 9px; font-weight: 700; color: var(--navy); }
 .layerfab.on { background: var(--primary); color: #fff; }
-.inc-time { position: absolute; right: 72px; bottom: 182px; width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
+.inc-time { position: absolute; right: 72px; bottom: calc(182px + var(--fab-shift)); width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: var(--shadow-card), 0 0 0 1px var(--line2); z-index: 6; }
 .inc-time-title { font-size: 11px; font-weight: 700; color: var(--cap); padding: 2px 6px 4px; }
 .inc-time-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--navy); text-align: left; }
 .inc-time-chip small { font-size: 10px; font-weight: 500; color: var(--cap); }

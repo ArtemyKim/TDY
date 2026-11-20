@@ -8,7 +8,8 @@ const routes = [
   { path: '/', name: 'home', component: () => import('@/views/web/WebSearchPanel.vue') },
   { path: '/directions', name: 'directions', component: () => import('@/views/web/WebDirectionsPanel.vue') },
   { path: '/map', name: 'map', component: () => import('@/views/MapView.vue'), meta: { stage: true } },
-  { path: '/search', redirect: '/' }, // 앱의 검색 화면 대신 패널 검색
+  // 폰은 홈(/)이 지도라 검색 화면이 따로 필요하다 — 지도 위 검색바가 여기로 온다. PC 에서는 / 와 같은 패널 검색
+  { path: '/search', name: 'search', component: () => import('@/views/web/WebSearchPanel.vue') },
   { path: '/place', name: 'place', component: () => import('@/views/PlaceView.vue'), meta: { stage: true } },
   { path: '/transit', name: 'transit', component: () => import('@/views/TransitRoutesView.vue') },
   { path: '/transit/map/:index', name: 'transit-map', component: () => import('@/views/TransitMapView.vue'), meta: { stage: true } },

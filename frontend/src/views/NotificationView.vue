@@ -139,8 +139,17 @@ async function onBoarded(label) {
 const answered = computed(() => !!boarded.value || phase.value === 'DONE')
 const answeredText = computed(() => (boarded.value === '탔어요' ? '탔어요 · 탑승을 기록했어요' : boarded.value === '못 탔어요' ? '못 탔어요 · 기록했어요' : '오늘 루틴을 마쳤어요'))
 
+/** 앱 잠금화면 카드의 [탔어요][못 탔어요] 를 누르고 들어온 경우(?answer=BOARDED|MISSED): 화면을 연 김에 바로 기록한다 */
+const ANSWER_LABEL = { BOARDED: '탔어요', MISSED: '못 탔어요' }
+async function answerFromCard() {
+  const label = ANSWER_LABEL[route.query.answer]
+  if (!label) return
+  await router.replace({ query: {} }) // 새로고침·뒤로가기로 같은 응답이 다시 가지 않게
+  if (!answered.value) onBoarded(label)
+}
+
 onMounted(() => {
-  load()
+  load().then(answerFromCard)
   poll = setInterval(load, 30000)
   clock = setInterval(() => (now.value = new Date()), 1000)
 })

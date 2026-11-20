@@ -143,6 +143,8 @@ onMounted(() => {
   <div class="wp">
     <!-- 검색창 -->
     <div class="top">
+      <!-- 폰: 지도(홈)로 돌아가는 뒤로 버튼. PC 는 패널이 늘 떠 있어 숨긴다 -->
+      <button type="button" class="iconbtn ml back" aria-label="뒤로 가기" @click="router.push('/')"><Icon name="back" /></button>
       <div class="box">
         <Icon name="search" color="#4472B8" />
         <!-- v-model 은 한글 조합이 끝나야 값이 바뀌어 마지막 글자가 검색에서 빠진다 → input 이벤트로 바로 받는다 -->
@@ -219,6 +221,12 @@ onMounted(() => {
 .pbtn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border-radius: 8px; font-size: 13px; font-weight: 700; }
 .pbtn.o { border: 1.5px solid var(--primary); color: var(--primary); background: #fff; }
 .pbtn.p { background: var(--primary); color: #fff; }
+.back { display: none; }
+/* 폰: 상태바(노치)만큼 내리고 뒤로 버튼을 보인다 */
+@media (max-width: 959px) {
+  .top { padding-top: calc(var(--safe-top) + 4px); }
+  .back { display: flex; }
+}
 :deep(.srow) { height: 52px !important; }
 :deep(.srow:hover) { background: #FAFBFD; }
 </style>

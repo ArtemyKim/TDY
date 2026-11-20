@@ -1,10 +1,13 @@
 <!-- 루트 컴포넌트 — 데스크톱(PC 브라우저) 레이아웃: [좌측 내비 레일] [420px 패널] [지도 스테이지]
      · 지도(MapView)는 항상 떠 있고(스테이지), 홈·검색·경로·정류장·루틴·스케줄러·설정 등은 왼쪽 패널 안에서 열린다
      · 자체 지도를 가진 화면(경로 지도·이례상황 지도·노선 지도·일정 지도·장소 선택, 라우트 meta.stage)은 패널을 접고 스테이지 위에 겹쳐 뜬다
-     · /map 은 패널을 접고 지도만 (NFR-04, DESIGN.md §1) -->
+     · /map 은 패널을 접고 지도만 (NFR-04, DESIGN.md §1)
+     폰(가로 960px 미만, 안드로이드 앱 포함)은 docs/prototype.html 구조: 지도가 화면 전체, 홈(/)은 지도 + 검색바 + 정류장 시트,
+     그 밖의 화면은 지도 위를 덮는 전체 화면. 레일 대신 햄버거 메뉴(SideDrawer) -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useIsPhone } from '@/composables/useIsPhone'
 import NavRail from '@/components/common/NavRail.vue'
 import SideDrawer from '@/components/common/SideDrawer.vue'
 import LogoutConfirm from '@/components/common/LogoutConfirm.vue'
@@ -21,19 +24,22 @@ useRoutineAlarmWatcher() // 앱이 열려 있는 동안: 서버가 출발 알림
 const isStage = computed(() => !!route.meta.stage && route.path !== '/map')
 /** 사용자가 패널 오른쪽 탭으로 접었는지 (네이버 지도의 "패널 접기") */
 const collapsed = ref(false)
-/** 패널을 접는 경우: 지도만 보기(/map), 스테이지 화면, 또는 사용자가 접음 */
-const panelHidden = computed(() => route.path === '/map' || isStage.value || collapsed.value)
-/** 익명 메신저(/chat)는 폰에서도 쓸 수 있게 한다 — PC 전용(960px) 안내의 유일한 예외 (styles/desktop.css) */
+/** 폰의 홈(/)은 검색 패널이 아니라 지도 — 검색은 지도 위 검색바를 눌러 /search 로 들어간다 */
+const phone = useIsPhone()
+const phoneHome = computed(() => phone.value && route.path === '/')
+/** 패널을 접는 경우: 지도만 보기(/map), 스테이지 화면, 폰의 홈, 또는 사용자가 접음(PC) */
+const panelHidden = computed(() => route.path === '/map' || isStage.value || phoneHome.value || (collapsed.value && !phone.value))
+/** 익명 메신저(/chat) 표시 — 폰에서 토스트를 입력창 위로 올리는 데 쓴다 (styles/desktop.css) */
 const isChat = computed(() => route.path.startsWith('/chat'))
 watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediate: true })
 </script>
 
 <template>
-  <div class="desk" :class="{ 'panel-hidden': panelHidden }">
+  <div class="desk" :class="{ 'panel-hidden': panelHidden, 'is-stage': isStage }">
     <!-- 패널을 접어 둔 상태에서 레일의 기능을 누르면 패널을 다시 펼친다 -->
     <NavRail @click="collapsed = false" />
     <aside v-show="!panelHidden" class="panel">
-      <router-view v-if="!isStage && route.path !== '/map'" v-slot="{ Component }">
+      <router-view v-if="!isStage && route.path !== '/map' && !phoneHome" v-slot="{ Component }">
         <component :is="Component" />
       </router-view>
     </aside>
@@ -68,4 +74,13 @@ watch(isChat, (v) => document.body.classList.toggle('chat-route', v), { immediat
 .fold { position: absolute; top: 50%; left: calc(var(--rail-w) + var(--panel-w)); transform: translateY(-50%); z-index: 15; width: 22px; height: 52px; border-radius: 0 8px 8px 0; background: #fff; border: 1px solid var(--line2); border-left: 0; box-shadow: 4px 0 10px rgba(16,41,78,.08); display: flex; align-items: center; justify-content: center; }
 .fold.closed { left: var(--rail-w); }
 .fold:hover { background: var(--surf); }
+/* 폰: 나란히 놓지 않고 겹친다 — 지도(스테이지)가 화면 전체, 패널 화면은 그 위를 전체로 덮는다. 100dvh = 키보드가 올라와도 입력창이 보이게 */
+@media (max-width: 959px) {
+  .desk { display: block; min-width: 0; height: 100dvh; }
+  .panel { position: absolute; inset: 0; width: 100%; border-right: 0; box-shadow: none; }
+  .stage { position: absolute; inset: 0; }
+  /* 자체 지도 화면은 홈의 정류장 시트(z 8)·팝업(z 9)까지 덮는다 */
+  .stage-view { z-index: 10; }
+  .fold { display: none; }
+}
 </style>

@@ -28,7 +28,10 @@ users (
 )
 password_reset_tokens (id, user_id FK CASCADE, token VARCHAR(64) UNIQUE, expires_at, used)
 push_subscriptions    (id, user_id FK CASCADE, endpoint TEXT UNIQUE, p256dh, auth, created_at)
+fcm_tokens            (id, user_id FK CASCADE NOT NULL, token TEXT UNIQUE NOT NULL, created_at)   -- V10. 안드로이드 앱 푸시(FCM) 기기 토큰
 ```
+- 푸시를 받는 곳은 둘이다: 브라우저 = `push_subscriptions`(웹 푸시), 안드로이드 앱 = `fcm_tokens`(FCM). 발송은 양쪽 모두에 한다.
+- `fcm_tokens.token` 은 기기(앱 설치)마다 하나. 같은 기기에서 다른 계정으로 로그인해 알림을 켜면 주인(`user_id`)이 바뀐다(upsert). FCM 이 등록이 풀린 토큰(404)이라고 답하면 서버가 지운다. 인덱스 `idx_fcm_tokens_user(user_id)`.
 
 ## 루틴 (장소 → 장소 + 경로 스냅샷)
 ```sql

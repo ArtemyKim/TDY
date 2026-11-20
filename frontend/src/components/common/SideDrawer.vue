@@ -69,6 +69,7 @@ function previewNotification() {
         <button type="button" @click="go('/map')"><Icon name="locate" /><span>지도 · 주변 정류장</span></button>
         <!-- 로그아웃은 마이페이지 안에만 둔다 (좌측 메뉴에서는 뺐다) -->
         <button v-if="!auth.isLoggedIn" type="button" @click="go('/login')"><Icon name="login" /><span>로그인</span></button>
+        <button type="button" @click="go('/chat')"><Icon name="chat" color="#10294E" /><span>메신저</span></button>
         <button type="button" @click="go('/favorites')"><Icon name="star" :on="false" /><span>즐겨찾기</span></button>
         <button type="button" @click="go('/routines')">
           <Icon name="clock" /><span>내 루틴</span>

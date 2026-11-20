@@ -111,11 +111,9 @@ export function useRoutineAlarmWatcher() {
     }
   }
 
-  /** 로그인 직후: 알림 권한이 이미 있으면 이 브라우저를 그 계정의 푸시 수신처로 등록 (권한 창을 새로 띄우지는 않는다) */
+  /** 로그인 직후: 알림 권한이 이미 있으면 이 브라우저(앱이면 이 기기)를 그 계정의 푸시 수신처로 등록 (권한 창을 새로 띄우지는 않는다) */
   function subscribeIfAllowed() {
-    try {
-      if (push.supported && Notification.permission === 'granted') push.subscribe().catch(() => {})
-    } catch (e) { /* ignore */ }
+    push.subscribeIfAllowed(auth.settings.push !== false).catch(() => {})
   }
 
   function start() {

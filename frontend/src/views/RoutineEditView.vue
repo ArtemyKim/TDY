@@ -364,28 +364,28 @@ onMounted(async () => {
           <span style="font-size:13px;font-weight:700;color:var(--body)">위젯 · 알람</span>
           <div class="col" style="border:1.5px solid var(--line);border-radius:12px;overflow:hidden">
             <div class="row optrow" style="border-bottom:1px solid #E8EDF5">
-              <label for="rwidget" class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">위젯 표시 시작</span><span style="font-size:11px;color:var(--sub)">이 시각부터 잠금화면에 도착·좌석 표시</span></label>
+              <label for="rwidget" class="optname">위젯 표시 시작</label>
               <input id="rwidget" v-model="f.widgetStartTime" type="time" class="num" @click="$event.target.showPicker?.()" style="height:34px;padding:0 8px;border:1.5px solid var(--line);border-radius:8px;font-size:13px;background:#fff" />
             </div>
             <div class="row optrow" role="button" tabindex="0" style="border-bottom:1px solid #E8EDF5;text-align:left" @click="f.departAlarm = !f.departAlarm">
-              <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">출발 알람</span><span style="font-size:11px;color:var(--sub)">알림 시각에 소리·진동</span></span>
+              <span class="optname">출발 알람</span>
               <TdyToggle v-model="f.departAlarm" label="출발 알람" />
             </div>
             <div class="row optrow" role="button" tabindex="0" style="border-bottom:1px solid #E8EDF5;text-align:left" @click="f.boardingCheck = !f.boardingCheck">
-              <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">탑승 확인</span><span style="font-size:11px;color:var(--sub)">도착 시 탑승 여부 확인 · 예측 학습에 사용</span></span>
+              <span class="optname">탑승 확인</span>
               <TdyToggle v-model="f.boardingCheck" label="탑승 확인" />
             </div>
             <div class="row optrow" role="button" tabindex="0" style="border-bottom:1px solid #E8EDF5;text-align:left" @click="f.failoverTransit = !f.failoverTransit">
-              <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">못 타면 대안 경로</span><span style="font-size:11px;color:var(--sub)">놓쳤을 때 현재 위치에서 도착지까지 경로 안내</span></span>
-              <TdyToggle v-model="f.failoverTransit" label="대안 경로" />
+              <span class="optname">못 타면 대안 경로 안내</span>
+              <TdyToggle v-model="f.failoverTransit" label="못 타면 대안 경로 안내" />
             </div>
             <div class="row optrow" role="button" tabindex="0" style="border-bottom:1px solid #E8EDF5;text-align:left" @click="f.showOnMap = !f.showOnMap">
-              <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">지도에 항상 표시</span><span style="font-size:11px;color:var(--sub)">지도 메인에 이 루틴의 경로를 늘 그려 둠</span></span>
-              <TdyToggle v-model="f.showOnMap" label="지도에 항상 표시" />
+              <span class="optname">지도에 경로 표시</span>
+              <TdyToggle v-model="f.showOnMap" label="지도에 경로 표시" />
             </div>
             <div class="row optrow" role="button" tabindex="0" style="text-align:left" @click="f.alightAlarm = !f.alightAlarm">
-              <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">하차 알림</span><span style="font-size:11px;color:var(--sub)">마지막 하차 정류장 300m 앞에서 "다음 정류장에서 내리세요"</span></span>
-              <TdyToggle v-model="f.alightAlarm" label="하차 알림" />
+              <span class="optname">하차 정류장 300m 앞에서 알림</span>
+              <TdyToggle v-model="f.alightAlarm" label="하차 정류장 300m 앞에서 알림" />
             </div>
           </div>
         </div>
@@ -405,6 +405,7 @@ onMounted(async () => {
 .numbox { height: 48px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 12px; gap: 4px; }
 .numbox input { width: 100%; min-width: 0; border: 0; background: transparent; font-size: 14px; outline: none; }
 .optrow { justify-content: space-between; gap: 12px; height: 48px; padding: 0 14px; cursor: pointer; }
+.optname { font-size: 14px; font-weight: 500; }
 /* 아직 조건이 안 찬 [다음] 은 회색 (누를 수 있는지 한눈에) */
 .btn.p:disabled { background: var(--surf2); color: var(--cap); }
 /* 진행 표시 (1/3 · 2/3 · 3/3) */

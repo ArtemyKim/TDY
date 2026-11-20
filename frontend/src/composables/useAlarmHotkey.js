@@ -10,6 +10,7 @@ import { useRoutineStore } from '@/stores/routine'
 import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import { useEmergencyAlarm } from '@/composables/useEmergencyAlarm'
+import { seoulDate } from '@/utils/time'
 
 export const ALARM_CHORD = ['a', 's', 'd']
 const COOLDOWN_MS = 1500
@@ -23,8 +24,9 @@ function typingInField(e) {
 }
 
 /** 오늘 울릴 루틴 고르기 — 알림 시각(HH:mm)이 지금 이후로 가장 가까운 것 */
-export function pickRoutine(list, now = new Date()) {
+export function pickRoutine(list, at = new Date()) {
   if (!list?.length) return null
+  const now = seoulDate(at) // 루틴 요일·알림 시각은 서울 기준
   const today = DAY_CODES[now.getDay()]
   const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   const runsToday = (r) => !r.days || !r.days.length || r.days.includes(today)

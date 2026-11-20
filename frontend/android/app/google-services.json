@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "20770565719",
+    "project_id": "tdy-18daf",
+    "storage_bucket": "tdy-18daf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:20770565719:android:eca1fd5e530c1d3b3b7d12",
+        "android_client_info": {
+          "package_name": "app.tdy.routine"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDVyZDh4s4pqO7bApBgMup28_3nxSHopKQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

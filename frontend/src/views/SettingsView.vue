@@ -150,7 +150,7 @@ onMounted(() => {
       </div>
       <div v-else class="col" style="padding:16px;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);gap:10px">
         <span style="font-size:15px;font-weight:700">비회원으로 둘러보는 중</span>
-        <span style="font-size:13px;color:var(--sub);line-height:1.5">로그인하면 닉네임·비밀번호를 관리하고 루틴 알림을 기기 간에 동기화할 수 있어요.</span>
+        <span style="font-size:13px;color:var(--sub);line-height:1.5">로그인하면 비밀번호를 관리하고 루틴 알림을 기기 간에 동기화할 수 있어요.</span>
         <button type="button" class="btn p" style="height:48px" @click="router.push('/login?next=/settings')">로그인 · 회원가입</button>
       </div>
 
@@ -159,17 +159,17 @@ onMounted(() => {
         <span class="sec-title">알림</span>
         <div class="sec-box">
           <div class="rowbtn">
-            <span class="col" style="gap:2px"><span style="font-size:15px;font-weight:500">푸시 알림</span><span style="font-size:12px;color:var(--sub)">{{ st.push ? '잠금화면 위젯과 알림을 받아요' : '모든 알림이 꺼져 있어요' }}</span></span>
+            <span style="font-size:15px;font-weight:500">푸시 알림</span>
             <TdyToggle :model-value="!!st.push" label="푸시 알림" @update:model-value="setPush" />
           </div>
           <div class="divider"></div>
           <div class="rowbtn" :style="st.push ? '' : 'opacity:.45;pointer-events:none'">
-            <span class="col" style="gap:2px"><span style="font-size:15px;font-weight:500">출발 알림</span><span style="font-size:12px;color:var(--sub)">루틴 알림 시각에 소리·진동</span></span>
+            <span style="font-size:15px;font-weight:500">출발 알림</span>
             <TdyToggle :model-value="!!(st.departAlarm && st.push)" label="출발 알림" @update:model-value="setDepart" />
           </div>
           <div class="divider"></div>
           <div class="rowbtn" :style="st.push ? '' : 'opacity:.45;pointer-events:none'">
-            <span class="col" style="gap:2px"><span style="font-size:15px;font-weight:500">탑승 확인 질문</span><span style="font-size:12px;color:var(--sub)">버스 도착 시 "타셨나요?" 알림 · 예측 학습에 사용</span></span>
+            <span style="font-size:15px;font-weight:500">탑승 확인 질문</span>
             <TdyToggle :model-value="!!(st.boardingCheck && st.push)" label="탑승 확인 질문" @update:model-value="setBoardAsk" />
           </div>
         </div>

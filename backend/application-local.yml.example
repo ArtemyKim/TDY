@@ -87,3 +87,8 @@ tdy:
   push:
     vapid-public: ""
     vapid-private: ""
+    # --- 안드로이드 앱 푸시 (FCM) ---
+    #   Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → "새 비공개 키 생성" 으로 받은 JSON 파일의 경로.
+    #   파일은 저장소 밖에 두고(비밀값) 경로만 적는다. 예: "C:/dev/tdy-firebase-key.json"
+    #   비우면 앱 푸시를 보내지 않는다 (브라우저 웹 푸시는 그대로 동작)
+    fcm-service-account: ""

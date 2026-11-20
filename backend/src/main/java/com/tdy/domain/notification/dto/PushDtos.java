@@ -15,4 +15,7 @@ public final class PushDtos {
     public record UnsubscribeRequest(@NotBlank String endpoint) {}
 
     public record VapidPublicKeyResponse(String publicKey) {}
+
+    /** 안드로이드 앱이 FCM 에서 받은 기기 토큰 */
+    public record FcmTokenRequest(@NotBlank String token) {}
 }

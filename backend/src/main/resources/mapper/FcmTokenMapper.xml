@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- fcm_tokens (안드로이드 앱 푸시 토큰) -->
+<mapper namespace="com.tdy.domain.notification.mapper.FcmTokenMapper">
+
+  <select id="findTokensByUser" resultType="string">
+    SELECT token FROM fcm_tokens WHERE user_id = #{userId}
+  </select>
+
+  <!-- 같은 기기에서 다른 계정으로 로그인하면 토큰 주인을 바꾼다 -->
+  <insert id="upsert">
+    INSERT INTO fcm_tokens (user_id, token)
+    VALUES (#{userId}, #{token})
+    ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id
+  </insert>
+
+  <delete id="deleteByToken">
+    DELETE FROM fcm_tokens WHERE token = #{token}
+  </delete>
+
+  <delete id="deleteByUserAndToken">
+    DELETE FROM fcm_tokens WHERE user_id = #{userId} AND token = #{token}
+  </delete>
+</mapper>

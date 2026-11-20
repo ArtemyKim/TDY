@@ -16,7 +16,7 @@ const incidentRoutineCount = computed(() => (auth.isLoggedIn ? routines.list.fil
 
 /** 상단 메뉴: [경로, 아이콘, 라벨, 활성 판정 접두어들] */
 const items = computed(() => [
-  { to: '/', icon: 'search', label: '검색', match: ['/', '/stops', '/stations', '/place', '/routes', '/directions', '/transit'] }, // 길찾기는 검색 패널의 버튼으로 들어간다
+  { to: '/', icon: 'search', label: '검색', match: ['/', '/search', '/stops', '/stations', '/place', '/routes', '/directions', '/transit'] }, // 길찾기는 검색 패널의 버튼으로 들어간다
   { to: '/chat', icon: 'chat', label: '메신저', match: ['/chat'] }, // 내 주변 100m 정류장 익명 메신저
   { to: '/routines', icon: 'clock', label: '내 루틴', match: ['/routines', '/notification'], badge: incidentRoutineCount.value },
   { to: '/schedules', icon: 'cal', label: '스케줄러', match: ['/schedules'] },

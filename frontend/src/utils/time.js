@@ -59,22 +59,36 @@ export function secToMin(sec) {
   return Math.max(0, Math.round(sec / 60))
 }
 
-/** ISO 문자열 → "08:55" */
+/**
+ * 실제 시각(Date) → 서울 시각이 getHours()·getDate()·getDay() 로 읽히는 Date.
+ * 서버가 전부 Asia/Seoul 기준이라(API.md 상단 규칙) 화면도 기기 시간대와 무관하게 서울 시각으로 보여 준다
+ * — 시간대가 GMT 인 기기에서 10:00 이 01:00 으로 보이던 문제. 한국은 서머타임이 없어 +9시간 고정.
+ * 돌려준 Date 는 표시·비교용이다 (getTime() 은 실제 시각이 아님).
+ */
+export function seoulDate(d = new Date()) {
+  const u = new Date(d.getTime() + 9 * 3600000)
+  return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds())
+}
+
+/** ISO 문자열 → "08:55" (서울 시각) */
 export function isoToHHMM(iso) {
   if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
+  const t = new Date(iso)
+  if (Number.isNaN(t.getTime())) return ''
+  const d = seoulDate(t)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-/** 현재 시각 Date → "10월 16일 금요일" */
-export function koreanDate(d = new Date()) {
+/** 현재 시각 Date → "10월 16일 금요일" (서울 시각) */
+export function koreanDate(now = new Date()) {
+  const d = seoulDate(now)
   const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${days[d.getDay()]}`
 }
 
-/** Date → "8:40" (앞 0 없이, 알림 화면 큰 숫자) */
-export function clockText(d = new Date()) {
+/** Date → "8:40" (앞 0 없이, 알림 화면 큰 숫자. 서울 시각) */
+export function clockText(now = new Date()) {
+  const d = seoulDate(now)
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
@@ -110,7 +124,7 @@ export function minText(min) {
   return rest ? `${h}시간 ${rest}분` : `${h}시간`
 }
 
-/** 오늘 날짜 → "2026-10-20" (로컬 기준) */
-export function todayISO(d = new Date()) {
+/** 오늘 날짜 → "2026-10-20" (서울 기준). d 를 넘기면 그 Date 의 달력 날짜 그대로 (달력 칸처럼 날짜만 있는 값) */
+export function todayISO(d = seoulDate()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }

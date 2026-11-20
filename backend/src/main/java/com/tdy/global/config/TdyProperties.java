@@ -123,6 +123,10 @@ public class TdyProperties {
         private String vapidPublic = "";
         private String vapidPrivate = "";
         private String subject = "mailto:admin@tdy.app";
+        /** 안드로이드 앱 푸시(FCM)용 Firebase 서비스 계정 키(JSON) 파일 경로. 비어 있으면 앱 푸시를 보내지 않는다 */
+        private String fcmServiceAccount = "";
+        public String getFcmServiceAccount() { return fcmServiceAccount; }
+        public void setFcmServiceAccount(String fcmServiceAccount) { this.fcmServiceAccount = fcmServiceAccount; }
         public String getVapidPublic() { return vapidPublic; }
         public void setVapidPublic(String vapidPublic) { this.vapidPublic = vapidPublic; }
         public String getVapidPrivate() { return vapidPrivate; }

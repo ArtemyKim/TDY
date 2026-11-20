@@ -15,7 +15,7 @@ import { useScheduleStore, SCHEDULE_COLORS } from '@/stores/schedule'
 import { useMapStore } from '@/stores/map'
 import { useToast } from '@/composables/useToast'
 import { search as searchApi } from '@/api/search'
-import { todayISO } from '@/utils/time'
+import { todayISO, seoulDate, isoToHHMM } from '@/utils/time'
 import { isHttp, REDIRECT_URI } from '@/composables/calendarLink'
 import { google, clientId, setClientId } from '@/composables/useGcal'
 import { kakao } from '@/composables/useKcal'
@@ -90,7 +90,6 @@ function disconnect(c) {
 }
 
 /* ---------- 일정 읽기 (앞으로 2주, 시간이 있는 일정만) ---------- */
-const pad = (n) => String(n).padStart(2, '0')
 async function fetchEvents(c) {
   const s = S(c)
   s.busy = true
@@ -101,8 +100,8 @@ async function fetchEvents(c) {
     s.events = items.filter((it) => !it.allDay && it.start).map((it) => ({
       id: it.id,
       title: it.title,
-      date: todayISO(it.start),
-      time: `${pad(it.start.getHours())}:${pad(it.start.getMinutes())}`,
+      date: todayISO(seoulDate(it.start)),
+      time: isoToHHMM(it.start),
       loc: it.loc,
       repeat: it.repeat,
       picked: !!it.loc, // 장소가 있는 일정만 기본 선택
@@ -174,7 +173,7 @@ function statusText(c) {
   const s = S(c)
   if (s.busy) return `${c.who}에서 불러오는 중…`
   // 로그인(토큰)은 새로고침하거나 시간이 지나면 사라진다 — 예전에 연결했어도 이번에 읽은 적이 없으면 다시 불러와야 한다
-  if (c.link.connected.value) return s.syncedAt ? `연결됨 · ${pad(s.syncedAt.getHours())}:${pad(s.syncedAt.getMinutes())} 동기화` : '연결했던 계정 · 일정을 다시 불러와 주세요'
+  if (c.link.connected.value) return s.syncedAt ? `연결됨 · ${isoToHHMM(s.syncedAt)} 동기화` : '연결했던 계정 · 일정을 다시 불러와 주세요'
   return c.link === google ? 'Google Calendar API · 가져오기 + 내 일정 등록' : '톡캘린더 API · 내 일정 등록 + 시간만 가져오기'
 }
 

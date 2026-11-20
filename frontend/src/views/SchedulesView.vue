@@ -12,7 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import { listIncidents } from '@/api/incident'
 import { legColor } from '@/composables/useItineraryDraw'
-import { todayISO } from '@/utils/time'
+import { todayISO, seoulDate } from '@/utils/time'
 import { links, removeFromCalendars } from '@/composables/calendars'
 
 const router = useRouter()
@@ -24,7 +24,7 @@ const { toast } = useToast()
 /* ---------- 달력 ---------- */
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
 const today = todayISO()
-const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+const nowHHMM = () => { const d = seoulDate(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 const parseISO = (iso) => new Date(iso + 'T00:00:00')
 // 처음 열 때 ?date= 가 있으면 그 날짜(일정 저장 뒤 돌아올 때), 없으면 오늘
 const initial = typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : today
@@ -256,7 +256,7 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
             <Icon name="chev" />
           </button>
         </template>
-        <div v-else class="emptyrow">일정이 없어요 · 오른쪽 아래 + 로 추가하거나, 행을 우클릭하면 수정·삭제할 수 있어요</div>
+        <div v-else class="emptyrow">일정이 없어요</div>
       </div>
       <template v-if="nextOne">
         <span style="padding:16px 16px 6px;font-size:12px;font-weight:700;color:var(--cap)">다음 일정 · {{ dayLabel(nextOne.date) }}</span>

@@ -137,6 +137,8 @@ onMounted(() => {
 <style scoped>
 .wp { position: absolute; inset: 0; display: flex; flex-direction: column; background: #fff; }
 .top { padding: 12px 16px 16px; border-bottom: 1px solid var(--line2); background: #FAFBFD; }
+/* 폰: 상태바(노치)만큼 내린다 */
+@media (max-width: 959px) { .top { padding-top: calc(var(--safe-top) + 4px); } }
 h1 { font-size: 20px; font-weight: 800; letter-spacing: -.3px; }
 .mode { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--primary); background: var(--surf2); border-radius: 999px; padding: 4px 10px; }
 .fields { flex: 1; gap: 6px; min-width: 0; }

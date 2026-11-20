@@ -21,6 +21,7 @@ import com.tdy.domain.routine.service.RoutineTargetResolver.RoutineTarget;
 import com.tdy.domain.user.dto.User;
 import com.tdy.domain.user.mapper.UserMapper;
 import com.tdy.global.common.TimeUtil;
+import com.tdy.infra.push.PushCard;
 import com.tdy.infra.push.PushPayload;
 
 /**
@@ -33,6 +34,9 @@ import com.tdy.infra.push.PushPayload;
  *  - INCIDENT: 선택 경로의 버스 구간에 새 이례상황이 걸리면 하루 1회 (메모리 기록, 재시작 시 다시 보낼 수 있음)
  * 사용자 설정(settings.push / departAlarm / boardingCheck)이 꺼져 있으면 보내지 않는다. 알람 시각은 이례상황으로 당기지 않는다.
  * payload url 은 /notification/{routineId}.
+ *  - CARD(안드로이드 앱 잠금화면 카드): 위젯 표시 시작부터 오늘 루틴이 끝날 때까지 매 분 내용을 조용히 갱신한다 (RoutineCardBuilder).
+ *      DEPART·BOARDING_CHECK 를 보내는 분에는 그 알림이 카드를 소리와 함께 갱신한다 — 앱에는 일반 알림 대신 카드가 간다.
+ *      루틴이 끝나면(DONE) 카드를 한 번 내린다 (메모리 기록 — 재시작하면 못 내릴 수 있어 앱도 스스로 시간이 지나면 지운다)
  */
 @Component
 public class RoutineScheduler {
@@ -45,15 +49,20 @@ public class RoutineScheduler {
     private final PushService pushService;
     private final ActiveRouteRegistry registry;
     private final UserMapper userMapper;
+    private final RoutineCardBuilder cardBuilder;
+    /** "routineId:date" — 오늘 앱에 카드를 띄운 루틴 (끝났을 때 한 번만 내리려고) */
+    private final Set<String> cardShown = ConcurrentHashMap.newKeySet();
     /** "routineId:date:incidentId" — 오늘 이미 보낸 이례상황 알림 */
     private final Set<String> incidentNotified = ConcurrentHashMap.newKeySet();
     private LocalDate notifiedDate = null;
 
-    public RoutineScheduler(RoutineService routineService, PushService pushService, ActiveRouteRegistry registry, UserMapper userMapper) {
+    public RoutineScheduler(RoutineService routineService, PushService pushService, ActiveRouteRegistry registry, UserMapper userMapper,
+                            RoutineCardBuilder cardBuilder) {
         this.routineService = routineService;
         this.pushService = pushService;
         this.registry = registry;
         this.userMapper = userMapper;
+        this.cardBuilder = cardBuilder;
     }
 
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
@@ -98,17 +107,19 @@ public class RoutineScheduler {
         Routine r = routineService.get(userId, routineId);
         ZonedDateTime now = TimeUtil.now().withSecond(0).withNano(0);
         String body;
+        PushCard card = null; // 앱에는 같은 순간의 잠금화면 카드로 보낸다 (대상 경로를 계산할 수 있을 때)
         try {
             RoutineDaily d = routineService.daily(r.getId(), now.toLocalDate());
             RoutineTarget t = r.getItineraries().isEmpty() ? null : routineService.resolveToday(r, d);
             body = t != null ? departBody(r, t, r.getNotifyMin() == null ? 0 : r.getNotifyMin())
                     : "지금 출발하세요 — " + r.getFromName() + " → " + r.getToName();
+            if (t != null) card = cardBuilder.buildNow(r, t, now);
         } catch (Exception e) {
             log.debug("비상 알림 대상 계산 실패 id={}: {}", routineId, e.toString());
             body = "지금 출발하세요 — " + r.getFromName() + " → " + r.getToName();
         }
         PushPayload payload = PushPayload.depart(r.getId(), "출발 알림 · " + r.getName(), body);
-        pushService.send(userId, payload);
+        pushService.send(userId, payload, card);
         log.info("[루틴 수동 DEPART] id={} user={} {}", r.getId(), userId, body);
         return payload;
     }
@@ -116,6 +127,7 @@ public class RoutineScheduler {
     private synchronized void resetDailyIfNeeded(LocalDate today) {
         if (!today.equals(notifiedDate)) {
             incidentNotified.clear();
+            cardShown.clear();
             notifiedDate = today;
         }
     }
@@ -134,12 +146,18 @@ public class RoutineScheduler {
         }
         if (!user.pushEnabled()) return;
 
+        // 0) 잠금화면 카드(안드로이드 앱) — 지금 띄울 내용. 아래 1)·2) 를 보내는 분에는 그 알림에 실어 소리와 함께, 아니면 맨 끝에서 조용히 갱신
+        PushCard card = cardBuilder.build(r, t, d, now);
+        PushCard liveCard = card != null && card.stage() > 0 ? card : null;
+        boolean cardSent = false;
+
         // 1) 출발 알림 — 알림 시각부터 대상 버스가 정류장에 올 때까지, 하루 1회 (departDue 참고)
         if (Boolean.TRUE.equals(r.getDepartAlarm()) && user.departAlarmEnabled()
                 && departDue(now, t.alarmAt(), t.targetArrival()) && d.getDepartSentAt() == null) {
             if (routineService.markDepartSent(r.getId(), t)) {
                 String body = departBody(r, t, java.time.Duration.between(now, t.departBy()).toMinutes());
-                pushService.send(r.getUserId(), PushPayload.depart(r.getId(), "출발 알림 · " + r.getName(), body));
+                pushService.send(r.getUserId(), PushPayload.depart(r.getId(), "출발 알림 · " + r.getName(), body), liveCard);
+                cardSent = liveCard != null;
                 log.info("[루틴 DEPART] id={} user={} {}", r.getId(), r.getUserId(), body);
             }
         }
@@ -150,7 +168,8 @@ public class RoutineScheduler {
             if (routineService.markBoardingCheckSent(r.getId(), t)) {
                 RouteEstimate e = t.targetRoute();
                 String body = t.targetArrival().format(TimeUtil.HHMM) + " " + (e != null ? e.route().getNumber() + "번에" : "열차에") + " 탔나요?";
-                pushService.send(r.getUserId(), PushPayload.boardingCheck(r.getId(), "탑승 확인 · " + r.getName(), body));
+                pushService.send(r.getUserId(), PushPayload.boardingCheck(r.getId(), "탑승 확인 · " + r.getName(), body), liveCard);
+                cardSent = liveCard != null;
                 log.info("[루틴 BOARDING_CHECK] id={} user={} {}", r.getId(), r.getUserId(), body);
             }
         }
@@ -168,6 +187,15 @@ public class RoutineScheduler {
             String title = "CROWD".equals(i.getKind()) ? "내 루틴 노선 주변 인파" : "내 루틴 노선에 이례상황";
             pushService.send(r.getUserId(), PushPayload.incident(r.getId(), title, body));
             log.info("[루틴 INCIDENT] id={} user={} {}", r.getId(), r.getUserId(), body);
+        }
+
+        // 4) 잠금화면 카드 조용히 갱신 — 띄울 내용이 있으면 매 분, 오늘 루틴이 끝났으면(stage 0) 띄운 적이 있을 때 한 번만 내린다
+        String cardKey = r.getId() + ":" + now.toLocalDate();
+        if (liveCard != null) {
+            cardShown.add(cardKey);
+            if (!cardSent) pushService.sendCard(r.getUserId(), liveCard);
+        } else if (card != null && cardShown.remove(cardKey)) {
+            pushService.sendCard(r.getUserId(), card);
         }
     }
 

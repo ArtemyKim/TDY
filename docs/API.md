@@ -234,9 +234,18 @@ gcalId/kcalId: 그 캘린더에서 **가져온** 일정(src 가 그 캘린더)�
 
 ## 10. 푸시 🔒
 | GET | `/push/vapid-public-key` · POST/DELETE `/push/subscriptions` · POST `/push/test` | 기존과 동일 |
+| POST · DELETE | `/push/fcm-tokens` | `{ token }` → 204. **안드로이드 앱(Capacitor) 전용** — FCM 기기 토큰 등록·해제. 같은 토큰을 다시 보내도 되고, 다른 계정이 보내면 그 계정 것으로 바뀐다 |
 payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"SCHEDULE_PRE"|"SCHEDULE_DEPART"|"CHAT_HELPFUL"|"CHAT_WEEKLY"|"TEST", title, body, routineId, url }`
 루틴 알림은 `url:"/notification/{routineId}"`. 일정 알림(`SCHEDULE_*`)은 `routineId` 가 null 이고 `url:"/schedules/{id}/map"`(경로를 안 고른 일정은 `"/schedules"`).
 메신저 알림(§12-1)은 `routineId` 가 null 이고 `url` 이 `/chat/{stopId}`(도움 알림) 또는 `/chat`(주간 요약)이다.
+받는 곳은 둘이고 서버는 항상 양쪽 모두에 보낸다 — **브라우저**: 웹 푸시(VAPID, `/push/subscriptions`), **안드로이드 앱**: FCM(`/push/fcm-tokens`). 앱 안의 WebView 는 웹 푸시를 못 받는다. FCM 메시지는 `notification:{title,body}` + `data:{type,url,routineId}`(값은 전부 문자열) + 알림 채널 `tdy` 이고, 앱은 알림을 누르면 `data.url` 화면으로 간다. 서버에 서비스 계정 키 경로(`tdy.push.fcm-service-account`)가 없으면 앱 푸시는 보내지 않는다.
+**잠금화면 루틴 카드 (안드로이드 앱 전용, `type:"CARD"`)** — 웹의 알림·위젯 화면과 같은 내용을 알림 카드로 띄운다. `notification` 없이 `data` 만 보내고(값은 전부 문자열, 모르는 값은 뺀다) 앱이 직접 그린다 (`RoutineCardBuilder` → `PushCard` → 앱 `RoutineCard.java`).
+`{ type:"CARD", routineId, url:"/notification/{id}", stage, name, departAt, arriveAt, number, color, summary, express, seatNow, seatPred, crowd, stops, stopsBefore, boardName, alert }`
+- `stage`: `1` 출발 전("n분 내 출발하세요") · `2` 출발~탑승("n분 뒤 버스가 도착해요") · `3` 탑승 시각 후("타셨나요?" + [탔어요][못 탔어요]) · `0` 카드 내리기(이때는 `type·routineId·url·stage` 만). 규칙은 화면의 3단계와 같다.
+- `departAt`·`arriveAt`: epoch ms (나가야 하는 시각 · 대상 버스가 승차 정류장에 오는 시각). `number` 가 없으면 지하철로 시작하는 경로 — `summary` 를 대신 보인다. `color`: 배지 색 `#RRGGBB`. `express:"1"` 이면 좌석(`seatNow`·`seatPred`), 아니면 혼잡도(`crowd`).
+- `stops`: 노선 띠의 정류장 이름을 줄바꿈으로 이은 것 — 승차 정류장과 그 앞 최대 3정거장(마지막이 승차 정류장). `stopsBefore`: 버스가 몇 정거장 전인지(없으면 버스를 그리지 않는다). `alert:"1"` 이면 소리·진동, 아니면 조용히 내용만 바꾼다.
+- 보내는 때: 루틴의 위젯 표시 시작(phase WIDGET)부터 오늘 루틴이 끝날 때(DONE)까지 매 분. 출발 알림·탑승 확인을 보내는 분에는 앱에 일반 알림 대신 이 카드를 `alert:"1"` 로 보낸다(브라우저에는 기존 payload 그대로). 비상 알림(`POST /routines/{id}/alarm`)도 같다.
+- 카드의 [탔어요][못 탔어요] 는 앱을 `/notification/{id}?answer=BOARDED|MISSED` 로 열고, 그 화면이 바로 `POST /routines/{id}/boarding` 을 보낸다.
 푸시는 그 계정으로 알림을 켠 브라우저(구독)가 있어야 전달된다. 로그인할 때 브라우저에 알림 권한이 이미 있으면 프론트가 자동으로 구독을 등록한다.
 
 ## 11. 즐겨찾기 🔒 (즐겨찾기 화면: 정류장·노선·장소 3그룹, 편집 모드, 실행취소)
