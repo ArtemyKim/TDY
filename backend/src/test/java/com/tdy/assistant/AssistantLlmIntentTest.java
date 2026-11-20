@@ -104,6 +104,20 @@ class AssistantLlmIntentTest {
         assertNull(intent("지금 도로 공사하는 곳 알려줘", "이례상황", "장소", "도로").place());
     }
 
+    @Test
+    void 버스_질문에서_지금_있는_정류장을_살린다() throws Exception {
+        // 11-20 사용자 시험: 장소가 비면 노선만 찾아 고르기 단계가 두 번 생겼음
+        String q = "나 지금 조리미입구인데 1004번 언제와?";
+        AssistantIntent want = new AssistantIntent("bus", "1004", null, null, "조리미입구");
+        assertEquals(want, intent(q, "버스조회", "노선", "1004", "장소", "조리미입구인데")); // 끝말 '인데'만 뗀다
+        assertEquals(want, intent(q, "버스조회", "노선", "1004", "장소", "조리미입구 정류장")); // 문장에 없는 꼬리말 '정류장'
+        assertEquals(want, intent(q, "버스조회", "노선", "1004")); // 장소가 비면 "지금 ○○인데"
+        assertEquals(want, intent(q, "모름")); // AI 가 모름이어도 번호 + 지금 있는 곳
+        assertEquals(want, intent(q, "경로찾기", "출발", "조리미입구")); // 지금 있는 곳을 갈 곳으로 잘못 봐도
+        assertEquals(want, intent(q, "경로찾기", "노선", "1004", "출발", "조리미입구"));
+        assertEquals("신도림", intent("지금 신도림이야 강남 가려면?", "경로찾기", "출발", "신도림이야", "도착", "강남").from());
+    }
+
     /** 모델 답을 {"기능":…, 칸:값…} 으로 만들어 정리 */
     private AssistantIntent intent(String text, String type, String... kv) throws Exception {
         StringBuilder json = new StringBuilder("{\"기능\":\"" + type + "\"");

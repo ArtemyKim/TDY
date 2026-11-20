@@ -87,7 +87,9 @@ public class AssistantLlmClient {
     /** 지명이 아닌 낱말 꼴: 버스 번호("5000번"), 동사·문장 끝("시청인데", "싶어", "알려줘", "돼", "신도림이야").
      *  끝말 '야'만은 넣지 않는다 (가야, 대야 같은 지명) */
     private static final Pattern NOT_PLACE_FORM = Pattern.compile(
-            "^[A-Za-z]?\\d{2,5}(?:-\\d{1,2})?번?$|(?:인데|싶어|싶은데|줘|주세요|돼|돼요|이야|이에요|예요|려면|있어)$");
+            "^[A-Za-z]?\\d{2,5}(?:-\\d{1,2})?번?$|(?:싶어|싶은데|줘|주세요|돼|돼요|려면|있어)$");
+    /** 지명 뒤에 붙는 서술 끝말 — 낱말을 버리지 않고 끝말만 뗀다 ("조리미입구인데" → "조리미입구", "신도림이야" → "신도림") */
+    private static final Pattern COPULA_END = Pattern.compile("(?:인데|이야|이에요|예요)$");
     /** 이례상황 낱말 — 이 말이 든 낱말은 지명이 아니다 ("교통사고", "시위") */
     private static final Pattern INCIDENT_WORD = Pattern.compile("시위|집회|행진|사고|공사|통제");
     /** "을지로 시위", "광화문 쪽 행진" → 이례상황 앞의 지명 */
@@ -174,6 +176,8 @@ public class AssistantLlmClient {
                 if (from == null) from = place(find(NOW_AT, text), text);
                 if (from == null) from = place(find(FROM_MARK, text), text);
                 if (from != null && from.equals(to)) from = null;
+                if (routeNo != null && from == null && to != null && !isDest(to, text) && to.equals(place(find(NOW_AT, text), text)))
+                    yield bus(routeNo, to); // "지금 조리미입구인데 1004번 언제와?" — 갈 곳이 아니라 지금 있는 곳 + 버스 번호 = 그 정류장의 버스
                 if (from == null && to != null && !isDest(to, text)) { // 출발도 목적지 표현도 없는 경로 답
                     if (STOP_NAME.matcher(text).find()) yield bus(routeNo, place(find(STOP_NAME, text), text)); // "풍무 정류장에 버스 언제 와요?"
                     if (INCIDENT_WORD.matcher(text).find()) // "광화문 행진 경로 알려줘"
@@ -188,8 +192,7 @@ public class AssistantLlmClient {
             }
             case "bus" -> {
                 if (commute && routeNo == null) yield briefing(); // "퇴근 버스 상황 어때?"
-                String place = place(value(c, "장소"), text);
-                yield bus(routeNo, place != null ? place : place(find(STOP_NAME, text), text));
+                yield bus(routeNo, busPlace(c, text));
             }
             case "incident" -> {
                 String place = place(value(c, "장소"), text);
@@ -197,7 +200,7 @@ public class AssistantLlmClient {
                 yield place == null && routeNo != null ? bus(routeNo, null) // "3100번 막차 끊겼어?"
                         : new AssistantIntent(type, null, null, null, place);
             }
-            case "unknown" -> routeNo != null ? bus(routeNo, null)
+            case "unknown" -> routeNo != null ? bus(routeNo, busPlace(c, text)) // 모름이어도 번호가 있으면 버스조회 + 탈 정류장
                     : commute ? briefing() // "퇴근할 때 몇 시에 나가면 돼?"
                     : new AssistantIntent(type, null, null, null, null);
             default -> new AssistantIntent(type, null, null, null, null);
@@ -214,16 +217,26 @@ public class AssistantLlmClient {
 
     /** 지명 값 정리: 문장에 없으면 버리고(예시 베끼기·지어내기), 끝의 근처·정류장 등을 떼고, 시간·기능 이름 낱말은 뺀다 */
     static String place(String v, String text) {
-        if (v == null || !text.replace(" ", "").contains(v.replace(" ", ""))) return null;
+        if (v == null) return null;
         String prev;
-        do {
+        do { // 꼬리말(정류장·앞·근처)을 먼저 떼고 문장에 있는지 본다 — 문장엔 없는 "정류장"을 AI 가 붙여도 살리려고
             prev = v;
             v = PLACE_TAIL.matcher(v).replaceAll("");
         } while (!v.equals(prev));
+        if (!text.replace(" ", "").contains(v.replace(" ", ""))) return null;
         v = String.join(" ", Arrays.stream(v.split("\\s+"))
+                .map(w -> COPULA_END.matcher(w).replaceAll(""))
                 .filter(w -> !w.isEmpty() && !NOT_PLACE.contains(w) && !INCIDENT_WORD.matcher(w).find()
                         && !NOT_PLACE_FORM.matcher(w).find()).toList());
         return v.length() < 2 ? null : v; // 한 글자는 조사("로")로 본다
+    }
+
+    /** 버스 질문의 탈 정류장: AI 장소 → "고촌 정류장" → "지금 조리미입구인데" (지금 있는 곳) */
+    private static String busPlace(JsonNode c, String text) {
+        String place = place(value(c, "장소"), text);
+        if (place == null) place = place(find(STOP_NAME, text), text);
+        if (place == null) place = place(find(NOW_AT, text), text);
+        return place;
     }
 
     /** 문장에서 이 지명 바로 뒤에 목적지 표현이 붙어 있나 */
