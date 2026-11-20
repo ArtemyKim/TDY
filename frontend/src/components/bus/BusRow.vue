@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import RouteBadge from '@/components/common/RouteBadge.vue'
 import Pill from '@/components/common/Pill.vue'
 import Icon from '@/components/common/Icon.vue'
-import { etaText, nextText, whereText, typeLabel, crowdStyle, isArriving } from '@/utils/format'
+import { etaText, nextText, whereText, typeLabel, crowdStyle, isArriving, noArrivalText, noArrivalDetail } from '@/utils/format'
 
 const props = defineProps({ arrival: { type: Object, required: true } })
 defineEmits(['click'])
@@ -31,14 +31,14 @@ const warnText = computed(() => {
         <span class="ellipsis" style="font-size:14px;font-weight:700">{{ a.destination }}</span>
         <span style="font-size:12px;color:var(--sub)">{{ typeLabel(a) }}{{ noBus ? '' : ' · ' + whereText(a) }}</span>
       </span>
-      <span v-if="noBus" style="flex-shrink:0;font-size:14px;font-weight:700;color:var(--navy)">도착정보 없음</span>
+      <span v-if="noBus" style="flex-shrink:0;font-size:14px;font-weight:700;color:var(--navy)">{{ noArrivalText(a) }}</span>
       <span v-else class="col" style="align-items:flex-end;gap:1px;flex-shrink:0">
         <span class="num" style="font-size:22px;font-weight:800;line-height:1.1" :style="`color:${eta === '곧 도착' ? '#10294E' : '#4472B8'}`">{{ eta }}</span>
         <span class="num" style="font-size:11px;color:var(--sub)">{{ nextText(a.nextArrivalSec) }}</span>
       </span>
     </div>
-    <!-- NO_BUS/DEPOT: 좌석 줄 대신 안내 한 줄. DEPOT 은 서버가 정류장 순번(1~2)으로 판단 -->
-    <div v-if="noBus" style="font-size:12px;color:var(--sub);padding-top:10px;border-top:1px solid var(--surf)">{{ a.status === 'DEPOT' ? '차고지 출발 대기 · 이 정류장이 기점이에요' : '접근 중인 버스 없음 · 운행 전이거나 종료됐을 수 있어요' }}</div>
+    <!-- NO_BUS/DEPOT/NO_INFO/CALL_FAILED: 좌석 줄 대신 안내 한 줄. DEPOT 은 서버가 정류장 순번(1~2)으로 판단 -->
+    <div v-if="noBus" style="font-size:12px;color:var(--sub);padding-top:10px;border-top:1px solid var(--surf)">{{ noArrivalDetail(a) }}</div>
     <div v-else-if="hasSeat" class="row" style="gap:8px;font-size:13px;padding-top:10px;border-top:1px solid var(--surf)">
       <span style="color:var(--sub)">현재</span><b class="num" style="font-size:18px;font-weight:800">{{ a.remainSeat }}석</b>
       <span style="color:var(--chk-border)">→</span>

@@ -71,6 +71,20 @@ export function whereText(a) {
 export function isArriving(a) {
   return !!a && a.status !== 'NO_BUS' && a.status !== 'DEPOT' && a.arrivalSec !== null && a.arrivalSec !== undefined
 }
+/** 접근 중인 버스가 없을 때의 짧은 문구 — 도착정보 API 호출이 실패한 것(CALL_FAILED)은 따로 알린다 */
+export function noArrivalText(a) {
+  return a?.status === 'CALL_FAILED' ? '호출 실패' : '도착 정보 없음'
+}
+/** 접근 중인 버스가 없는 이유 한 줄 (status · failReason 별) */
+export function noArrivalDetail(a) {
+  if (a?.status === 'DEPOT') return '차고지 출발 대기 · 이 정류장이 기점이에요'
+  if (a?.status === 'CALL_FAILED') {
+    const why = { QUOTA_EXCEEDED: '오늘 호출 한도를 넘었어요', KEY_NOT_REGISTERED: '등록되지 않은 인증키예요' }[a.failReason] || '공공데이터 서버가 응답하지 않아요'
+    return `도착 정보 호출 실패 · ${why}`
+  }
+  if (a?.status === 'NO_INFO') return '도착 정보 없음 · 공공데이터 응답에 이 노선이 없어요'
+  return '접근 중인 버스 없음 · 운행 전이거나 종료됐을 수 있어요'
+}
 /** Arrival[] 중 접근 중인 버스만 (NO_BUS 행 제외) */
 export function arrivingOnly(list = []) {
   return (list || []).filter(isArriving)

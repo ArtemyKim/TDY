@@ -12,6 +12,7 @@ import com.tdy.domain.prediction.dto.PredictionAbout;
 
 import org.springframework.stereotype.Service;
 
+import com.tdy.domain.bus.dto.Arrival;
 import com.tdy.domain.bus.dto.Bus;
 import com.tdy.domain.bus.service.BusService;
 import com.tdy.domain.holiday.service.HolidayService;
@@ -84,8 +85,11 @@ public class PredictionService {
 
         ZonedDateTime now = TimeUtil.now();
         int currentSeq = bus.stopSeq() == null ? target.getSeq() : bus.stopSeq();
-        // 도착 예상 시각의 시간대를 쓴다 (정류장당 90초)
-        ZonedDateTime arrival = now.plusSeconds((long) Math.max(0, target.getSeq() - currentSeq) * BusService.SEC_PER_STOP);
+        // 도착 예상 시각의 시간대를 쓴다: 도착정보 API 가 이 차량의 도착 예정을 주면 그 시각, 없으면 지금 시각
+        ZonedDateTime arrival = now;
+        for (Arrival a : busService.arrivalsFor(routeId, targetStopId)) {
+            if (vehicleId.equals(a.vehicleId()) && a.arrivalAt() != null) arrival = ZonedDateTime.parse(a.arrivalAt());
+        }
         PredictionInput in = new PredictionInput(routeId, route.getNumber(), vehicleId, bus.remainSeat(),
                 currentSeq, target.getSeq(), arrival.getHour(), arrival.getDayOfWeek().getValue(),
                 holidayService.isHoliday(now.toLocalDate()),

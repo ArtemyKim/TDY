@@ -59,16 +59,19 @@ typeGroup: 광역직행·광역좌석·광역급행·광역·공항·시외 → 
 | --- | --- | --- | --- |
 | GET | `/stops` | `lat`,`lng`,`radius`(기본 500, 최대 3000), `withDirection`(기본 false) | `Stop[]` 거리순, 최대 400개. 프론트는 화면 범위(줌)에 맞춰 radius 를 보내고, 줌 13 미만에서는 조회하지 않음. `withDirection=true` 면 정류장마다 `direction`(그 정류장을 지나는 노선들의 **다음 정류장** 중 가장 많이 나오는 이름)을 채워 준다 — 같은 이름 정류장(구로구청 6개 등)을 방면으로 구분하는 용도. 쿼리가 하나 더 들어가므로 지도 마커 조회에서는 쓰지 않는다 |
 | GET | `/stops/{stopId}` | `withDirection`(기본 false) | `Stop + { routes: Route[], subway: Station\|null }` 같은 이름 지하철역이 150m 안에 있으면 subway. `withDirection=true` 면 `direction`(다음 정류장 이름)도 채운다 — 메신저가 100m 밖에서 열어 본 정류장의 방향을 알려 줄 때 |
-| GET | `/stops/{stopId}/arrivals` | `type`=`ALL\|EXPRESS\|LOCAL` | `{ stopId, arrivals: Arrival[], updatedAt, stale }` **노선당 1건**(가장 빨리 오는 차). 접근 중인 차가 없는 노선도 `status:"NO_BUS"` 로 포함(맨 뒤). 도착 빠른 순 |
+| GET | `/stops/{stopId}/arrivals` | `type`=`ALL\|EXPRESS\|LOCAL` | `{ stopId, arrivals: Arrival[], updatedAt, stale }` **노선당 1건**(가장 빨리 오는 차). 접근 중인 차가 없는 노선도 `status:"NO_BUS"` 로 포함(맨 뒤). 도착 빠른 순. 도착 시간은 공공데이터 **도착정보 API** 값(정류장 1건 조회, 30초 기억)이고, 호출이 실패하면 모든 노선이 `status:"CALL_FAILED"` + `stale:true` |
 
 ```json
 Arrival = { "routeId","number","type","typeGroup","destination",
             "vehicleId", "stopsBefore":2, "whereStopName":"장릉입구", "arrivalSec":180, "arrivalAt",
-            "nextArrivalSec": 840 | null,                       // 다음 차 (배차 추정 또는 실시간 2번째 차)
+            "nextArrivalSec": 840 | null,                       // 다음 차 (도착정보 API 의 2번째 차, 없으면 null — 배차 간격으로 추정하지 않음)
             "remainSeat": 9 | null, "predictedSeat": 2 | null, "congestion":"여유"|"보통"|"혼잡"|null,
             "warn": true,                                       // warn: predictedSeat ≤ 3 → "만석 임박"
             "alternatives": [ { "number":"G6005","arrivalSec":420,"predictedSeat":18 } ],   // warn 일 때 같은 목적지 대안 ≤2
-            "status": "ARRIVING" | "DEPOT" | "NO_BUS" }   // DEPOT: 이 정류장이 노선의 1~2번째(기점)라 앞차가 없음 = 차고지 출발 대기 / NO_BUS: 접근 중인 차 없음. 둘 다 arrivalSec·stopsBefore·vehicleId·좌석 = null
+            "status": "ARRIVING" | "DEPOT" | "NO_BUS" | "NO_INFO" | "CALL_FAILED",
+            "failReason": "QUOTA_EXCEEDED" | "KEY_NOT_REGISTERED" | "API_ERROR" | null }   // CALL_FAILED 일 때만 (한도 초과 / 미등록 키 / 그 밖의 오류)
+            // NO_INFO: 도착정보 API 응답에 이 노선이 없음 → "도착 정보 없음" / CALL_FAILED: 도착정보 API 호출 실패 → "호출 실패". 둘 다 다른 값으로 대신 계산하지 않는다
+            // DEPOT: 이 정류장이 노선의 1~2번째(기점)라 앞차가 없음 = 차고지 출발 대기 / NO_BUS: 접근 중인 차 없음. 둘 다 arrivalSec·stopsBefore·vehicleId·좌석 = null
 표시 규칙: "3분 후 도착 (2정거장 전 · 장릉입구)". arrivalSec<60 → "곧 도착". typeGroup LOCAL 은 좌석 대신 congestion.
 ```
 
@@ -336,7 +339,7 @@ Feature = { "id":"scheduler", "title":"스케줄러", "description":"...", "stat
 // id: routine | seat-prediction | incident | scheduler | messenger. status = "현재 상태" 문구, 없으면 null
 // howTo = 이용 방법 단계 문자열 배열 (있는 기능만, 현재 messenger)
 AssistantArrival = { "stopId", "stopName", "arrival": Arrival, "updatedAt", "stale" }
-// arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
+// arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT/NO_INFO/CALL_FAILED 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
 // 챗봇 검색은 DB 전용 GET /stops?q= · /routes?number= 를 쓰고, 고른 뒤 /stops/{id}(노선 목록) · /routes/{id}(정류장 목록) 을 쓴다
 // 챗봇 이례상황은 기존 §8 GET /incidents?active=true · /routes/{id}/incidents 를 쓴다 (DB, 외부 호출 없음. 장소 거르기는 프론트에서)
 // 챗봇 경로 찾기: 출발·도착을 한 번에 입력. 장소는 쪽마다 GET /stations?q= · /stops?q= (DB) 먼저, 둘 다 없을 때만 /search (TMAP POI, 쪽마다 1회). 경로는 출발·도착이 다 정해지면 POST /transit/routes 1회 (길찾기 화면과 같은 함수)

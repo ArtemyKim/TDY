@@ -2,19 +2,23 @@ package com.tdy.infra.external.gyeonggi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tdy.domain.bus.dto.Bus;
+import com.tdy.domain.bus.dto.StopArrival;
 import com.tdy.domain.route.dto.Route;
 import com.tdy.domain.route.dto.RouteStop;
 import com.tdy.domain.route.mapper.RouteMapper;
 import com.tdy.domain.stop.dto.Stop;
 import com.tdy.global.config.TdyProperties;
+import com.tdy.infra.external.ArrivalApiException;
 
 /**
  * 경기도 버스 공공데이터 클라이언트 (EI-01, EI-02, EI-03). LIVE 모드에서만 사용.
@@ -77,6 +81,81 @@ public class GyeonggiBusClient {
                     seat, crowded, low, doubleDecker));
         }
         return out;
+    }
+
+    /** 잔여 좌석을 주는 노선 유형 (직행좌석·좌석·광역급행·경기순환·준공영제직행좌석·농어촌 직행좌석/좌석). 그 외 유형은 좌석이 0 으로 와서 믿을 수 없다 */
+    private static final Set<Integer> SEAT_ROUTE_TYPES = Set.of(11, 12, 14, 16, 17, 21, 22);
+
+    /**
+     * 정류장에 서는 모든 노선의 도착 예정 (busarrivalservice getBusArrivalListv2). 호출 1건으로 노선마다 앞의 2대까지 온다.
+     * 실패하면 ArrivalApiException (한도 초과 · 미등록 키 · 그 밖의 오류).
+     */
+    public List<StopArrival> fetchStationArrivals(String stationId) {
+        String url = BASE + "/busarrivalservice/v2/getBusArrivalListv2?serviceKey=" + key
+                + "&stationId=" + stationId + "&format=json";
+        String body;
+        try {
+            body = rest.get().uri(url).retrieve().body(String.class);
+        } catch (RestClientResponseException e) {
+            String err = e.getResponseBodyAsString();
+            throw new ArrivalApiException(ArrivalApiException.reasonOf(e.getStatusCode().value(), err),
+                    "경기도 도착정보 API HTTP " + e.getStatusCode().value(), e);
+        } catch (Exception e) {
+            throw new ArrivalApiException(ArrivalApiException.Reason.API_ERROR, "경기도 도착정보 API 호출 실패", e);
+        }
+        try {
+            return parseStationArrivals(om.readTree(body));
+        } catch (ArrivalApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ArrivalApiException(ArrivalApiException.Reason.API_ERROR, "경기도 도착정보 API 응답 파싱 실패", e);
+        }
+    }
+
+    /**
+     * getBusArrivalListv2 응답 → 노선별 도착 예정. resultCode 0 = 정상, 4 = 결과 없음(빈 목록), 그 밖은 오류.
+     * 두 번째 차가 없으면 predictTimeSec2 등이 null 이 아니라 빈 문자열로 온다.
+     */
+    public static List<StopArrival> parseStationArrivals(JsonNode root) {
+        JsonNode header = firstNonMissing(root, "response", "msgHeader");
+        int code = header.path("resultCode").asInt(-1);
+        if (code == 4) return List.of();
+        if (code != 0) {
+            throw new ArrivalApiException(ArrivalApiException.reasonOf(200, root.toString()),
+                    "경기도 도착정보 API 오류 resultCode=" + code + " " + header.path("resultMessage").asText(""), null);
+        }
+        List<StopArrival> out = new ArrayList<>();
+        for (JsonNode n : iterable(firstNonMissing(root, "response", "msgBody", "busArrivalList"))) {
+            boolean seatType = SEAT_ROUTE_TYPES.contains(n.path("routeTypeCd").asInt(0));
+            List<StopArrival.Vehicle> vehicles = new ArrayList<>();
+            for (String i : List.of("1", "2")) {
+                StopArrival.Vehicle v = arrivalVehicle(n, i, seatType);
+                if (v != null) vehicles.add(v);
+            }
+            out.add(new StopArrival(n.path("stationId").asText(null), n.path("routeId").asText(null),
+                    n.hasNonNull("staOrder") ? n.path("staOrder").asInt() : null, vehicles));
+        }
+        return out;
+    }
+
+    /** i 번째(1|2) 도착 예정 차량. 도착 예정 시간이 비어 있으면 그 차는 없는 것 → null */
+    private static StopArrival.Vehicle arrivalVehicle(JsonNode n, String i, boolean seatType) {
+        String sec = n.path("predictTimeSec" + i).asText("").trim();
+        String min = n.path("predictTime" + i).asText("").trim();
+        if (sec.isEmpty() && min.isEmpty()) return null;
+        int arrivalSec = !sec.isEmpty() ? n.path("predictTimeSec" + i).asInt() : n.path("predictTime" + i).asInt() * 60;
+        String plate = cleanId(n.path("plateNo" + i).asText(null));
+        String vehId = cleanId(n.path("vehId" + i).asText(null));
+        Integer stopsBefore = n.path("locationNo" + i).asText("").isBlank() ? null : n.path("locationNo" + i).asInt();
+        Integer seat = null;
+        if (seatType && !n.path("remainSeatCnt" + i).asText("").isBlank()) {
+            int s = n.path("remainSeatCnt" + i).asInt(-1);
+            if (s >= 0) seat = s; // -1 = 정보 없음
+        }
+        int lowPlate = n.path("lowPlate" + i).asInt(0);
+        String name = n.path("stationNm" + i).asText("").trim();
+        return new StopArrival.Vehicle(vehId != null ? vehId : plate, plate, arrivalSec, stopsBefore,
+                name.isEmpty() ? null : name, seat, crowdedText(n.path("crowded" + i).asInt(0)), lowPlate == 1, lowPlate == 2);
     }
 
     /**

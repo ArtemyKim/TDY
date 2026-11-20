@@ -18,6 +18,7 @@ import com.tdy.infra.external.gyeonggi.GyeonggiBusClient;
 import com.tdy.infra.external.kakao.KakaoGeocodeClient;
 import com.tdy.infra.external.kakao.KakaoPoiClient;
 import com.tdy.infra.external.kakao.KakaoTransitClient;
+import com.tdy.infra.external.mock.MockArrivalClient;
 import com.tdy.infra.external.mock.MockBusClient;
 import com.tdy.infra.external.mock.MockGeocodeClient;
 import com.tdy.infra.external.mock.MockPoiClient;
@@ -57,6 +58,15 @@ public class ExternalClientConfig {
                 : new SeoulBusClient(externalRestClient, om, props);
         log.info("[데이터 소스] LIVE 모드 — 경기도:{} 서울:{}", gg != null, seoul != null);
         return new RegionBusClientRouter(gg, seoul);
+    }
+
+    /** 정류장 도착정보 — 버스와 같은 기준으로 MOCK / LIVE 를 고른다 */
+    @Bean
+    public ArrivalClient arrivalClient(TdyProperties props, RouteMapper routeMapper, BusClient busClient,
+                                       GyeonggiBusClient gyeonggiBusClient, SeoulBusClient seoulBusClient) {
+        if (props.isMockMode()) return new MockArrivalClient(routeMapper, busClient);
+        return new RegionArrivalClient(props.getApi().getGyeonggiKey().isBlank() ? null : gyeonggiBusClient,
+                props.getApi().getSeoulKey().isBlank() ? null : seoulBusClient);
     }
 
     /** 배치(RouteSyncJob)에서 직접 쓰기 위한 개별 클라이언트 빈. 키가 없으면 null 대신 빈이 없으므로 Optional 로 주입한다. */
