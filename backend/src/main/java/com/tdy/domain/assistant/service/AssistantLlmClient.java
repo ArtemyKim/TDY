@@ -92,6 +92,8 @@ public class AssistantLlmClient {
     private static final Pattern COPULA_END = Pattern.compile("(?:인데|이야|이에요|예요)$");
     /** 이례상황 낱말 — 이 말이 든 낱말은 지명이 아니다 ("교통사고", "시위") */
     private static final Pattern INCIDENT_WORD = Pattern.compile("시위|집회|행진|사고|공사|통제");
+    /** 이례상황 자체를 묻는 말 ("이례상황 있어?", "돌발 상황") — 지명 거르기에는 쓰지 않는다 */
+    private static final Pattern INCIDENT_TOPIC = Pattern.compile("이례|돌발");
     /** "을지로 시위", "광화문 쪽 행진" → 이례상황 앞의 지명 */
     private static final Pattern INCIDENT_PLACE = Pattern.compile("([가-힣A-Za-z0-9]+?)\\s*(?:쪽|근처|앞|주변)?\\s*(?:시위|집회|행진|사고|공사|통제)");
     /** "성수에서" → 출발 */
@@ -197,6 +199,8 @@ public class AssistantLlmClient {
                 yield bus(routeNo, busPlace(c, text));
             }
             case "incident" -> {
+                if (!INCIDENT_WORD.matcher(text).find() && !INCIDENT_TOPIC.matcher(text).find()) // 이례상황 낱말이 없으면 이례상황이 아니다 ("근데 조리미입구가 방향이 두 개인데 …")
+                    yield routeNo != null ? bus(routeNo, busPlace(c, text)) : commute ? briefing() : new AssistantIntent("unknown", null, null, null, null);
                 String place = place(value(c, "장소"), text);
                 if (place == null) place = place(find(INCIDENT_PLACE, text), text);
                 yield place == null && routeNo != null ? bus(routeNo, null) // "3100번 막차 끊겼어?"

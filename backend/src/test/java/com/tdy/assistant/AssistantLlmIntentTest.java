@@ -126,6 +126,15 @@ class AssistantLlmIntentTest {
         assertEquals(new AssistantIntent("route", null, "구로구청", "에버랜드", null), intent("구로구청에서 에버랜드 가는 1004번", "경로찾기", "출발", "구로구청", "도착", "에버랜드")); // 갈 곳이 있으면 그대로 경로
     }
 
+    @Test
+    void 이례상황_낱말이_없으면_이례상황이_아니다() throws Exception {
+        // 11-23 사용자 시험: 모르는 질문이 이례상황으로 감
+        assertEquals("unknown", intent("근데 조리미입구가 방향이 두 개인데 어느 정류장인줄 알고 바로 알려줘?", "이례상황", "장소", "조리미입구").type());
+        assertEquals("bus", intent("연세대학교 앞에 서대문03 언제와?", "이례상황", "장소", "서대문03").type()); // 번호가 있으면 버스조회 (탈 정류장은 1번 작업에서)
+        assertEquals(new AssistantIntent("incident", null, null, null, "종로"), intent("종로 시위 있어?", "이례상황", "장소", "종로")); // 낱말이 있으면 그대로
+        assertEquals("incident", intent("이례상황 있어?", "이례상황").type());
+    }
+
     /** 모델 답을 {"기능":…, 칸:값…} 으로 만들어 정리 */
     private AssistantIntent intent(String text, String type, String... kv) throws Exception {
         StringBuilder json = new StringBuilder("{\"기능\":\"" + type + "\"");

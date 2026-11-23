@@ -13,7 +13,7 @@
 import { nextTick, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import RouteBadge from '@/components/common/RouteBadge.vue'
-import { useAssistantStore, routineOff } from '@/stores/assistant'
+import { useAssistantStore, routineOff, busNo } from '@/stores/assistant'
 import { useAuthStore } from '@/stores/auth'
 import { CATEGORIES, FEATURE_ACTIONS, EXAMPLES } from '@/assistant/flows'
 import { matchIntent, greetingOf } from '@/assistant/intent'
@@ -89,12 +89,20 @@ const suggestTimers = {}
 function onPlaceInput(t, side, v, input) {
   t[side === 'origin' ? 'oq' : 'dq'] = v
   t[side] = null
+  t.poi[side] = false
   clearTimeout(suggestTimers[side])
   if (!v.trim()) {
     t.sugg[side] = []
     return
   }
   suggestTimers[side] = setTimeout(() => store.suggest(t, side, v).then(() => reveal(input, input.closest('form'))), 300)
+}
+
+/** [장소로 찾기] 버튼: 장소 검색 뒤 결과가 창 안에 들게 (버튼은 사라지므로 그 칸의 입력칸 기준) */
+function onPoiClick(t, side, btn) {
+  const form = btn.closest('form')
+  const input = form.querySelector(`input[aria-label="${side === 'origin' ? '출발지' : '도착지'}"]`)
+  store.searchPlaces(t, side).then(() => reveal(input, form))
 }
 
 /** 버스·정류장 조회 카드 칸 입력 (field = route | stop): 고른 것을 지우고, 0.3초 멈추면 바로 아래 자동완성 (DB 전용) */
@@ -157,7 +165,8 @@ function openIntent(user, ai) {
 }
 
 /** 입력·예시 질문: 인사는 바로 대답, 문장은 AI 먼저 (한 낱말은 키워드 규칙만). AI 가 모름·실패면 키워드 규칙:
- *  후보 0개 → 못 알아들음, 1개 → 바로 이동, 여러 개 → 버튼으로 고르게 */
+ *  후보 0개 → 못 알아들음, 1개 → 바로 이동, 여러 개 → 버튼으로 고르게.
+ *  AI 가 답했는데 모름이면 바로 옮기지 않고 "잘 이해하지 못했어요" + 후보 버튼만 (AI 가 꺼져 있을 때만 1개 바로 이동) */
 async function ask(q) {
   const s = q.trim()
   if (!s || store.thinking) return
@@ -169,8 +178,8 @@ async function ask(q) {
   if (ai && openIntent(s, ai)) return
   const found = matchIntent(s)
   if (found.length === 0) store.go(s, 'unknown')
-  else if (found.length === 1) openTarget(s, found[0], s)
-  else store.go(s, 'candidates', { candidates: found })
+  else if (found.length === 1 && !ai) openTarget(s, found[0], s)
+  else store.go(s, 'candidates', { candidates: found, unsure: !!ai })
 }
 
 /** 기능 안내 버튼: to 는 화면 이동, action 은 챗봇 안 동작 */
@@ -278,7 +287,7 @@ watch(() => [store.log.length, store.busy, store.thinking, store.faqLoading], as
 
         <!-- 입력이 여러 후보에 걸림: 사용자가 고른다 -->
         <template v-else-if="t.screen === 'candidates'">
-          <div class="bub-bot">어떤 걸 찾으세요?</div>
+          <div class="bub-bot">{{ t.unsure ? '잘 이해하지 못했어요. 혹시 이걸 찾으셨나요?' : '어떤 걸 찾으세요?' }}</div>
           <div class="list">
             <button v-for="c in t.candidates" :key="c.label" type="button" class="item" @click="openTarget(c.label, c, t.user)">{{ c.label }}</button>
           </div>
@@ -321,7 +330,7 @@ watch(() => [store.log.length, store.busy, store.thinking, store.faqLoading], as
             <div class="acts gap"><button type="button" class="act ghost" @click="router.push('/')">검색 화면으로</button></div>
           </div>
           <template v-else>
-            <div class="bub-bot">{{ t.missedAt ? `${t.missedAt.place}을(를) 지나는 ${t.missedAt.number}번을 찾지 못했어요. ${t.missedAt.number}번 노선을 보여 드릴게요.` : t.retried ? `‘${t.retried}’(으)로 찾은 결과입니다.` : '어느 것을 볼까요?' }}</div>
+            <div class="bub-bot">{{ t.missedAt ? `${t.missedAt.place}을(를) 지나는 ${busNo(t.missedAt.number)} 노선을 찾지 못했어요. ${busNo(t.missedAt.number)} 노선을 보여 드릴게요.` : t.retried ? `‘${t.retried}’(으)로 찾은 결과입니다.` : '어느 것을 볼까요?' }}</div>
             <div v-if="t.stops.length" class="list">
               <span class="label">정류장</span>
               <button v-for="s in t.stops" :key="s.stopId" type="button" class="item" @click="store.pickStop(s)">
@@ -339,7 +348,7 @@ watch(() => [store.log.length, store.busy, store.thinking, store.faqLoading], as
 
         <!-- 정류장 이름 + 노선 번호: 그 정류장을 지나는 그 노선만. 같은 이름 정류장(방면)이 여럿이면 고르기 -->
         <template v-else-if="t.screen === 'busAt'">
-          <div class="bub-bot">{{ t.place }}에서 타는 {{ t.number }}번이에요. 어느 쪽 정류장인가요?</div>
+          <div class="bub-bot">{{ t.place }}에서 타는 {{ busNo(t.number) }}이에요. 어느 쪽 정류장인가요?</div>
           <div class="list">
             <button v-for="(p, k) in t.pairs" :key="k" type="button" class="item row-item" @click="store.pickArrival(p.route, p.stop)">
               <RouteBadge :route="p.route" :size="12" /><span class="ellip">{{ p.stop.name }} · {{ p.stop.direction ? `${p.stop.direction} 방면` : p.stop.stopNumber }}</span>
@@ -360,7 +369,7 @@ watch(() => [store.log.length, store.busy, store.thinking, store.faqLoading], as
         <!-- 노선의 정류장: 이름으로 걸러 고르기 -->
         <template v-else-if="t.screen === 'routeStops'">
           <div class="bub-bot wide">
-            {{ t.route.number }}번, 어느 정류장에서 타세요?
+            {{ busNo(t.route.number) }}, 어느 정류장에서 타세요?
             <input :value="t.filter" class="mini-input" @input="onStopFilter(t, $event.target)" type="text" placeholder="정류장 이름으로 찾기" aria-label="정류장 이름으로 찾기" />
           </div>
           <div class="list scroll-list">
@@ -434,14 +443,16 @@ watch(() => [store.log.length, store.busy, store.thinking, store.faqLoading], as
                   @input="onPlaceInput(t, side, $event.target.value, $event.target)" />
                 <button v-if="side === 'origin'" type="button" class="act ghost sm" @click="t.useMe = !t.useMe">{{ t.useMe ? '직접 입력' : '내 위치' }}</button>
               </div>
-              <!-- 자동완성: 칸 바로 아래 (역·정류장 DB 먼저, 없으면 장소 검색). null = 못 찾음 -->
+              <!-- 자동완성: 칸 바로 아래 (역·정류장 DB). 건물·가게는 [장소로 찾기]를 누를 때만. null = 못 찾음 -->
               <template v-if="!(side === 'origin' && t.useMe)">
-                <p v-if="t.sugg[side] === null" class="rf-none">찾지 못했어요. 다른 이름으로 입력해 주세요.</p>
+                <p v-if="t.sugg[side] === null" class="rf-none">{{ t.poi[side] ? '찾지 못했어요. 다른 이름으로 입력해 주세요.' : '역·정류장에서 찾지 못했어요.' }}</p>
                 <div v-else-if="t.sugg[side].length" class="list rf-sugg">
                   <button v-for="(p, k) in t.sugg[side]" :key="k" type="button" class="item" @click="store.pickSuggestion(t, side, p)">
                     {{ p.name }}<small class="sub">{{ [p.badge, p.sub].filter(Boolean).join(' · ') }}</small>
                   </button>
                 </div>
+                <button v-if="!t[side] && !t.poi[side] && (t.sugg[side] === null || t.sugg[side].length)" type="button" class="act ghost sm rf-poi"
+                  @click="onPoiClick(t, side, $event.currentTarget)">장소로 찾기</button>
               </template>
             </template>
             <button type="submit" class="act" :disabled="store.busy || !routeReady(t)">경로 찾기</button>
@@ -591,6 +602,7 @@ watch(() => [store.log.length, store.busy, store.thinking, store.faqLoading], as
 .bus-form .rf-label { width: 40px; }
 .bus-form .rf-sugg, .bus-form .rf-none { margin-left: 46px; }
 .scroll-list { flex-shrink: 0; max-height: 260px; overflow-y: auto; } /* flex-shrink: 0 — 대화 칸(세로 flex) 안에서 스크롤 목록이 0 높이로 줄어들지 않게 */
+.rf-poi { align-self: flex-start; margin-left: 34px; }
 .rf-none { margin-left: 34px; font-size: 12px; color: var(--sub); }
 .mini-input.picked { border-color: var(--primary); background: var(--surf); }
 .rf-me { flex: 1; height: 36px; display: flex; align-items: center; padding: 0 10px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--primary); }

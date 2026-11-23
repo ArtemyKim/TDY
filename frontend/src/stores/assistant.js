@@ -1,7 +1,7 @@
 // 챗봇(TDY 교통 도우미) 스토어 — 창 열림, 대화 기록(메뉴, 닫으면 초기화), 기능 안내 목록 (API.md §12-1)
 // 기능 안내는 사용자가 기능 안내를 처음 볼 때 한 번만 받아 둔다 (창을 여는 것만으로는 호출하지 않음)
 // 버스·정류장 조회(2-1): 검색칸 자동완성·목록은 DB 전용, 도착은 고른 노선 1개만. 자동 재조회 없음 (새로고침 버튼만)
-// 경로 찾기(2-3): 출발·도착 칸마다 자동완성(역·정류장 DB 먼저, 없을 때만 /search = 장소 검색 1회)으로 고르고 경로를 찾아(1회) 챗봇 안에서만 요약. 비로그인도 가능
+// 경로 찾기(2-3): 출발·도착 칸마다 자동완성(역·정류장 DB 전용, 건물·가게는 [장소로 찾기]를 누를 때만 /search 1회)으로 고르고 경로를 찾아(1회) 챗봇 안에서만 요약. 비로그인도 가능
 //   좌측 길찾기(search 스토어)는 [경로 검색]을 눌렀을 때만 바꾼다 (받아 둔 결과를 넘겨 경로 API 는 다시 안 부름)
 // 루틴 브리핑(3단계): 로그인 필요. 루틴 목록(GET /routines, DB) → 고른 루틴 1개만 오늘 상태(GET /routines/{id}/status). 꺼짐·쉬는 요일이면 상태 조회 안 함
 // AI(4단계): 입력 문장을 GET /assistant/understand 에 한 번 보내 기능·이름을 받는다. 실패·꺼짐이면 null (화면은 키워드 규칙으로)
@@ -104,6 +104,8 @@ async function fullRouteNo(number, text) {
 }
 
 /** 노선 번호의 핵심: 괄호 설명과 앞 영문자 한 글자를 뺀 것 ("P9501(출근)" → "9501", "M6117" → "6117") */
+/** 화면의 버스 이름: 숫자로 끝나면 "번"을 붙인다 ("1004번", "P9501(출근)") — legLabel 과 같은 규칙 */
+export const busNo = (n) => (/\d$/.test(n) ? `${n}번` : n)
 const coreNo = (n) => (n || '').replace(/\(.*?\)/g, '').replace(/^[A-Za-z]/, '')
 
 /** 광역버스인지 (노선 type 예: 광역직행) */
@@ -117,18 +119,21 @@ async function arrivalTurn(route, stop) {
   return { screen: 'arrival', route, stop, data, incidents }
 }
 
-/** 입력한 이름으로 장소 후보 — 역·정류장(DB) 먼저, 하나도 없을 때만 장소 검색(/search, TMAP POI 1회) */
+/** 입력한 이름으로 역·정류장 후보 (DB 전용) */
 async function placesOf(q) {
   const [stations, stops] = await Promise.all([searchStations(q), searchStops(q)])
   const items = [
     ...stations.map((x) => ({ name: x.name, badge: '지하철', sub: x.line, p: { name: `${x.name}(지하철)`, lat: x.lat, lng: x.lng, type: 'STATION' } })),
     ...stops.map((x) => ({ name: x.name, badge: '정류장', sub: [x.stopNumber, x.direction && `${x.direction} 방면`].filter(Boolean).join(' · '), p: { name: `${x.name} 정류장`, lat: x.lat, lng: x.lng, type: 'STOP' } })),
   ].filter((i) => i.p.lat != null && i.p.lng != null).slice(0, MAX_RESULTS)
-  if (items.length) return { items, fromPlaces: false }
+  return { items }
+}
+
+/** 건물·가게 같은 장소 후보 — [장소로 찾기]를 눌렀을 때만 (/search, TMAP POI 1회) */
+async function poisOf(q) {
   const r = await searchAll(q)
-  const places = (r.places || []).filter((x) => x.lat != null && x.lng != null).slice(0, MAX_RESULTS)
+  return (r.places || []).filter((x) => x.lat != null && x.lng != null).slice(0, MAX_RESULTS)
     .map((x) => ({ name: x.name, badge: '장소', sub: x.address, p: { name: x.name, lat: x.lat, lng: x.lng, type: 'PLACE' } }))
-  return { items: places, fromPlaces: places.length > 0 }
 }
 
 /** 고른 루틴의 브리핑 턴. 꺼짐·쉬는 요일이면 상태를 조회하지 않는다 */
@@ -243,8 +248,8 @@ export const useAssistantStore = defineStore('assistant', {
     findBus(turn) {
       const n = turn.nq.trim().replace(/번$/, '')
       const s = turn.sq.trim()
-      if (n && s) return this.findBusAt(turn.route ? turn.route.number : n, s, `${n}번 · ${s}`, { routeId: turn.route?.routeId, stop: turn.stop })
-      if (n) return turn.route ? this.pickRoute(turn.route) : this.searchBus(n, `${n}번`, { routeOnly: true })
+      if (n && s) return this.findBusAt(turn.route ? turn.route.number : n, s, `${busNo(n)} · ${s}`, { routeId: turn.route?.routeId, stop: turn.stop })
+      if (n) return turn.route ? this.pickRoute(turn.route) : this.searchBus(n, busNo(n), { routeOnly: true })
       if (s) return turn.stop ? this.pickStop(turn.stop) : this.searchBus(s)
     },
     /** 정류장 → 그 정류장을 지나는 노선 */
@@ -253,7 +258,7 @@ export const useAssistantStore = defineStore('assistant', {
     },
     /** 노선 → 그 노선의 정류장 (화면에서 이름으로 걸러 본다) */
     pickRoute(route) {
-      return this.fetchTurn(`${route.number}번`, async () => ({ screen: 'routeStops', route, stops: (await getRoute(route.routeId)).stops || [], filter: '' }))
+      return this.fetchTurn(busNo(route.number), async () => ({ screen: 'routeStops', route, stops: (await getRoute(route.routeId)).stops || [], filter: '' }))
     },
     /** AI 가 버스조회로 고른 문장: 번호 다듬기(fullRouteNo) → 정류장+번호면 findBusAt / 번호만이면 노선 / 정류장만이면 결과 목록 / 둘 다 없으면 검색 카드.
      *  express = 문장에 "광역" ("1004번 광역버스" → 광역 노선만) */
@@ -267,7 +272,7 @@ export const useAssistantStore = defineStore('assistant', {
     },
     /** 노선 + 정류장 → 도착 카드 */
     pickArrival(route, stop) {
-      return this.fetchTurn(`${route.number}번 · ${stop.name}`, () => arrivalTurn(route, stop))
+      return this.fetchTurn(`${busNo(route.number)} · ${stop.name}`, () => arrivalTurn(route, stop))
     },
     /** AI 가 노선 번호와 정류장 이름을 같이 뽑았을 때 ("조리미입구인데 1004번 광역버스 언제 와"): 검색 대신
      *  그 이름의 정류장(DB, 방면 포함)을 지나는, 번호가 정확히 같은 노선만 고른다. express = 문장에 "광역"이 있으면 광역만.
@@ -317,16 +322,16 @@ export const useAssistantStore = defineStore('assistant', {
     },
     /** 경로 찾기 시작: 출발지·도착지를 한 카드에서 같이 입력 (칸마다 자동완성, 출발지는 내 위치도).
      *  oq·dq = AI 가 뽑은 이름을 미리 채움 → 그 이름으로 후보를 찾아 1개뿐이면 바로 고른 것으로.
-     *  origin·dest = 고른 장소 (자동완성에서 골라야 [경로 찾기]), sugg = 칸별 후보 ([] 없음 · null 못 찾음) */
+     *  origin·dest = 고른 장소 (자동완성에서 골라야 [경로 찾기]), sugg = 칸별 후보 ([] 없음 · null 못 찾음), poi = 칸별 [장소로 찾기]를 눌렀는지 */
     async startRoute(user, oq = '', dq = '') {
-      this.go(user, 'routeInput', { oq, dq, useMe: false, origin: null, dest: null, sugg: { origin: [], dest: [] } })
+      this.go(user, 'routeInput', { oq, dq, useMe: false, origin: null, dest: null, sugg: { origin: [], dest: [] }, poi: { origin: false, dest: false } })
       const t = this.log[this.log.length - 1]
       await Promise.all([['origin', oq], ['dest', dq]].filter(([, q]) => q.trim()).map(async ([side, q]) => {
         const items = await this.suggest(t, side, q)
         if (items.length === 1) this.pickSuggestion(t, side, items[0])
       }))
     },
-    /** 출발·도착 칸 자동완성: placesOf (역·정류장 DB 먼저, 없을 때만 장소 검색 1회). 그새 칸의 글자가 바뀌었으면 버린다 */
+    /** 출발·도착 칸 자동완성: placesOf (역·정류장 DB 전용). 그새 칸의 글자가 바뀌었으면 버린다 */
     async suggest(turn, side, q) {
       let items = []
       try {
@@ -339,6 +344,20 @@ export const useAssistantStore = defineStore('assistant', {
       return items
     },
     /** 자동완성에서 고르기: 칸에 이름을 넣고 후보 목록을 닫는다 */
+    /** [장소로 찾기]: 칸의 글자로 장소 검색 1회 → 후보를 장소로 바꾼다. 그새 글자가 바뀌었으면 버린다 */
+    async searchPlaces(turn, side) {
+      const q = turn[side === 'origin' ? 'oq' : 'dq']
+      if (!q.trim()) return
+      turn.poi[side] = true
+      let items = []
+      try {
+        items = await poisOf(q.trim())
+      } catch (e) {
+        items = []
+      }
+      if (turn[side === 'origin' ? 'oq' : 'dq'] !== q) return
+      turn.sugg[side] = items.length ? items : null
+    },
     pickSuggestion(turn, side, item) {
       turn[side] = item
       turn[side === 'origin' ? 'oq' : 'dq'] = item.name
