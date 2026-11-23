@@ -164,6 +164,7 @@ public class AssistantLlmClient {
                 if (commute) yield briefing(); // "출근 버스 지금 출발하면 돼?"
                 String from = place(value(c, "출발"), text);
                 String to = place(value(c, "도착"), text);
+                if (routeNo != null && to != null && to.toUpperCase().contains(routeNo)) to = null; // 도착 칸에 버스 번호("구로11")가 든 답
                 if (from != null && isDest(from, text) && (to == null || !isDest(to, text))) { // "강남역까지 …" 가 출발 칸에 들어간 경우
                     String t = to;
                     to = from;
@@ -176,6 +177,7 @@ public class AssistantLlmClient {
                 if (from == null) from = place(find(NOW_AT, text), text);
                 if (from == null) from = place(find(FROM_MARK, text), text);
                 if (from != null && from.equals(to)) from = null;
+                if (routeNo != null && from != null && to == null) yield bus(routeNo, from); // "구로구청에서 구로11 언제와?" — 출발 + 버스 번호뿐 = 그 정류장의 버스
                 if (routeNo != null && from == null && to != null && !isDest(to, text) && to.equals(place(find(NOW_AT, text), text)))
                     yield bus(routeNo, to); // "지금 조리미입구인데 1004번 언제와?" — 갈 곳이 아니라 지금 있는 곳 + 버스 번호 = 그 정류장의 버스
                 if (from == null && to != null && !isDest(to, text)) { // 출발도 목적지 표현도 없는 경로 답
@@ -231,11 +233,12 @@ public class AssistantLlmClient {
         return v.length() < 2 ? null : v; // 한 글자는 조사("로")로 본다
     }
 
-    /** 버스 질문의 탈 정류장: AI 장소 → "고촌 정류장" → "지금 조리미입구인데" (지금 있는 곳) */
+    /** 버스 질문의 탈 정류장: AI 장소 → "고촌 정류장" → "지금 조리미입구인데" (지금 있는 곳) → "구로구청에서" */
     private static String busPlace(JsonNode c, String text) {
         String place = place(value(c, "장소"), text);
         if (place == null) place = place(find(STOP_NAME, text), text);
         if (place == null) place = place(find(NOW_AT, text), text);
+        if (place == null) place = place(find(FROM_MARK, text), text); // "구로구청에서 구로11 언제와?"
         return place;
     }
 

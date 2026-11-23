@@ -590,7 +590,7 @@ watch(() => [store.log.length, store.busy, store.thinking, store.faqLoading], as
 .rf-sugg { margin-left: 34px; }
 .bus-form .rf-label { width: 40px; }
 .bus-form .rf-sugg, .bus-form .rf-none { margin-left: 46px; }
-.scroll-list { max-height: 260px; overflow-y: auto; }
+.scroll-list { flex-shrink: 0; max-height: 260px; overflow-y: auto; } /* flex-shrink: 0 — 대화 칸(세로 flex) 안에서 스크롤 목록이 0 높이로 줄어들지 않게 */
 .rf-none { margin-left: 34px; font-size: 12px; color: var(--sub); }
 .mini-input.picked { border-color: var(--primary); background: var(--surf); }
 .rf-me { flex: 1; height: 36px; display: flex; align-items: center; padding: 0 10px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--primary); }

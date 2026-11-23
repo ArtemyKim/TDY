@@ -116,6 +116,14 @@ class AssistantLlmIntentTest {
         assertEquals(want, intent(q, "경로찾기", "출발", "조리미입구")); // 지금 있는 곳을 갈 곳으로 잘못 봐도
         assertEquals(want, intent(q, "경로찾기", "노선", "1004", "출발", "조리미입구"));
         assertEquals("신도림", intent("지금 신도림이야 강남 가려면?", "경로찾기", "출발", "신도림이야", "도착", "강남").from());
+
+        // 11-22 사용자 시험: "○○에서 + 버스 번호"가 경로 카드로 감
+        String q2 = "구로구청에서 구로11 언제와?";
+        AssistantIntent want2 = new AssistantIntent("bus", "11", null, null, "구로구청"); // 구로11 전체 번호는 화면(fullRouteNo)이 채운다
+        assertEquals(want2, intent(q2, "경로찾기", "출발", "구로구청")); // 출발 + 번호뿐이면 그 정류장의 버스
+        assertEquals(want2, intent(q2, "경로찾기", "출발", "구로구청", "도착", "구로11")); // 도착 칸의 버스 번호는 지명이 아니다
+        assertEquals(want2, intent(q2, "버스조회", "노선", "11")); // 장소가 비면 "○○에서"
+        assertEquals(new AssistantIntent("route", null, "구로구청", "에버랜드", null), intent("구로구청에서 에버랜드 가는 1004번", "경로찾기", "출발", "구로구청", "도착", "에버랜드")); // 갈 곳이 있으면 그대로 경로
     }
 
     /** 모델 답을 {"기능":…, 칸:값…} 으로 만들어 정리 */
