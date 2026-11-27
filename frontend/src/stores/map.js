@@ -1,7 +1,6 @@
 // 지도 스토어 — 중심·내 위치·주변 정류장/역/이례상황·선택 정류장(+상세 캐시)·대표 노선 override, 검색에서 돌아올 focus (FR-01, FR-11)
 import { defineStore } from 'pinia'
 import * as stopApi from '@/api/stop'
-import * as stationApi from '@/api/station'
 import * as incidentApi from '@/api/incident'
 import { DEFAULT_CENTER, distanceM } from '@/utils/geo'
 import { todayISO } from '@/utils/time'
@@ -12,7 +11,6 @@ export const useMapStore = defineStore('map', {
     center: { ...DEFAULT_CENTER },
     me: null, // { lat, lng, accuracy } GPS
     stops: [], // Stop[] 거리순
-    stations: [], // Station[]
     incidents: [], // Incident[] 반경 5km
     selectedStopId: null,
     selectedStop: null, // 선택 정류장 객체 (정류장 상세·노선 상세의 탑승 정류장 기본값)
@@ -76,16 +74,14 @@ export const useMapStore = defineStore('map', {
         /* 실패하면 기존 목록 유지 */
       }
     },
-    /** 좌표 주변 정류장·역·이례상황을 한 번에 불러온다 (실패해도 각각 독립) */
+    /** 좌표 주변 정류장·이례상황을 한 번에 불러온다 (실패해도 각각 독립) */
     async loadAround(lat, lng, { radius = 500, selectNearest = false } = {}) {
       this.loading = true
-      const [stops, stations, incidents] = await Promise.all([
+      const [stops, incidents] = await Promise.all([
         stopApi.nearbyStops(lat, lng, radius).catch(() => []),
-        stationApi.nearbyStations(lat, lng, 1000).catch(() => []),
         incidentApi.listIncidents({ date: todayISO(), lat, lng, radius: 20000, active: true }).catch(() => null), // 반경 20km: 서울 전역이 보이도록. active: 이미 끝난 것 제외
       ])
       this.stops = Array.isArray(stops) ? stops : []
-      this.stations = Array.isArray(stations) ? stations : []
       if (Array.isArray(incidents)) this.incidents = incidents // 실패(null)면 기존 목록 유지 — 잠깐 끊겼다고 지도에서 다 사라지지 않게
       this.loading = false
       this.lastLoadedAt = Date.now()

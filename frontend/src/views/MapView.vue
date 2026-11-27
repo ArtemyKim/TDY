@@ -319,9 +319,6 @@ function onStopClick(s) {
   map.selectStop(s)
   router.push(`/stops/${s.stopId}`)
 }
-function onStationClick(st) {
-  router.push(`/stations/${st.stationId}`)
-}
 /* ---------- 정류장 근처 화장실 ----------
    정류장을 다시 불러올 때마다(map.lastLoadedAt) 같은 중심·반경으로 함께 불러온다. 토글이 꺼져 있으면 부르지 않는다 */
 const toilets = ref([])
@@ -469,7 +466,6 @@ onBeforeUnmount(() => {
         :map="tmap"
         :container="mapEl"
         :stops="ui.showStops && !zoomedOut ? map.stops : []"
-        :stations="map.stations"
         :selected-stop-id="map.selectedStopId"
         :stop-labels="stopLabels"
         :buses="buses"
@@ -484,7 +480,6 @@ onBeforeUnmount(() => {
         :incident-color-fn="incidentColorFn"
         :toilets="ui.showToilets && !zoomedOut ? toilets : []"
         @stop-click="onStopClick"
-        @station-click="onStationClick"
         @incident-click="onIncidentClick"
         @toilet-click="onToiletClick"
       />
