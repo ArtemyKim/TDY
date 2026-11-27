@@ -14,7 +14,7 @@ v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), �
 | Method | Path | 응답 |
 | --- | --- | --- |
 | GET | `/health` | `{ status, dataSource:"MOCK"\|"LIVE", push:"ENABLED"\|"LOG_ONLY", transit:"TMAP"\|"MOCK", modelVersion, catalog:{routes,stops,routeStops,incidents}, serverTime }` |
-| GET | `/config/public` | `{ mapProvider:"tmap"\|"kakao", tmapAppKey, kakaoJsKey, kakaoLoginClientId, chatRadiusM:100, chatTtlHours:24 }` 브라우저 공개값만. `mapProvider` = 프론트가 띄울 지도 — `tdy.api.map-provider` 에 적은 쪽의 키가 있으면 그쪽, 아니면 키가 있는 쪽(둘 다 있으면 tmap). `kakaoLoginClientId` = 톡캘린더 연동용 카카오 로그인 REST 키, 비면 연동 꺼짐 |
+| GET | `/config/public` | `{ mapProvider:"tmap"\|"kakao", tmapAppKey, kakaoJsKey, kakaoLoginClientId, googleClientId, chatRadiusM:100, chatTtlHours:24 }` 브라우저 공개값만. `mapProvider` = 프론트가 띄울 지도 — `tdy.api.map-provider` 에 적은 쪽의 키가 있으면 그쪽, 아니면 키가 있는 쪽(둘 다 있으면 tmap). `kakaoLoginClientId` = 톡캘린더 연동용 카카오 로그인 REST 키, 비면 연동 꺼짐. `googleClientId` = 구글 캘린더 연동용 OAuth 클라이언트 ID(`tdy.api.google-client-id`), 비면 연동 꺼짐 |
 
 ## 1. 계정 (로그인·회원가입·비밀번호 찾기·설정 화면)
 | Method | Path | Body | 응답 |

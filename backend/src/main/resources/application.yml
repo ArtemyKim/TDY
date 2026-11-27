@@ -69,6 +69,7 @@ tdy:
     search-provider: ""                  # 장소 검색·좌표→주소: kakao | tmap. 비면 카카오 REST 키가 있으면 kakao, 없으면 tmap
     kakao-login-rest-key: ${KAKAO_LOGIN_REST_KEY:}             # 톡캘린더 연동용 카카오 로그인 REST API 키 (비면 톡캘린더 연동 꺼짐)
     kakao-login-client-secret: ${KAKAO_LOGIN_CLIENT_SECRET:}   # 위 키의 클라이언트 시크릿 코드 (콘솔에서 비활성화했으면 비움)
+    google-client-id: ${GOOGLE_CLIENT_ID:}                     # 구글 캘린더 연동용 OAuth 클라이언트 ID, …apps.googleusercontent.com (비면 구글 캘린더 연동 꺼짐)
   transit:
     provider: kakao          # kakao | tmap  — 대중교통 경로 제공자 (TransitProvider 구현체 선택)
   subway:

@@ -99,6 +99,10 @@ public class TdyProperties {
         /** 톡캘린더 연동용 카카오 로그인 앱의 REST API 키(= OAuth client_id)와 클라이언트 시크릿. 경로 탐색 키(kakaoRestKey)와 다른 앱이어도 된다 */
         private String kakaoLoginRestKey = "";
         private String kakaoLoginClientSecret = "";
+        /** 구글 캘린더 연동용 OAuth 클라이언트 ID (…apps.googleusercontent.com). 로그인 주소에 그대로 실리는 공개값 */
+        private String googleClientId = "";
+        public String getGoogleClientId() { return googleClientId; }
+        public void setGoogleClientId(String googleClientId) { this.googleClientId = googleClientId; }
         public String getGyeonggiKey() { return gyeonggiKey; }
         public void setGyeonggiKey(String gyeonggiKey) { this.gyeonggiKey = gyeonggiKey; }
         public String getSeoulKey() { return seoulKey; }

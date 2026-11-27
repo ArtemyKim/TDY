@@ -38,6 +38,8 @@ public class ClientConfigController {
         m.put("chatTtlHours", props.getChat().getTtlHours());
         // 카카오 로그인 인가 요청(kauth.kakao.com/oauth/authorize)의 client_id — 주소에 그대로 실리는 공개값. 시크릿은 서버에만 둔다
         m.put("kakaoLoginClientId", props.getApi().getKakaoLoginRestKey());
+        // 구글 로그인 인가 요청(accounts.google.com/o/oauth2/v2/auth)의 client_id — 마찬가지로 주소에 실리는 공개값
+        m.put("googleClientId", props.getApi().getGoogleClientId());
         return m;
     }
 }

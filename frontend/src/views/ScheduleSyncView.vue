@@ -2,11 +2,11 @@
      로그인 페이지로 이동했다가 이 화면으로 돌아오며 토큰을 받는다(팝업 없음) → 앞으로 2주 일정 목록 → 고른 일정을 스케줄러 일정으로 가져온다
      (제목·날짜·시각·도착지; 출발지·경로는 수정 화면에서 채운다). 스케줄러에서 만든 일정을 캘린더에 등록·수정·삭제하는 것도 같은 로그인으로 한다.
      캘린더에서 가져온 일정의 원본은 고치거나 지우지 않는다. 로그인·API 는 composables/useGcal.js · useKcal.js, 공통 동작은 calendarLink.js.
-     · Google: 클라이언트 ID 를 아래 입력칸에 넣는다(이 브라우저에 저장). 콘솔의 '승인된 리디렉션 URI'에 이 화면 주소, 범위 calendar.events.
+     · Google: 클라이언트 ID 는 서버(backend/application-local.yml 의 google-client-id). 콘솔의 '승인된 리디렉션 URI'에 이 화면 주소, 범위 calendar.events.
      · 카카오: 키는 서버(backend/application-local.yml 의 kakao-login-rest-key / kakao-login-client-secret). 콘솔의 리다이렉트 URI 에 이 화면 주소,
        동의항목 talk_calendar. 권한 심사 전에는 카카오 앱 멤버 계정만 된다. 톡캘린더는 남의 서비스가 만든 일정의 제목·장소를 주지 않아 **시간만** 가져온다. -->
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import Checkbox from '@/components/common/Checkbox.vue'
@@ -17,7 +17,7 @@ import { useToast } from '@/composables/useToast'
 import { search as searchApi } from '@/api/search'
 import { todayISO } from '@/utils/time'
 import { isHttp, REDIRECT_URI } from '@/composables/calendarLink'
-import { google, clientId, setClientId } from '@/composables/useGcal'
+import { google } from '@/composables/useGcal'
 import { kakao } from '@/composables/useKcal'
 import { nextLoginNeeded } from '@/composables/calendars'
 
@@ -41,22 +41,9 @@ const imported = (c) => schedules.importedIds(c.link.idField)
 const pickable = (c) => S(c).events.filter((e) => !imported(c).has(e.id))
 const pickedCount = (c) => pickable(c).filter((e) => e.picked).length
 
-/* ---------- Google 클라이언트 ID ---------- */
-const clientDraft = ref('')
-const editingId = ref(!clientId.value)
-function saveClient() {
-  const v = clientDraft.value.trim()
-  if (!/\.apps\.googleusercontent\.com$/.test(v)) return toast('…apps.googleusercontent.com 으로 끝나는 클라이언트 ID를 넣어 주세요')
-  setClientId(v)
-  editingId.value = false
-  toast('클라이언트 ID를 저장했어요 · 이제 연결을 눌러 주세요')
-}
-function changeClient() { clientDraft.value = clientId.value; editingId.value = true }
-
 /* ---------- 로그인 (페이지 이동 방식) ---------- */
 function connect(c) {
   S(c).error = ''
-  if (c.link === google && !clientId.value && isHttp) { editingId.value = true; return toast('먼저 OAuth 클라이언트 ID를 넣어 주세요') }
   const err = c.link.connect()
   if (err) S(c).error = err
   else S(c).busy = true
@@ -209,31 +196,16 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
           <span style="font-size:12px;color:var(--sub);line-height:1.5">{{ c.desc }}</span>
 
           <div v-if="!isHttp" class="note warn"><b>http 주소로 열어야 돼요.</b> 파일로 직접 연 상태에서는 로그인이 막혀요. <code>http://localhost:5173</code> 으로 여세요.</div>
-          <!-- Google: 클라이언트 ID 설정 -->
-          <template v-else-if="c.link === google">
-            <div v-if="editingId" class="note col" style="gap:8px">
-              <label for="gcid" style="font-size:12px;font-weight:700;color:var(--body)">OAuth 클라이언트 ID</label>
-              <div class="row" style="gap:6px">
-                <input id="gcid" v-model="clientDraft" class="inp" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false" @keydown.enter.prevent="saveClient" />
-                <button type="button" class="pbtn" style="height:40px" @click="saveClient">저장</button>
-                <button v-if="clientId" type="button" class="sbtn" style="height:40px" @click="editingId = false">취소</button>
-              </div>
-              <span style="font-size:11px;color:var(--sub);line-height:1.6">
-                Google Cloud 콘솔 → API 및 서비스 → <b>Google Calendar API 사용 설정</b> → OAuth 동의 화면(테스트 사용자에 본인 Gmail 추가, 범위에 calendar.events) → 사용자 인증 정보 → <b>OAuth 클라이언트 ID(웹 애플리케이션)</b>.<br />
-                <b>'승인된 리디렉션 URI'</b>에 <b class="num" style="color:var(--navy)">{{ REDIRECT_URI }}</b> 을 넣어 주세요. ID는 이 브라우저에만 저장돼요.
-              </span>
-            </div>
-            <div v-else class="row note" style="gap:8px;font-size:11px;color:var(--sub)">
-              <span class="ellipsis" style="flex:1;min-width:0">클라이언트 ID {{ clientId.slice(0, 14) }}… · 리디렉션 URI {{ REDIRECT_URI }}</span>
-              <button type="button" style="color:var(--primary);font-weight:700;flex-shrink:0" @click="changeClient">변경</button>
-            </div>
-          </template>
+          <!-- Google: 클라이언트 ID 는 서버 설정 -->
+          <div v-else-if="c.link === google && !c.link.configured()" class="note warn">
+            <b>서버에 구글 클라이언트 ID가 없어요.</b> <code>backend/application-local.yml</code> 의 <code>google-client-id</code>(OAuth 클라이언트 ID)를 채우고 백엔드를 다시 켜 주세요.
+            Google Cloud 콘솔의 승인된 리디렉션 URI 는 <b class="num" style="color:var(--navy)">{{ REDIRECT_URI }}</b> 이에요.
+          </div>
           <!-- 카카오: 키는 서버 설정 -->
           <div v-else-if="!c.link.configured()" class="note warn">
             <b>서버에 카카오 로그인 키가 없어요.</b> <code>backend/application-local.yml</code> 의 <code>kakao-login-rest-key</code>(REST API 키)와 <code>kakao-login-client-secret</code>(클라이언트 시크릿 코드)를 채우고 백엔드를 다시 켜 주세요.
             카카오 디벨로퍼스의 리다이렉트 URI 는 <b class="num" style="color:var(--navy)">{{ REDIRECT_URI }}</b> 이에요.
           </div>
-          <div v-else class="note" style="font-size:11px;color:var(--sub)">리다이렉트 URI {{ REDIRECT_URI }} · 권한 심사 전에는 카카오 앱 멤버 계정만 쓸 수 있어요</div>
 
           <div v-if="S(c).error" class="row note warn" style="gap:8px;align-items:flex-start"><Icon name="warn" /><span style="flex:1">{{ S(c).error }}</span></div>
           <span v-if="c.link.connected.value && S(c).events.length" style="font-size:11px;color:var(--cap);line-height:1.5">앞으로 2주 일정을 읽었어요{{ S(c).allDaySkipped ? ` · 시간이 없는 종일 일정 ${S(c).allDaySkipped}개는 뺐어요` : '' }}</span>
@@ -283,8 +255,6 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
 .note { padding: 10px 12px; border-radius: 10px; background: var(--surf); font-size: 12px; line-height: 1.55; color: var(--body); }
 .note.warn { background: #FFF8DF; }
 .note code { background: #fff; padding: 1px 4px; border-radius: 4px; }
-.inp { height: 40px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 12px; flex: 1; min-width: 0; outline: none; font-family: inherit; }
-.inp:focus { border-color: var(--primary); }
 .evrow { flex-shrink: 0; height: auto; gap: 12px; padding: 12px 16px; border-top: 1px solid #F1F3F7; text-align: left; width: 100%; }
 .evrow:first-child { border-top: 0; }
 .evrow:hover:not(:disabled) { background: #FAFBFD; }

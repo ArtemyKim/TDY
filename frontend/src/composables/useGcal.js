@@ -1,18 +1,17 @@
 // Google 캘린더 연결 — 로그인(페이지 이동 방식)·토큰·Calendar API. 공통 동작(밀린 작업·저장/삭제 반영)은 calendarLink.js.
-// 브라우저에서 구글에 직접 로그인하고 Calendar API 를 직접 부른다(서버 설정 없음, OAuth 클라이언트 ID 만 필요).
-import { ref } from 'vue'
-import { createCalendarLink, isHttp, REDIRECT_URI, lsGet, lsSet, authError } from '@/composables/calendarLink'
+// 브라우저에서 구글에 직접 로그인하고 Calendar API 를 직접 부른다. OAuth 클라이언트 ID 는 서버 공개 설정(/config/public 의 googleClientId)에서 받는다.
+import { useUiStore } from '@/stores/ui'
+import { createCalendarLink, isHttp, REDIRECT_URI, authError } from '@/composables/calendarLink'
 
 /** 일정 보기 + 만들기·수정·삭제 (예전에는 읽기 전용 calendar.events.readonly) */
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events'
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary'
-const LS_CLIENT = 'tdy.gcal.clientId'
 
 export const google = createCalendarLink({ key: 'gcal', src: 'google', idField: 'gcalId', label: '구글 캘린더' })
 
-/** OAuth 클라이언트 ID — 캘린더 연동 화면에서 넣고 이 브라우저에 저장 */
-export const clientId = ref(lsGet(LS_CLIENT))
-export function setClientId(v) { clientId.value = v; lsSet(LS_CLIENT, v) }
+/** 서버에 구글 OAuth 클라이언트 ID 가 들어 있는지 (backend/application-local.yml 의 tdy.api.google-client-id) */
+const clientId = () => useUiStore().config.googleClientId || ''
+google.configured = () => !!clientId()
 
 let token = null
 let tokenExp = 0
@@ -24,9 +23,9 @@ google.hasToken = () => !!token && Date.now() < tokenExp
    after: 로그인·밀린 작업 처리 뒤 돌아갈 화면. 오류면 안내 문구를, 이동을 시작했으면 '' 를 돌려준다 */
 google.connect = (after = '') => {
   if (!isHttp) return 'http(s) 주소로 열어야 구글 로그인이 돼요 (예: http://localhost:5173)'
-  if (!clientId.value) return '캘린더 연동 화면에서 먼저 OAuth 클라이언트 ID를 넣어 주세요'
+  if (!clientId()) return '서버에 구글 클라이언트 ID가 없어요 · backend/application-local.yml 의 google-client-id 를 채우고 백엔드를 다시 켜 주세요'
   const state = google.beginLogin(after)
-  const q = new URLSearchParams({ client_id: clientId.value, redirect_uri: REDIRECT_URI, response_type: 'token', scope: SCOPE, include_granted_scopes: 'true', state })
+  const q = new URLSearchParams({ client_id: clientId(), redirect_uri: REDIRECT_URI, response_type: 'token', scope: SCOPE, include_granted_scopes: 'true', state })
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q)
   return ''
 }
