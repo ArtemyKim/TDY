@@ -1,5 +1,5 @@
 <!-- 일정 지도 — 저장된 경로(도보 점선·버스/지하철 색 선·핀)와 **그날의 이례상황**(/incidents?date=)을 함께 그린다.
-     종류별 색 토글(ui.incidentColors)은 지도 메인과 같은 설정을 따른다. 이례상황 마커를 누르면 상세 지도로 (FR-02, FR-11) -->
+     이례상황은 지도 메인과 같이 종류별 색으로 그린다. 마커를 누르면 상세 지도로 (FR-02, FR-11) -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -12,7 +12,6 @@ import LegList from '@/components/transit/LegList.vue'
 import IncidentChip from '@/components/incident/IncidentChip.vue'
 import { useScheduleStore } from '@/stores/schedule'
 import { useMapStore } from '@/stores/map'
-import { useUiStore } from '@/stores/ui'
 import { useToast } from '@/composables/useToast'
 import { itineraryPins, drawableLegs, itineraryPoints } from '@/composables/useItineraryDraw'
 import { listIncidents } from '@/api/incident'
@@ -22,7 +21,6 @@ const router = useRouter()
 const route = useRoute()
 const schedules = useScheduleStore()
 const map = useMapStore()
-const ui = useUiStore()
 const { toast } = useToast()
 
 const mapRef = ref(null)
@@ -48,7 +46,7 @@ const routeIds = computed(() => {
   return ids
 })
 const onMyRoute = computed(() => incidents.value.filter((i) => (i.affectedRouteIds || []).some((r) => routeIds.value.has(String(r)))))
-const incidentColorFn = computed(() => (ui.incidentColors ? (inc) => incidentColor(inc.kind, true) : null))
+const incidentColorFn = computed(() => (inc) => incidentColor(inc.kind, true))
 async function loadIncidents() {
   try {
     const res = await listIncidents({ date: schedule.value.date })

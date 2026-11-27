@@ -63,9 +63,6 @@ export const useAuthStore = defineStore('auth', {
       this.user = user
       return user
     },
-    async updateNickname(nickname) {
-      this.user = await userApi.updateNickname(nickname)
-    },
     async updateSettings(partial) {
       this.user = await userApi.updateSettings(partial)
     },

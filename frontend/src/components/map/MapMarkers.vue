@@ -10,6 +10,7 @@ const props = defineProps({
   stops: { type: Array, default: () => [] }, // Stop[]
   stations: { type: Array, default: () => [] }, // Station[]
   selectedStopId: { type: [String, Number], default: null },
+  stopLabels: { type: Boolean, default: true }, // false 면 정류장 이름 없이 핀만 (지도 메인: 최대 확대에서만 이름)
   buses: { type: Array, default: () => [] }, // Bus[] + number/color/typeGroup 보강
   me: { type: Object, default: null }, // { lat, lng }
   path: { type: Array, default: () => [] }, // 노선 형상 [{lat,lng}]
@@ -75,7 +76,7 @@ function drawStops() {
   if (!props.map) return clearKeyed('stops')
   sync('stops', props.stops.map((s) => {
     const sel = String(s.stopId) === String(props.selectedStopId)
-    const html = `<div class="mk-anchor-bottom"><button type="button" class="pin ${sel ? 'sel' : ''}" data-stop-id="${esc(s.stopId)}" aria-label="${esc(s.name)} 정류장 상세 보기"><span class="lbl">${esc(s.name)}</span><span class="dot" data-anchor></span></button></div>`
+    const html = `<div class="mk-anchor-bottom"><button type="button" class="pin ${sel ? 'sel' : ''}" data-stop-id="${esc(s.stopId)}" aria-label="${esc(s.name)} 정류장 상세 보기">${props.stopLabels ? `<span class="lbl">${esc(s.name)}</span>` : ''}<span class="dot" data-anchor></span></button></div>`
     return { key: String(s.stopId), lat: s.lat, lng: s.lng, html, title: s.name, zIndex: sel ? 120 : undefined }
   }))
 }
@@ -226,7 +227,7 @@ watch(() => props.map, () => {
   drawAll()
 }, { immediate: true })
 watch(() => props.container, bindClicks)
-watch(() => [props.stops, props.selectedStopId], drawStops, { deep: true })
+watch(() => [props.stops, props.selectedStopId, props.stopLabels], drawStops, { deep: true })
 watch(() => props.stations, drawStations, { deep: true })
 watch(() => props.buses, drawBuses, { deep: true })
 watch(() => props.toilets, drawToilets, { deep: true })

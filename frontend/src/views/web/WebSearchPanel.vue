@@ -1,6 +1,6 @@
 <!-- PC 웹 왼쪽 패널 — 검색 (네이버 지도 PC 처럼). 패널 맨 위 검색창에 바로 입력하면 아래에 결과가 뜬다 (지도 위 검색바 없음).
      결과 선택: 정류장·역·노선 → 패널에서 상세, 장소 → 패널 위쪽 장소 카드(출발지로/도착지로) + 지도 이동.
-     입력 전: 바로가기, 최근 검색 (이례상황은 지도에서만) (FR-02, FR-10, FR-11) -->
+     입력 전: 최근 검색만 (내 루틴·스케줄러·즐겨찾기 바로가기는 왼쪽 메뉴에 있어 지웠다. 이례상황은 지도에서만) (FR-02, FR-10, FR-11) -->
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
@@ -22,6 +22,7 @@ const { toast } = useToast()
 const q = ref('')
 const inputEl = ref(null)
 const results = ref(null)
+const resultQ = ref('') // results 를 받아 온 검색어 (입력 중인 q 와 다를 수 있다)
 const searching = ref(false)
 const place = ref(null) // 고른 장소 { name, address, lat, lng }
 
@@ -34,6 +35,7 @@ watch(q, (v) => {
     searching.value = true
     try {
       results.value = await searchApi(v.trim(), map.center.lat, map.center.lng)
+      resultQ.value = v.trim()
     } catch (e) {
       results.value = { routes: [], stops: [], stations: [], places: [] }
     } finally {
@@ -42,13 +44,19 @@ watch(q, (v) => {
   }, 250)
 })
 
+/**
+ * 노선 번호처럼 생긴 검색어 — "1004", "2200-1", "M4101", "G6005".
+ * 정류장을 번호로 찾는 사람은 없으므로 이때는 버스 정류장 묶음을 빼고 장소·버스 노선만 보여 준다
+ */
+const isNumberQuery = computed(() => /^[A-Za-z]{0,2}\d[\d-]*$/.test(resultQ.value))
 /** 결과를 종류별 묶음으로 */
 const groups = computed(() => {
   const r = results.value
   if (!r) return []
   const g = []
   const routes = (r.routes || []).map((x) => ({ kind: 'ROUTE', badge: x.number, badgeClass: routeClass(x), name: `${x.number}번 · ${x.type}`, sub: `${x.origin} → ${x.destination}`, data: x }))
-  const stops = (r.stops || []).map((x) => ({ kind: 'STOP', badge: '정류장', name: `${x.name} 정류장`, sub: `${x.stopNumber || ''}${x.direction ? ' · ' + x.direction : ''}`, data: x }))
+  // 정류장 아래 줄은 번호 대신 "어디 방면" (다음 정류장 이름, 서버가 채운다). 종점처럼 방면을 모르면 비운다
+  const stops = isNumberQuery.value ? [] : (r.stops || []).map((x) => ({ kind: 'STOP', badge: '정류장', name: `${x.name} 정류장`, sub: x.direction ? `${x.direction} 방면` : '', data: x }))
   const stations = (r.stations || []).map((x) => ({ kind: 'STATION', badge: '지하철', name: x.name, sub: x.line, data: x }))
   const places = (r.places || []).map((x) => ({ kind: 'PLACE', badge: '장소', name: x.name, sub: x.address, data: x }))
   if (places.length) g.push({ title: '장소', rows: places })
@@ -57,8 +65,16 @@ const groups = computed(() => {
   if (stations.length) g.push({ title: '지하철역', rows: stations })
   return g
 })
+/** 결과 종류 탭 — '' = 전체. 고른 종류가 새 결과에 없으면 전체로 보여 준다 */
+const tab = ref('')
+const shownGroups = computed(() => {
+  const g = groups.value.filter((x) => x.title === tab.value)
+  return g.length ? g : groups.value
+})
+/** 최근 기록에는 노선 객체가 없고 이름이 "1004번 · 직행좌석" 꼴이라, 뒤의 유형 글자로 배지 색을 정한다 (검색 결과와 같은 기준) */
+const recentBadgeClass = (r) => (r.targetType === 'ROUTE' ? routeClass({ type: String(r.name || '').split('·')[1] }) : '')
 const recentRows = computed(() =>
-  search.recent.map((r) => ({ kind: r.targetType, badge: r.targetType === 'ROUTE' ? r.name.split('번')[0] : { STOP: '정류장', STATION: '지하철', PLACE: '장소' }[r.targetType] || '검색', badgeClass: r.targetType === 'ROUTE' ? 'blue' : '', name: r.name, sub: r.sub || '', data: r, recent: true })),
+  search.recent.map((r) => ({ kind: r.targetType, badge: r.targetType === 'ROUTE' ? r.name.split('번')[0] : { STOP: '정류장', STATION: '지하철', PLACE: '장소' }[r.targetType] || '검색', badgeClass: recentBadgeClass(r), name: r.name, sub: r.sub || '', data: r, recent: true })),
 )
 
 /** 정류장 행의 익명 게시판 아이콘 — 이 아이콘을 눌렀을 때만 메신저로 간다 (행 자체는 기존대로 정류장 상세) */
@@ -129,7 +145,8 @@ onMounted(() => {
     <div class="top">
       <div class="box">
         <Icon name="search" color="#4472B8" />
-        <input ref="inputEl" v-model="q" type="search" placeholder="장소, 버스 정류장, 노선 번호 검색" autocomplete="off" @keydown.enter="groups[0] && open(groups[0].rows[0])" />
+        <!-- v-model 은 한글 조합이 끝나야 값이 바뀌어 마지막 글자가 검색에서 빠진다 → input 이벤트로 바로 받는다 -->
+        <input ref="inputEl" :value="q" type="search" @input="q = $event.target.value" placeholder="장소, 버스 정류장, 노선 번호 검색" autocomplete="off" @keydown.enter="shownGroups[0] && open(shownGroups[0].rows[0])" />
         <button v-if="q" type="button" class="x" aria-label="검색어 지우기" @click="clear"><Icon name="x" /></button>
       </div>
       <button type="button" class="dirbtn" title="길찾기" @click="router.push('/directions')"><Icon name="route" color="#fff" /><span>길찾기</span></button>
@@ -150,7 +167,12 @@ onMounted(() => {
       <template v-if="q.trim()">
         <div v-if="searching && !groups.length" class="empty">검색 중…</div>
         <div v-else-if="!groups.length" class="empty">'{{ q.trim() }}' 검색 결과가 없어요</div>
-        <section v-for="g in groups" :key="g.title" class="sec">
+        <!-- 종류별로 따로 보기: 장소가 많아도 버스·정류장을 스크롤 없이 찾게 -->
+        <div v-if="groups.length > 1" class="tabs" role="tablist" aria-label="검색 결과 종류">
+          <button type="button" class="tab" role="tab" :aria-selected="shownGroups.length > 1" @click="tab = ''">전체</button>
+          <button v-for="g in groups" :key="g.title" type="button" class="tab" role="tab" :aria-selected="shownGroups.length === 1 && shownGroups[0].title === g.title" @click="tab = g.title">{{ g.title }} <small>{{ g.rows.length }}</small></button>
+        </div>
+        <section v-for="g in shownGroups" :key="g.title" class="sec">
           <h3>{{ g.title }} <small>{{ g.rows.length }}</small></h3>
           <SearchRow v-for="(r, i) in g.rows" :key="i" :badge="r.badge" :badge-class="r.badgeClass || ''" :name="r.name" :sub="r.sub" :chat="r.kind === 'STOP'" @click="open(r)" @chat="openChat(r)" />
         </section>
@@ -158,13 +180,6 @@ onMounted(() => {
 
       <!-- 입력 전 -->
       <template v-else>
-        <div class="quick">
-          <button type="button" @click="router.push('/routines')"><Icon name="clock" /><span>내 루틴</span></button>
-          <button type="button" @click="router.push('/schedules')"><Icon name="routeMap" /><span>스케줄러</span></button>
-          <button type="button" @click="router.push('/favorites')"><Icon name="star" /><span>즐겨찾기</span></button>
-        </div>
-
-
         <section class="sec">
           <h3 class="row" style="justify-content:space-between">최근 검색<button v-if="recentRows.length" type="button" class="clr" @click="search.clearRecent()">전체 삭제</button></h3>
           <div v-if="!recentRows.length" class="empty sm">최근 검색 기록이 없어요</div>
@@ -186,16 +201,18 @@ onMounted(() => {
 .dirbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 56px; height: 48px; border-radius: 10px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 700; }
 .dirbtn :deep(svg) { width: 18px; height: 18px; }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 24px; }
+.tabs { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 0 8px; background: #fff; }
+.tab { height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line); font-size: 13px; font-weight: 700; color: var(--body); }
+.tab small { font-weight: 700; color: var(--primary); }
+.tab[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tab[aria-selected="true"] small { color: #fff; }
 .sec { padding-top: 18px; }
 .sec h3 { font-size: 13px; font-weight: 800; color: var(--navy); margin: 0 0 4px; }
 .sec h3 small { color: var(--primary); font-weight: 700; margin-left: 4px; }
 .clr { font-size: 12px; color: var(--sub); font-weight: 500; }
 .empty { padding: 32px 0; text-align: center; font-size: 13px; color: var(--sub); }
-.empty.sm { padding: 10px 0; text-align: left; }
-.quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 16px; }
-.quick button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; border-radius: 10px; background: var(--surf); font-size: 13px; font-weight: 700; color: var(--navy); }
-.quick button:hover { background: var(--surf2); }
-.quick :deep(svg) { width: 18px; height: 18px; }
+/* 회색 바탕 안쪽 여백을 좌우에도 둬서 글자가 왼쪽에 붙지 않게 (전역 .empty 의 auto 여백도 끈다) */
+.empty.sm { margin: 0; padding: 12px 14px; text-align: left; }
 .placecard { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px solid var(--line2); display: flex; flex-direction: column; gap: 2px; }
 .placecard b { font-size: 16px; font-weight: 800; }
 .placecard .sub { font-size: 12px; color: var(--sub); }

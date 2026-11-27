@@ -10,7 +10,8 @@ const props = defineProps({
   on: { type: Boolean, default: undefined }, // star(on)
 })
 const html = computed(() => {
-  if (props.name === 'star') return icon('star', !!props.on)
+  // star 만 첫 인자가 on(채움 여부) — 색·크기는 그 뒤로 넘긴다
+  if (props.name === 'star') return icon('star', !!props.on, props.color, props.size)
   const args = []
   if (props.color !== undefined) args.push(props.color)
   if (props.size !== undefined) {

@@ -90,7 +90,7 @@ onBeforeUnmount(() => clearInterval(timer))
           </div>
           <span v-if="n.bus" class="row" style="gap:8px;font-size:12px;color:var(--sub)">
             <RouteBadge :route="n.bus" badge-style="font-size:11px;padding:2px 7px" />
-            <span>{{ etaText(n.bus.arrivalSec) }} · {{ n.bus.remainSeat != null ? `현재 ${n.bus.remainSeat}/${n.bus.capacity || 45}석 → 예측 ${n.bus.predictedSeat ?? '-'}석` : '혼잡도 ' + (n.bus.congestion || '보통') }}</span>
+            <span>{{ etaText(n.bus.arrivalSec) }} · {{ n.bus.remainSeat != null ? `현재 ${n.bus.remainSeat}석 → 예측 ${n.bus.predictedSeat ?? '-'}석` : '혼잡도 ' + (n.bus.congestion || '보통') }}</span>
           </span>
         </button>
         <EmptyNote v-if="!nearby.length" padding="22px" :size="13">주변 버스정류장 정보가 없어요</EmptyNote>

@@ -121,6 +121,24 @@ export const useChatStore = defineStore('chat', {
         return e?.response?.data?.message || '도움됐어요를 바꿀 수 없었어요'
       }
     },
+    /**
+     * 내가 쓴 글 지우기 — 서버가 글쓴이인지 확인한다. 되돌리기는 없다
+     * @returns {string} 빈 문자열이면 성공, 아니면 사용자에게 보여 줄 오류 문구
+     */
+    async removeMessage(id) {
+      try {
+        await chatApi.deleteMessage(id)
+        this.applyDeleted({ id })
+        return ''
+      } catch (e) {
+        return e?.response?.data?.message || '글을 지우지 못했어요'
+      }
+    },
+    /** 누군가 글을 지웠을 때 목록에서 뺀다 (/topic/chat/deleted, 내가 지운 경우도 같은 길로) */
+    applyDeleted(r) {
+      if (!r || r.id == null) return
+      this.messages = this.messages.filter((m) => String(m.id) !== String(r.id))
+    },
     /** 다른 사람이 누른 👍 수 반영 (/topic/chat/likes). liked 는 보는 사람마다 달라 건드리지 않는다 */
     applyLike(r) {
       if (!r || r.id == null) return

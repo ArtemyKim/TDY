@@ -45,6 +45,8 @@ public class SearchService {
         List<Route> routes = discovery.searchByNumber(k);
         if (routes.size() > LIMIT) routes = routes.subList(0, LIMIT);
         List<Stop> stops = stopService.searchByName(k, LIMIT);
+        // 검색 결과의 정류장 아래 줄에 "어디 방면"(다음 정류장 이름)을 보여 주려고 채운다 — LIMIT 개라 IN 쿼리 한 번
+        stopService.fillDirections(stops);
         if (lat != null && lng != null) {
             for (Stop s : stops) s.setDistanceM((int) Math.round(GeoUtil.distanceM(lat, lng, s.getLat(), s.getLng())));
             stops = stops.stream().sorted((a, b) -> Integer.compare(a.getDistanceM(), b.getDistanceM())).toList();

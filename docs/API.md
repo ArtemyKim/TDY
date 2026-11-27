@@ -20,7 +20,7 @@ v3 변경: 경로 탐색은 **카카오맵 REST API**(대중교통 + 도보), �
 | Method | Path | Body | 응답 |
 | --- | --- | --- | --- |
 | GET | `/auth/check-id?loginId=` | | `{ available: true }` 회원가입 "중복 확인" |
-| POST | `/auth/signup` | `{ loginId, password, email, nickname, agreeLocation }` | `201 { accessToken, user }` 가입 즉시 로그인 |
+| POST | `/auth/signup` | `{ loginId, password, email, agreeLocation }` | `201 { accessToken, user }` 가입 즉시 로그인. `nickname` 은 선택(최대 10자) — 회원가입 화면에서는 보내지 않고, 비면 **아이디를 닉네임으로** 넣는다 |
 | POST | `/auth/login` | `{ loginId, password }` | `{ accessToken, user }` 실패 `INVALID_CREDENTIALS` |
 | GET 🔒 | `/auth/me` | | `User` |
 | POST | `/auth/password-reset/request` | `{ loginId, email }` | `204` 메일 서버 없으면 서버 로그에 토큰 출력. 토큰 30분·1회용 |
@@ -39,7 +39,7 @@ User = { "id":1, "loginId":"kim", "nickname":"김탈때", "email":"k@x.com", "ro
 ## 2. 검색 (검색 화면·장소 선택)
 | Method | Path | Query | 응답 |
 | --- | --- | --- | --- |
-| GET | `/search` | `q`, `lat`,`lng`(거리순) | `{ routes:Route[], stops:Stop[], stations:Station[], places:Place[] }` 각 최대 20 |
+| GET | `/search` | `q`, `lat`,`lng`(거리순) | `{ routes:Route[], stops:Stop[], stations:Station[], places:Place[] }` 각 최대 20. `stops[].direction` 에 **방면**(그 정류장 다음 정류장 이름, 가장 많은 노선 기준 — 종점이면 null)을 채운다 |
 | GET | `/geocode/reverse` | `lat`,`lng` | `{ address, nearestStop: Stop\|null }` "지도에서 직접 찍기" 안내문. 카카오 REST 키·TMAP 키가 둘 다 없으면 address = "위도,경도" |
 | GET 🔒 | `/recent-searches` | | `RecentSearch[]` 최근 10건 (비회원은 localStorage) |
 | POST 🔒 | `/recent-searches` | `{ targetType:"ROUTE"\|"STOP"\|"STATION"\|"PLACE", targetId?, name, sub?, lat?, lng? }` | `201` |
@@ -59,16 +59,19 @@ typeGroup: 광역직행·광역좌석·광역급행·광역·공항·시외 → 
 | --- | --- | --- | --- |
 | GET | `/stops` | `lat`,`lng`,`radius`(기본 500, 최대 3000), `withDirection`(기본 false) | `Stop[]` 거리순, 최대 400개. 프론트는 화면 범위(줌)에 맞춰 radius 를 보내고, 줌 13 미만에서는 조회하지 않음. `withDirection=true` 면 정류장마다 `direction`(그 정류장을 지나는 노선들의 **다음 정류장** 중 가장 많이 나오는 이름)을 채워 준다 — 같은 이름 정류장(구로구청 6개 등)을 방면으로 구분하는 용도. 쿼리가 하나 더 들어가므로 지도 마커 조회에서는 쓰지 않는다 |
 | GET | `/stops/{stopId}` | `withDirection`(기본 false) | `Stop + { routes: Route[], subway: Station\|null }` 같은 이름 지하철역이 150m 안에 있으면 subway. `withDirection=true` 면 `direction`(다음 정류장 이름)도 채운다 — 메신저가 100m 밖에서 열어 본 정류장의 방향을 알려 줄 때 |
-| GET | `/stops/{stopId}/arrivals` | `type`=`ALL\|EXPRESS\|LOCAL` | `{ stopId, arrivals: Arrival[], updatedAt, stale }` **노선당 1건**(가장 빨리 오는 차). 접근 중인 차가 없는 노선도 `status:"NO_BUS"` 로 포함(맨 뒤). 도착 빠른 순 |
+| GET | `/stops/{stopId}/arrivals` | `type`=`ALL\|EXPRESS\|LOCAL` | `{ stopId, arrivals: Arrival[], updatedAt, stale }` **노선당 1건**(가장 빨리 오는 차). 접근 중인 차가 없는 노선도 `status:"NO_BUS"` 로 포함(맨 뒤). 도착 빠른 순. 도착 시간은 공공데이터 **도착정보 API** 값(정류장 1건 조회, 30초 기억)이고, 호출이 실패하면 모든 노선이 `status:"CALL_FAILED"` + `stale:true` |
 
 ```json
 Arrival = { "routeId","number","type","typeGroup","destination",
             "vehicleId", "stopsBefore":2, "whereStopName":"장릉입구", "arrivalSec":180, "arrivalAt",
-            "nextArrivalSec": 840 | null,                       // 다음 차 (배차 추정 또는 실시간 2번째 차)
+            "nextArrivalSec": 840 | null,                       // 다음 차 (도착정보 API 의 2번째 차, 없으면 null — 배차 간격으로 추정하지 않음)
             "remainSeat": 9 | null, "predictedSeat": 2 | null, "congestion":"여유"|"보통"|"혼잡"|null,
-            "capacity": 45, "warn": true,                       // warn: predictedSeat ≤ 3 → "만석 임박"
+            "warn": true,                                       // warn: predictedSeat ≤ 3 → "만석 임박"
             "alternatives": [ { "number":"G6005","arrivalSec":420,"predictedSeat":18 } ],   // warn 일 때 같은 목적지 대안 ≤2
-            "status": "ARRIVING" | "DEPOT" | "NO_BUS" }   // DEPOT: 이 정류장이 노선의 1~2번째(기점)라 앞차가 없음 = 차고지 출발 대기 / NO_BUS: 접근 중인 차 없음. 둘 다 arrivalSec·stopsBefore·vehicleId·좌석 = null
+            "status": "ARRIVING" | "DEPOT" | "NO_BUS" | "NO_INFO" | "CALL_FAILED",
+            "failReason": "QUOTA_EXCEEDED" | "KEY_NOT_REGISTERED" | "API_ERROR" | null }   // CALL_FAILED 일 때만 (한도 초과 / 미등록 키 / 그 밖의 오류)
+            // NO_INFO: 도착정보 API 응답에 이 노선이 없음 → "도착 정보 없음" / CALL_FAILED: 도착정보 API 호출 실패 → "호출 실패". 둘 다 다른 값으로 대신 계산하지 않는다
+            // DEPOT: 이 정류장이 노선의 1~2번째(기점)라 앞차가 없음 = 차고지 출발 대기 / NO_BUS: 접근 중인 차 없음. 둘 다 arrivalSec·stopsBefore·vehicleId·좌석 = null
 표시 규칙: "3분 후 도착 (2정거장 전 · 장릉입구)". arrivalSec<60 → "곧 도착". typeGroup LOCAL 은 좌석 대신 congestion.
 ```
 
@@ -89,20 +92,20 @@ Toilet = { "id", "name", "kind":"공공개방"|"민간개방"|"공중화장실"|
 | --- | --- | --- |
 | GET | `/routes?number=` | `Route[]` 정확 일치 우선 |
 | GET | `/routes/{routeId}` | `Route + { stops: RouteStop[], runningBuses: int }` |
-| GET | `/routes/{routeId}/buses` | `{ routeId, buses: Bus[], updatedAt, stale }` |
+| GET | `/routes/{routeId}/buses` | `{ routeId, buses: Bus[], updatedAt, stale }` — 조회 실패 시 60초 안의 마지막 값은 `stale:true` 로, 그보다 오래됐으면 `buses: []` + `stale:true` (호출 실패) |
 | GET | `/routes/{routeId}/path?fromStopId&toStopId` | `{ points:[{lat,lng}], fromStop?, toStop? }` 형상(route_paths, 서울만)이 없으면 정류장 직선. from/to 를 주면 그 구간만 잘라 주고 양 끝 정류장 정보 포함 |
 | GET | `/routes/{routeId}/incidents` | `IncidentImpact[]` 오늘 이 노선에 걸린 이례상황 |
 | GET | `/routes/candidates?fromStopId&toStopId` | `Route[]` 두 정류장을 모두 지나는 노선 (정류장 상세용) |
-| GET | `/routes/candidates/legs?fromStopId&toStopId` | `LegRoute[]` 승차→하차 정류장을 **순서대로** 지나는 노선, 순번 포함 — 루틴 등록의 "+ 노선 추가" (경로 구간에 사용자가 노선을 더 넣을 때) |
+| GET | `/routes/candidates/legs?fromStopId&toStopId` | `LegRoute[]` 승차→하차 정류장을 **순서대로** 지나는 노선, 순번 포함 — 예전 루틴 등록의 "+ 노선 추가" 용. **지금 화면에서는 쓰지 않는다**(노선 추가 기능을 없앴다, 엔드포인트는 남아 있음) |
 | GET | `/stream/routes/{routeId}` | SSE event `buses` = `/buses` 응답. 30초 |
 
 ```json
 RouteStop = { "stopId","seq","name","stopNumber","lat","lng","direction":"상행"|"하행"|"회차"|null, "distM" }
-Bus = { "vehicleId","plateNo","lat","lng","stopSeq","stopId","remainSeat","congestion","lowFloor","capacity" }   // capacity: 총 좌석 (경기 API 차종 plateType → 1 소형 15 / 2 중형 29 / 3 대형 45 / 4 2층 70, 모르면 45). 화면은 "현재 33/45석"   // plateNo: API 가 0/빈값이면 "차량 {vehId}" 로 대체
+Bus = { "vehicleId","plateNo","lat","lng","stopSeq","stopId","remainSeat","congestion","lowFloor","doubleDecker" }   // doubleDecker: 2층버스 여부 (경기 API 차종 plateType 4) — 좌석 예측 모델용. 총 좌석 수는 API 가 차량별로 주지 않아 내려주지 않고 화면에도 표시하지 않는다   // plateNo: API 가 0/빈값이면 "차량 {vehId}" 로 대체
 ```
 
 ## 5. 좌석 예측 (FR-05)
-| GET | `/predictions?routeId&vehicleId&targetStopId` | `{ vehicleId, currentSeat, predictedSeat, confidence, modelVersion, predictedAt }` |
+| GET | `/predictions?routeId&vehicleId&targetStopId` | `{ vehicleId, currentSeat, predictedSeat, confidence, modelVersion, predictedAt }` `tdy.ai.enabled=true` 면 좌석 예측 AI 서버(TDY_ai)를 HTTP 로 불러 계산한다(`modelVersion:"tdy-ai-http"`). AI 가 예측할 수 없으면(지원하지 않는 노선·수요 데이터 없음·좌석 정보 없음·AI 서버 장애) `predictedSeat` = null — `Arrival.predictedSeat` 도 같다 |
 | GET | `/predictions/hourly?routeId&stopId` | `{ hours:[{hour, avgSeat, level}] }` |
 | GET | `/predictions/about` | `{ modelVersion, trainedAt, factors:[...], accuracy:{mae} }` "예측은 어떻게 계산되나요" 화면 |
 
@@ -160,15 +163,15 @@ IncidentImpact = { "incidentId","kindLabel","title","startsAt","endsAt","routeId
 | --- | --- | --- | --- |
 | GET | `/routines` | | `Routine[]` |
 | POST | `/routines/candidates` | `{ from:Place, to:Place }` | `TransitResponse` (§7, 버스 시작 먼저) — 등록 화면 2단계. **카카오 호출은 여기서만** |
-| POST | `/routines/preview` | `RoutineInput` | `RoutinePreview` 등록 화면 "예상 알림" (저장 안 함, 시간표 기준) |
+| POST | `/routines/preview` | `RoutineInput` | `RoutinePreview` 등록 화면 "예상 알림" (저장 안 함, 시간표 기준 — 도착정보 API 를 부르지 않는다. 버스는 탑승 30분 전부터 도착정보로 다시 정해진다) |
 | POST | `/routines` | `RoutineInput` | `201 Routine` |
 | PUT | `/routines/{id}` | `RoutineInput` | `Routine` (장소를 바꾸면 프론트가 candidates 를 다시 받아 재선택). 탑승 시각·요일·알림 분·도보 보정·경로가 바뀌어 알림 시각이 달라지면 오늘의 발송 기록을 지워 알림이 다시 울린다 |
 | PATCH | `/routines/{id}/enabled` | `{ enabled }` | `Routine` |
 | PATCH | `/routines/{id}/show-on-map` | `{ showOnMap }` | `Routine` 지도 메인에 이 루틴 경로를 항상 표시 (루틴별 on/off, 전체 on/off 는 프론트가 루틴마다 호출) |
 | DELETE | `/routines/{id}` | | `204` |
 | GET | `/routines/{id}/status` | | `RoutineStatus` |
-| POST | `/routines/{id}/target` | `{ itineraryId, routeId? }` | `RoutineStatus` 오늘만 대상 경로(및 첫 버스 구간 노선) 변경 |
-| POST | `/routines/{id}/departed` | | `RoutineStatus` "출발했어요" |
+| POST | `/routines/{id}/target` | `{ itineraryId, routeId? }` | `RoutineStatus` 오늘만 대상 경로(및 첫 버스 구간 노선) 변경. **지금 화면에서는 쓰지 않는다**(위젯을 시안대로 바꾸며 칩을 뺐다) |
+| POST | `/routines/{id}/departed` | | `RoutineStatus` "출발했어요". **지금 화면에서는 쓰지 않는다**(위젯 단계는 출발·탑승 시각으로 바뀐다) |
 | POST | `/routines/{id}/boarding` | `{ result:"BOARDED"\|"MISSED"\|"SKIPPED", lat?, lng? }` | `{ result, alternative: Itinerary\|null }` MISSED + failoverTransit 면 현재 위치→도착 장소 대안 |
 
 ```json
@@ -179,7 +182,7 @@ RoutineInput = { "name":"출근", "from":Place, "to":Place,
   "boardTime":"09:00", "walkAdjustMin":0, "notifyMin":10, "days":["MON","TUE","WED","THU","FRI"],
   "widgetStartTime":"08:30", "departAlarm":true, "boardingCheck":true, "failoverTransit":true, "alightAlarm":true, "showOnMap":true, "enabled":true }
   itineraries[].itinerary 는 candidates 응답을 그대로 쓰되, 버스 구간 routes[] 에 /routes/candidates/legs 로 받은 LegRoute 를 더 넣을 수 있다 (사용자 수정)
-Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alarmTime":"08:40",
+Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alarmTime":"08:40" (시간표 기준 추정. 버스 루틴의 실제 알림 시각은 탑승 30분 전부터 도착정보로 정해진다),
   "departSentAt":"2026-11-16T08:40:00+09:00"|null (오늘 출발 알림을 보낸 시각 — 앱이 열려 있으면 이 값을 보고 푸시와 별개로 화면에서 울린다),
   "incidents": IncidentImpact[] (오늘 탑승 구간에 걸린 이례상황 — 목록 카드·드로어 표시),
   "itineraries":[ RoutineItinerary ] }
@@ -192,9 +195,13 @@ RoutineStatus = { "routine":Routine, "today":"2026-11-03",
   "targetItineraryId", "targetRouteId", "targetOverridden":false,
   "candidates":[ { "itineraryId","firstMode","summary", "busArrivalAt","departBy", "isTarget","recommended","reason",
                    "routes":[ { "routeId","number","typeGroup","arrival":Arrival|null,"busArrivalAt","isTarget","recommended","reason" } ] } ],
-  "alarmAt","departBy","busArrivalAt", "incidents": IncidentImpact[], "updatedAt","stale" }
+  "alarmAt","departBy","busArrivalAt", "incidents": IncidentImpact[], "updatedAt","stale",
+  "arrivalInfo":"REALTIME"|"ESTIMATE"|"NO_INFO"|"CALL_FAILED"|"TIMETABLE" }
+  // arrivalInfo — REALTIME: 도착정보 API 로 탈 버스를 정함 / ESTIMATE: 실시간 구간 전 — 시간표(첫차 + 배차 간격) 추정 시각. 이 상태에서는 푸시를 보내지 않는다
+  //   NO_INFO(버스 도착 정보 없음) · CALL_FAILED(도착정보 API 호출 실패): 실시간 구간 안에서만. busArrivalAt = null, alarmAt·departBy 는 희망 탑승 시각 기준 (= boardTime − 도보 − notifyMin). 시간표로 대신하지 않는다
+  //   TIMETABLE: 지하철로 시작하는 경로
 알람 규칙 A′(확정): 선택 경로마다 —
-  첫 구간 BUS  : 그 구간에서 고른 노선들 각각 "희망 탑승 시각 이전 마지막 버스"(시간표 추정, 30분 전부터 실시간 보정) 중 가장 늦게 오는 것 = 그 경로의 대상 버스
+  첫 구간 BUS  : 그 구간에서 고른 노선들 각각 "희망 탑승 시각 이전 마지막 버스"(탑승 30분 전까지는 시간표 추정, 30분 전부터 도착정보 API 로 찾음 — 4번째 차까지. 도보+알림 분이 길면 그만큼 더 일찍 시작) 중 가장 늦게 오는 것 = 그 경로의 대상 버스
   첫 구간 SUBWAY: SubwayTimetable (임시 HeadwaySubwayTimetable: 희망 시각 − tdy.subway.headway-min). 실시간·좌석 없음. 구현체 교체 가능
   경로 출발 시각 departBy = 대상 도착 − (walkToFirstMin + walkAdjustMin)
   루틴 대상 = departBy 가 가장 늦은 경로. alarmAt = departBy − notifyMin. 사용자가 /target 으로 바꾸면 오늘만 그 경로(및 노선).
@@ -257,9 +264,10 @@ FavPlace = { "id","name","address","lat","lng" }
 - `GET /chat/templates` → `{ kinds: KindOption[], templates: ChatTemplate[] }` 글쓰기 선택지 — 직접 쓸 때 고르는 **종류**와 **원탭 문구**. 둘 다 서버가 소유한다(유효시간을 서버가 정하므로 프론트가 하드코딩하지 않는다). `kinds` 의 첫 번째가 기본값(`FREE`)
 - `POST /chat/messages/{id}/like` 🔒 → `ChatLikeResult` 👍 도움됐어요. 한 계정이 한 글에 한 번, 내 글·유효시간이 지난 제보는 `CHAT_LIKE_NOT_ALLOWED`
 - `DELETE /chat/messages/{id}/like` 🔒 → `ChatLikeResult` 👍 취소 (화면에서 한 번 더 누르면). 누른 적이 없어도 200(현재 수를 그대로), **유효시간이 지난 글도 취소는 된다** — 막으면 잘못 누른 채로 갇힌다
+- `DELETE /chat/messages/{id}` 🔒 → `{ id, deleted:true }` **내가 쓴 글 지우기**. 글쓴이 본인만(남의 글은 `FORBIDDEN`), 되돌리기는 없다. 그 글에 달린 👍 도 함께 지운다(지운 글로 광고 제거권이 계속 쌓이지 않게). 주간 요약의 "제보 n건" 은 이미 센 값이라 줄이지 않는다
 - `GET /chat/me` 🔒 → `ChatMe` 내 참여 상태. **신뢰도 점수는 내려주지 않는다**(사용자에게 숫자를 보이지 않는 규칙) — 구간과 제한·광고 제거권만
 - 화면의 필터 칩은 **내 위치 100m 안의 정류장** — 기존 `GET /stops?lat&lng&radius=100` 을 그대로 쓰고, 글 수는 `stops/active` 와 맞춘다
-- WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`(둘 다 `mine:false`), `/topic/chat/likes`(👍 수 변화 `{ id, likeCount, liked:false }`); 전송 🔒 `/app/chat` `{ stopId, content, kind, lat, lng }` — `kind` 는 직접 쓸 때 고른 종류(없으면 `FREE`)
+- WebSocket STOMP `/ws`: 구독 `/topic/chat/stop/{stopId}`, `/topic/chat/all`(둘 다 `mine:false`), `/topic/chat/likes`(👍 수 변화 `{ id, likeCount, liked:false }`), `/topic/chat/deleted`(글쓴이가 지운 글 `{ id }` — 보고 있던 사람 화면에서도 사라진다); 전송 🔒 `/app/chat` `{ stopId, content, kind, lat, lng }` — `kind` 는 직접 쓸 때 고른 종류(없으면 `FREE`)
 - 보낸 사람에게는 같은 글을 `/user/queue/chat` 으로 한 번 더 보낸다(`mine:true`). 브로드캐스트에는 작성자를 알 수 있는 값이 없으므로(익명, `userId` 비공개) 화면은 이 사본으로 "내 글"을 판단한다 — 닉네임·내용 비교 같은 추측을 쓰지 않는다
 - 규칙: 사용자 위치와 정류장 거리 ≤ **100m** 아니면 `CHAT_TOO_FAR`(전송 시점에 서버가 다시 계산, 좌표가 없으면 거부). 닉네임은 **(사용자, 정류장, 날짜)마다 랜덤 생성**(예: "파란우산")되어 같은 날 같은 정류장에서는 유지. 24시간 지난 글은 숨김(배치 삭제).
 - 입력 제한: 최대 **200자**(`tdy.chat.max-length`, 넘으면 `VALIDATION_ERROR`), 제어문자 제거 + `<` `>` 전각 변환. 도배 방지 — 연속 전송 최소 3초·분당 10건(사용자 단위), **같은 정류장에 같은 내용 60초**(사용자·정류장 단위 — 원탭 문구가 고정이라 옆 정류장에서는 막지 않는다) (`tdy.chat.min-interval-seconds` / `max-per-minute` / `same-content-seconds`), 걸리면 `CHAT_TOO_FAST`
@@ -335,7 +343,7 @@ Feature = { "id":"scheduler", "title":"스케줄러", "description":"...", "stat
 // id: routine | seat-prediction | incident | scheduler | messenger. status = "현재 상태" 문구, 없으면 null
 // howTo = 이용 방법 단계 문자열 배열 (있는 기능만, 현재 messenger)
 AssistantArrival = { "stopId", "stopName", "arrival": Arrival, "updatedAt", "stale" }
-// arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
+// arrival 은 §3 Arrival 그대로 (nextArrivalSec = 다음 차). status NO_BUS/DEPOT/NO_INFO/CALL_FAILED 이면 도착 시간·좌석 null. alternatives 는 항상 빈 배열
 // 챗봇 검색은 DB 전용 GET /stops?q= · /routes?number= 를 쓰고, 고른 뒤 /stops/{id}(노선 목록) · /routes/{id}(정류장 목록) 을 쓴다
 // 챗봇 이례상황은 기존 §8 GET /incidents?active=true · /routes/{id}/incidents 를 쓴다 (DB, 외부 호출 없음. 장소 거르기는 프론트에서)
 // 챗봇 경로 찾기: 출발·도착을 한 번에 입력. 장소는 쪽마다 GET /stations?q= · /stops?q= (DB) 먼저, 둘 다 없을 때만 /search (TMAP POI, 쪽마다 1회). 경로는 출발·도착이 다 정해지면 POST /transit/routes 1회 (길찾기 화면과 같은 함수)

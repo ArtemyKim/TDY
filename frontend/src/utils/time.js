@@ -101,6 +101,15 @@ export function agoFrom(nowMs, iso) {
   return `${Math.floor(sec / 3600)}시간 전`
 }
 
+/** 소요 시간(분) → "45분" / "2시간 19분" — 60분이 넘으면 시간과 분으로 끊어 읽기 쉽게 */
+export function minText(min) {
+  const m = Math.max(0, Math.round(Number(min) || 0))
+  if (m < 60) return `${m}분`
+  const h = Math.floor(m / 60)
+  const rest = m % 60
+  return rest ? `${h}시간 ${rest}분` : `${h}시간`
+}
+
 /** 오늘 날짜 → "2026-10-20" (로컬 기준) */
 export function todayISO(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

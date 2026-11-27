@@ -4,7 +4,8 @@
 export function routeClass(r) {
   if (!r) return 'blue'
   const type = String(r.type || '')
-  if (r.typeGroup === 'EXPRESS' || r.isExpress) return 'red'
+  // typeGroup 이 없고 type 글자만 있는 경우(최근 검색 기록 등)도 광역으로 본다 — Route.java 의 EXPRESS 판정과 같은 낱말
+  if (r.typeGroup === 'EXPRESS' || r.isExpress || /광역|공항|시외|직행/.test(type)) return 'red'
   if (/순환|따복/.test(type)) return 'yellow'
   if (/간선|심야/.test(type)) return 'blue'
   if (/지선|일반|마을|농어촌/.test(type)) return 'green'
@@ -69,6 +70,20 @@ export function whereText(a) {
 /** Arrival 에 실제 접근 중인 버스가 있는지 (status NO_BUS 또는 arrivalSec 없음 → false) */
 export function isArriving(a) {
   return !!a && a.status !== 'NO_BUS' && a.status !== 'DEPOT' && a.arrivalSec !== null && a.arrivalSec !== undefined
+}
+/** 접근 중인 버스가 없을 때의 짧은 문구 — 도착정보 API 호출이 실패한 것(CALL_FAILED)은 따로 알린다 */
+export function noArrivalText(a) {
+  return a?.status === 'CALL_FAILED' ? '호출 실패' : '도착 정보 없음'
+}
+/** 접근 중인 버스가 없는 이유 한 줄 (status · failReason 별) */
+export function noArrivalDetail(a) {
+  if (a?.status === 'DEPOT') return '차고지 출발 대기 · 이 정류장이 기점이에요'
+  if (a?.status === 'CALL_FAILED') {
+    const why = { QUOTA_EXCEEDED: '오늘 호출 한도를 넘었어요', KEY_NOT_REGISTERED: '등록되지 않은 인증키예요' }[a.failReason] || '공공데이터 서버가 응답하지 않아요'
+    return `도착 정보 호출 실패 · ${why}`
+  }
+  if (a?.status === 'NO_INFO') return '도착 정보 없음 · 공공데이터 응답에 이 노선이 없어요'
+  return '접근 중인 버스 없음 · 운행 전이거나 종료됐을 수 있어요'
 }
 /** Arrival[] 중 접근 중인 버스만 (NO_BUS 행 제외) */
 export function arrivingOnly(list = []) {

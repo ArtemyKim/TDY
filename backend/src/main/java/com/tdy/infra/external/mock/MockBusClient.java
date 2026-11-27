@@ -25,7 +25,8 @@ import com.tdy.infra.external.BusClient;
  */
 public class MockBusClient implements BusClient {
 
-    private static final int SEC_PER_STOP = 90;
+    /** 가상 차량이 정류장 하나를 지나는 시간(초). MockArrivalClient 가 같은 값으로 도착 예정을 만든다 */
+    public static final int SEC_PER_STOP = 90;
     private static final int VEHICLES_PER_ROUTE = 3;
 
     private final RouteMapper routeMapper;
@@ -74,7 +75,7 @@ public class MockBusClient implements BusClient {
 
             String plate = (route.getRegion().equals("GG") ? "경기70아" : "서울74사") + String.format("%04d", (seed % 900) + 100 + v * 11);
             out.add(new Bus(plate, plate, round6(lat), round6(lng), cur.getSeq(), cur.getStopId(),
-                    seat, Bus.congestionOf(seat), v == 2, Bus.DEFAULT_CAPACITY));
+                    seat, Bus.congestionOf(seat), v == 2, false));
         }
         return out;
     }

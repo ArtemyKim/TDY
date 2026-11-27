@@ -245,8 +245,9 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
             <span class="col when"><b class="num">{{ s.time }}</b><span>출발</span></span>
             <span class="col" style="flex:1;min-width:0;gap:3px">
               <span class="ellipsis" style="font-size:15px;font-weight:700">{{ s.title || s.to?.name }}</span>
-              <span class="row ellipsis" style="gap:5px;font-size:12px;color:var(--sub)">
-                <span class="ellipsis" style="max-width:45%">{{ s.from?.name || '출발지 없음' }}</span><span style="color:var(--chk-border)">→</span><span class="ellipsis" style="max-width:45%">{{ s.to?.name }}</span>
+              <!-- 장소를 하나도 안 고른 일정(이름만 저장)은 출발→도착 줄을 그리지 않는다 -->
+              <span v-if="s.from || s.to" class="row ellipsis" style="gap:5px;font-size:12px;color:var(--sub)">
+                <span class="ellipsis" style="max-width:45%">{{ s.from?.name || '출발지 없음' }}</span><span style="color:var(--chk-border)">→</span><span class="ellipsis" style="max-width:45%">{{ s.to?.name || '도착지 없음' }}</span>
               </span>
               <span v-if="s.itinerary" class="row" style="gap:3px;height:6px;width:100%"><span v-for="(g, i) in segs(s.itinerary)" :key="i" :style="`flex-grow:${g.grow};height:100%;border-radius:3px;background:${g.color}`"></span></span>
               <span style="font-size:11px;color:var(--cap)">{{ summary(s.itinerary) }}{{ s.src === 'google' ? ' · Google 캘린더' : s.src === 'kakao' ? ' · 톡캘린더' : '' }}</span>
@@ -265,13 +266,12 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
             <span class="col when"><b class="num">{{ nextOne.time }}</b><span>출발</span></span>
             <span class="col" style="flex:1;min-width:0;gap:3px">
               <span class="ellipsis" style="font-size:15px;font-weight:700">{{ nextOne.title || nextOne.to?.name }}</span>
-              <span style="font-size:12px;color:var(--sub)" class="ellipsis">{{ nextOne.from?.name || '출발지 없음' }} → {{ nextOne.to?.name }}</span>
+              <span v-if="nextOne.from || nextOne.to" style="font-size:12px;color:var(--sub)" class="ellipsis">{{ nextOne.from?.name || '출발지 없음' }} → {{ nextOne.to?.name || '도착지 없음' }}</span>
             </span>
             <Icon name="chev" />
           </button>
         </div>
       </template>
-      <div style="margin:18px 16px 0;font-size:12px;color:var(--cap);text-align:center">시연용 · 일정은 이 브라우저에만 저장돼요</div>
     </div>
 
     <!-- 추가 -->

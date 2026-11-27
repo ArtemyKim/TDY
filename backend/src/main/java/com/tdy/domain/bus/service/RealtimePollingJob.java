@@ -74,12 +74,14 @@ public class RealtimePollingJob {
             sseHub.publish(routeId, new RouteBusesResponse(routeId, buses, TimeUtil.iso(state.updatedAt()), false));
             return state;
         } catch (Exception e) {
-            // NFR-02: 오류는 로그로 남기고 마지막 정상값을 stale 로 유지
+            // NFR-02: 오류는 로그로 남기고 마지막 정상값을 stale 로 유지. 60초가 넘은 값은 캐시가 버리므로 빈 목록(stale)을 보낸다
             log.warn("실시간 버스 조회 실패 routeId={} ({}): {}", routeId, route.getNumber(), e.toString());
             cache.markStale(routeId);
-            cache.get(routeId).ifPresent(s ->
-                sseHub.publish(routeId, new RouteBusesResponse(routeId, s.buses(), TimeUtil.iso(s.updatedAt()), true)));
-            return cache.get(routeId).orElse(null);
+            RouteState s = cache.get(routeId).orElse(null);
+            sseHub.publish(routeId, s != null
+                    ? new RouteBusesResponse(routeId, s.buses(), TimeUtil.iso(s.updatedAt()), true)
+                    : new RouteBusesResponse(routeId, List.of(), TimeUtil.iso(TimeUtil.now()), true));
+            return s;
         }
     }
 

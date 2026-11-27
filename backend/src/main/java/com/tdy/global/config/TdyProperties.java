@@ -21,6 +21,7 @@ public class TdyProperties {
     private Incident incident = new Incident();
     private Transit transit = new Transit();
     private Subway subway = new Subway();
+    private Ai ai = new Ai();
 
     /** MOCK 모드 여부: 경기도/서울 버스 키가 둘 다 비어 있으면 true */
     public boolean isMockMode() {
@@ -53,6 +54,8 @@ public class TdyProperties {
     public void setTransit(Transit transit) { this.transit = transit; }
     public Subway getSubway() { return subway; }
     public void setSubway(Subway subway) { this.subway = subway; }
+    public Ai getAi() { return ai; }
+    public void setAi(Ai ai) { this.ai = ai; }
 
     public static class Jwt {
         private String secret;
@@ -127,6 +130,22 @@ public class TdyProperties {
         public String getSubject() { return subject; }
         public void setSubject(String subject) { this.subject = subject; }
         public boolean hasKeys() { return !isBlank(vapidPublic) && !isBlank(vapidPrivate); }
+    }
+
+    /** 좌석 예측 AI 서버(TDY_ai, FastAPI) 연결 설정 — HttpSeatPredictor */
+    public static class Ai {
+        private boolean enabled = false;
+        private String baseUrl = "http://localhost:8000";
+        private int timeoutMs = 2000;
+        private int retrySeconds = 30;
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public int getRetrySeconds() { return retrySeconds; }
+        public void setRetrySeconds(int retrySeconds) { this.retrySeconds = retrySeconds; }
     }
 
     public static class Realtime {

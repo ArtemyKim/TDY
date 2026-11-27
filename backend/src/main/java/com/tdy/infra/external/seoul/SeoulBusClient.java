@@ -6,15 +6,18 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tdy.domain.bus.dto.Bus;
+import com.tdy.domain.bus.dto.StopArrival;
 import com.tdy.domain.route.dto.PathPoint;
 import com.tdy.domain.route.dto.Route;
 import com.tdy.domain.route.dto.RouteStop;
 import com.tdy.domain.stop.dto.Stop;
 import com.tdy.global.config.TdyProperties;
+import com.tdy.infra.external.ArrivalApiException;
 import com.tdy.infra.external.gyeonggi.GyeonggiClean;
 
 /**
@@ -59,9 +62,76 @@ public class SeoulBusClient {
             if (seat != null && seat < 0) seat = null;
             String congestion = n.hasNonNull("congetion") ? congestionText(n.path("congetion").asInt()) : Bus.congestionOf(seat);
             boolean low = "1".equals(n.path("busType").asText(""));
-            out.add(new Bus(vehId, plate, lat, lng, seq, stopId, seat, congestion, low, Bus.DEFAULT_CAPACITY));
+            out.add(new Bus(vehId, plate, lat, lng, seq, stopId, seat, congestion, low, false));
         }
         return out;
+    }
+
+    /**
+     * 정류장에 서는 모든 노선의 도착 예정 (stationinfo/getStationByUid?arsId=정류소번호 5자리). 호출 1건으로 노선마다 앞의 2대까지 온다.
+     * 공공데이터포털 "정류소정보조회 서비스" 활용신청이 필요하다. 실패하면 ArrivalApiException.
+     */
+    public List<StopArrival> fetchStationArrivals(String arsId) {
+        return fetchArrivals(BASE + "/stationinfo/getStationByUid?serviceKey=" + key + "&arsId=" + arsId + "&resultType=json");
+    }
+
+    private List<StopArrival> fetchArrivals(String url) {
+        String body;
+        try {
+            body = rest.get().uri(url).retrieve().body(String.class);
+        } catch (RestClientResponseException e) {
+            String err = e.getResponseBodyAsString();
+            throw new ArrivalApiException(ArrivalApiException.reasonOf(e.getStatusCode().value(), err),
+                    "서울 도착정보 API HTTP " + e.getStatusCode().value(), e);
+        } catch (Exception e) {
+            throw new ArrivalApiException(ArrivalApiException.Reason.API_ERROR, "서울 도착정보 API 호출 실패", e);
+        }
+        try {
+            return parseArrivals(om.readTree(body));
+        } catch (ArrivalApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ArrivalApiException(ArrivalApiException.Reason.API_ERROR, "서울 도착정보 API 응답 파싱 실패", e);
+        }
+    }
+
+    /**
+     * getStationByUid · getArrInfoByRouteAll 응답 → 정류장·노선별 도착 예정 (두 응답의 항목 이름이 같다).
+     * headerCd 0 = 정상, 4 = 결과 없음(빈 목록), 그 밖은 오류.
+     * traTime1/2 는 문서에 "(분)" 으로 적혀 있지만 실제 값은 초다 (arrmsg "3분6초후" ↔ 186).
+     * 좌석: 문서의 재차 구분·인원(rerdieDiv/rerideNum)이 실제 응답과 달라 잔여 좌석으로 쓰지 않는다 → remainSeat 는 항상 null.
+     */
+    public static List<StopArrival> parseArrivals(JsonNode root) {
+        String code = root.path("msgHeader").path("headerCd").asText("");
+        if ("4".equals(code)) return List.of();
+        if (!"0".equals(code)) {
+            throw new ArrivalApiException(ArrivalApiException.reasonOf(200, root.toString()),
+                    "서울 도착정보 API 오류 headerCd=" + code + " " + root.path("msgHeader").path("headerMsg").asText(""), null);
+        }
+        List<StopArrival> out = new ArrayList<>();
+        for (JsonNode n : iterable(root.path("msgBody").path("itemList"))) {
+            Integer staOrd = n.path("staOrd").asText("").isBlank() ? null : n.path("staOrd").asInt();
+            List<StopArrival.Vehicle> vehicles = new ArrayList<>();
+            for (String i : List.of("1", "2")) {
+                StopArrival.Vehicle v = arrivalVehicle(n, i, staOrd);
+                if (v != null) vehicles.add(v);
+            }
+            out.add(new StopArrival(n.path("stId").asText(null), n.path("busRouteId").asText(null), staOrd, vehicles));
+        }
+        return out;
+    }
+
+    /** i 번째(1|2) 도착 예정 차량. 차량 ID 가 0 이면 그 차는 없는 것(출발대기·운행종료) → null */
+    private static StopArrival.Vehicle arrivalVehicle(JsonNode n, String i, Integer staOrd) {
+        String vehId = GyeonggiClean.clean(n.path("vehId" + i).asText(null));
+        if (vehId == null || n.path("traTime" + i).asText("").isBlank()) return null;
+        String plate = GyeonggiClean.clean(n.path("plainNo" + i).asText(null));
+        int sectOrd = n.path("sectOrd" + i).asInt(0);
+        Integer stopsBefore = staOrd != null && sectOrd > 0 ? Math.max(0, staOrd - sectOrd) : null;
+        String name = n.path("stationNm" + i).asText("").trim();
+        return new StopArrival.Vehicle(vehId, plate, n.path("traTime" + i).asInt(), stopsBefore,
+                name.isEmpty() || "null".equals(name) ? null : name, null,
+                congestionText(n.path("congestion" + i).asInt(0)), "1".equals(n.path("busType" + i).asText("")), false);
     }
 
     /** 노선번호로 노선 목록 (getBusRouteList?strSrch=) */

@@ -205,6 +205,24 @@ public class ChatService {
         return new ChatLikeResult(messageId, count, false);
     }
 
+    /**
+     * 내가 쓴 글 지우기 (API.md §12) — 글쓴이 본인만. 잘못 올린 제보를 거두는 용도라 되돌리기는 없다.
+     * 그 글에 달린 👍 도 함께 지운다 (지운 글로 광고 제거권이 계속 쌓이지 않게).
+     * 주간 요약의 "제보 n건" 은 이미 센 값이라 줄이지 않는다.
+     */
+    @Transactional
+    public void delete(long userId, long messageId) {
+        ChatMessage m = chatMapper.findById(messageId);
+        if (m == null) throw new BusinessException(ErrorCode.NOT_FOUND, "글을 찾을 수 없어요.");
+        if (m.getUserId() == null || m.getUserId() != userId) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "내가 쓴 글만 지울 수 있어요.");
+        }
+        if (chatMapper.deleteMine(messageId, userId) == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "글을 찾을 수 없어요.");
+        }
+        chatMapper.deleteLikesOf(messageId);
+    }
+
     /** 유효시간이 지난 글인가 (화면은 흐리게 + "지난 정보", 👍 은 받지 않는다) */
     public static boolean isStale(ChatMessage m, ChatKind kind) {
         if (m.getCreatedAt() == null) return false;

@@ -18,8 +18,9 @@ export function useStomp() {
    * @param {(msg:object)=>void} onMine 내가 보낸 글의 mine=true 사본 (/user/queue/chat) — 작성자에게만 온다
    * @param {()=>void} onReconnect 끊겼다 다시 붙었을 때 (첫 연결에는 부르지 않는다). 끊긴 동안 놓친 글을 다시 받아오라는 신호
    * @param {(like:object)=>void} onLike 누군가 👍 을 눌러 수가 바뀌었을 때 (/topic/chat/likes) — { id, likeCount }
+   * @param {(del:object)=>void} onDeleted 글쓴이가 자기 글을 지웠을 때 (/topic/chat/deleted) — { id }
    */
-  function connect(destination, onMessage, token, onError, onMine, onReconnect, onLike) {
+  function connect(destination, onMessage, token, onError, onMine, onReconnect, onLike, onDeleted) {
     disconnect()
     let connects = 0
     try {
@@ -49,6 +50,14 @@ export function useStomp() {
             client.subscribe('/topic/chat/likes', (frame) => {
               try {
                 onLike(JSON.parse(frame.body))
+              } catch (e) { /* ignore */ }
+            })
+          }
+          // 글쓴이가 지운 글 — 모두의 화면에서 같이 사라지게
+          if (onDeleted) {
+            client.subscribe('/topic/chat/deleted', (frame) => {
+              try {
+                onDeleted(JSON.parse(frame.body))
               } catch (e) { /* ignore */ }
             })
           }

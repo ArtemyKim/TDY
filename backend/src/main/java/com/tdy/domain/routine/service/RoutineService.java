@@ -214,7 +214,7 @@ public class RoutineService {
         return row;
     }
 
-    /** itineraries(스냅샷 JSON → 객체) 와 alarmTime(시간표 기준) 채우기 */
+    /** itineraries(스냅샷 JSON → 객체) 와 alarmTime(시간표 기준 — 탑승 30분 전부터는 도착정보로 다시 정해진다) 채우기 */
     public void decorate(Routine r) {
         loadItineraries(r);
         RoutineTarget t = resolver.resolve(r, null, null, false);
@@ -245,7 +245,7 @@ public class RoutineService {
 
     // ---------- 미리보기 ----------
 
-    /** 등록 화면 "예상 알림": 시간표 기준 (실시간 보정 없음). 저장하지 않는다 */
+    /** 등록 화면 "예상 알림": 시간표 기준 (도착정보 API 를 부르지 않는다). 저장하지 않는다 */
     public RoutinePreview preview(RoutineInput in) {
         validate(in);
         Routine r = new Routine();
@@ -297,12 +297,16 @@ public class RoutineService {
         String phase = phaseOf(r, t, d, now);
         List<RoutineCandidate> candidates = t == null ? List.of() : candidatesOf(t);
         List<IncidentImpact> incidents = incidentsOf(r);
+        // 실시간 구간에서 버스 도착을 못 얻었으면(NO_INFO · CALL_FAILED) busArrivalAt 을 비운다.
+        // 그때의 알림·출발 시각은 희망 탑승 시각 기준이다 (그 시각에 "버스 도착 정보 없음" 으로 알린다)
+        String info = t != null ? t.arrivalInfo() : null;
+        boolean arrivalKnown = t != null && !"NO_INFO".equals(info) && !"CALL_FAILED".equals(info);
         return new RoutineStatus(r, today.toString(), phase,
                 t != null ? t.targetItineraryId() : null, t != null ? t.targetRouteId() : null, t != null && t.overridden(), candidates,
                 t != null ? TimeUtil.iso(t.alarmAt()) : null,
                 t != null ? TimeUtil.iso(t.departBy()) : null,
-                t != null ? TimeUtil.iso(t.targetArrival()) : null,
-                incidents, TimeUtil.iso(t != null ? t.updatedAt() : now), t != null && t.stale());
+                arrivalKnown ? TimeUtil.iso(t.targetArrival()) : null,
+                incidents, TimeUtil.iso(t != null ? t.updatedAt() : now), t != null && t.stale(), info);
     }
 
     /**
@@ -334,18 +338,20 @@ public class RoutineService {
                 boolean rec = e == recommended;
                 recIt |= rec;
                 routes.add(new RouteOption(e.routeId(), e.route().getNumber(), e.route().getTypeGroup(), e.live(),
-                        TimeUtil.iso(e.arrival()), isTarget, rec, reasonOf(e, rec)));
+                        TimeUtil.iso(e.arrival()), isTarget, rec, reasonOf(e, rec, ie.basis())));
             }
-            String reason = ie.targetRoute() != null ? reasonOf(ie.targetRoute(), recIt)
+            String reason = ie.targetRoute() != null ? reasonOf(ie.targetRoute(), recIt, ie.basis())
                     : ie.arrival().toLocalTime().format(TimeUtil.HHMM) + " 열차 · " + ie.basis();
+            // 버스 도착을 모르는 경로는 도착 시각을 비운다 (ie.arrival 은 희망 탑승 시각이라 버스 도착이 아니다)
+            boolean arrivalKnown = ie.targetRoute() == null || ie.targetRoute().arrival() != null;
             out.add(new RoutineCandidate(ie.itineraryId(), ie.itinerary().getFirstMode(), ie.itinerary().getSummary(), routes,
-                    TimeUtil.iso(ie.arrival()), TimeUtil.iso(ie.departBy()), isTargetIt, recIt, reason));
+                    arrivalKnown ? TimeUtil.iso(ie.arrival()) : null, TimeUtil.iso(ie.departBy()), isTargetIt, recIt, reason));
         }
         return out;
     }
 
-    /** "예측 2석 · 만석 임박" / "예측 18석 · 여유 있음" / "08:55 도착 예정 (배차 추정)" */
-    static String reasonOf(RouteEstimate e, boolean recommended) {
+    /** "예측 2석 · 만석 임박" / "예측 18석 · 여유 있음" / "08:55 도착 예정 (배차 추정)" / 도착 정보가 없으면 그 사유 ("버스 도착 정보 없음" · "호출 실패") */
+    static String reasonOf(RouteEstimate e, boolean recommended, String basis) {
         Arrival a = e.live();
         if (a != null) {
             if (a.predictedSeat() != null) {
@@ -357,6 +363,7 @@ public class RoutineService {
             return min == 0 ? "곧 도착" : min + "분 후 도착";
         }
         if (e.fromSeq() == null) return "승차 정류장 순번을 모르는 노선";
+        if (e.arrival() == null) return basis;
         return e.arrival().toLocalTime().format(TimeUtil.HHMM) + " 도착 예정 (배차 추정)";
     }
 

@@ -13,9 +13,7 @@ export const getCandidates = (from, to) => http.post('/routines/candidates', { f
 /** 등록 화면 "예상 알림" — RoutineInput 을 그대로 보내고 저장하지 않는다 */
 export const previewRoutine = (input) => http.post('/routines/preview', input).then((r) => r.data)
 export const getStatus = (id) => http.get(`/routines/${id}/status`).then((r) => r.data)
-/** 오늘만 대상 경로(+노선) 변경 */
-export const setTarget = (id, itineraryId, routeId = null) => http.post(`/routines/${id}/target`, { itineraryId, routeId }).then((r) => r.data)
 /** 비상 알림: 이 루틴의 출발 알림을 지금 보낸다 → 보낸 내용 { title, body, url } */
 export const fireAlarm = (id) => http.post(`/routines/${id}/alarm`).then((r) => r.data)
-export const departed = (id) => http.post(`/routines/${id}/departed`).then((r) => r.data)
+// 오늘만 대상 경로 바꾸기(/target)·"출발했어요"(/departed) 는 위젯을 시안대로 바꾸면서 화면에서 뺐다 — 서버 엔드포인트는 남아 있다
 export const boarding = (id, result) => http.post(`/routines/${id}/boarding`, { result }).then((r) => r.data) // BOARDED|MISSED|SKIPPED

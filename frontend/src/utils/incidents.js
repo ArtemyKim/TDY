@@ -52,35 +52,15 @@ export function impactsForItinerary(itinerary, impacts) {
   return out
 }
 
-/* ---------- 시간대 필터 (지도 메인) ----------
-   오늘 이례상황을 시간대로 걸러 본다. 창(window)과 이례상황의 시작~종료가 겹치면 보인다.
-   '지금'은 현재 진행 중(시작했고 아직 안 끝남)만. 종료 시각이 없으면 "계속"으로 본다 */
-export const INCIDENT_TIMES = [
-  { key: 'all', label: '전체' },
-  { key: 'now', label: '지금 진행 중' },
-  { key: 'am', label: '오전', from: 5, to: 12, hint: '05~12시' },
-  { key: 'pm', label: '오후', from: 12, to: 18, hint: '12~18시' },
-  { key: 'night', label: '저녁·밤', from: 18, to: 29, hint: '18~05시' },
-]
-export function incidentTimeLabel(key) {
-  const t = INCIDENT_TIMES.find((x) => x.key === key)
-  return t ? t.label : '전체'
-}
 /**
- * @param inc  Incident (startsAt/endsAt ISO)
- * @param key  INCIDENT_TIMES.key
- * @param nowMs 기준 시각 (오늘)
+ * 지도에는 **지금 진행 중인 것만** 그린다 — 시작했고 아직 안 끝난 것.
+ * 시작 시각을 모르면 이미 시작한 것으로, 종료 시각을 모르면 "계속"으로 본다.
+ * (예정·종료된 이례상황은 지도를 어지럽히기만 해서 시간대 필터 대신 이 규칙 하나로 바꿨다)
+ * @param inc   Incident (startsAt/endsAt ISO)
+ * @param nowMs 기준 시각
  */
-export function inIncidentTime(inc, key, nowMs = Date.now()) {
-  if (!key || key === 'all') return true
+export function isOngoing(inc, nowMs = Date.now()) {
   const s = inc.startsAt ? new Date(inc.startsAt).getTime() : NaN
   const e = inc.endsAt ? new Date(inc.endsAt).getTime() : NaN
-  if (key === 'now') return (Number.isNaN(s) || s <= nowMs) && (Number.isNaN(e) || e > nowMs)
-  const t = INCIDENT_TIMES.find((x) => x.key === key)
-  if (!t) return true
-  const day = new Date(nowMs)
-  day.setHours(0, 0, 0, 0)
-  const from = day.getTime() + t.from * 3600000
-  const to = day.getTime() + t.to * 3600000 // 29시 = 다음 날 05시
-  return (Number.isNaN(s) || s < to) && (Number.isNaN(e) || e > from)
+  return (Number.isNaN(s) || s <= nowMs) && (Number.isNaN(e) || e > nowMs)
 }

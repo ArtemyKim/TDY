@@ -236,7 +236,7 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
           <div v-else class="note" style="font-size:11px;color:var(--sub)">리다이렉트 URI {{ REDIRECT_URI }} · 권한 심사 전에는 카카오 앱 멤버 계정만 쓸 수 있어요</div>
 
           <div v-if="S(c).error" class="row note warn" style="gap:8px;align-items:flex-start"><Icon name="warn" /><span style="flex:1">{{ S(c).error }}</span></div>
-          <span v-if="c.link.connected.value && S(c).events.length" style="font-size:11px;color:var(--cap);line-height:1.5">앞으로 2주 일정을 읽었어요{{ S(c).allDaySkipped ? ` · 시간이 없는 종일 일정 ${S(c).allDaySkipped}개는 뺐어요` : '' }}. 로그인은 {{ c.hours }} 유지되고, 그 뒤 새로 불러올 때 {{ c.who }} 창이 잠깐 떠요.</span>
+          <span v-if="c.link.connected.value && S(c).events.length" style="font-size:11px;color:var(--cap);line-height:1.5">앞으로 2주 일정을 읽었어요{{ S(c).allDaySkipped ? ` · 시간이 없는 종일 일정 ${S(c).allDaySkipped}개는 뺐어요` : '' }}</span>
         </div>
 
         <!-- 가져올 일정 -->
@@ -262,7 +262,6 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
           <button type="button" class="btn p" style="height:50px;border-radius:14px" :disabled="!pickedCount(c) || S(c).importing" @click="importPicked(c)">
             {{ S(c).importing ? '가져오는 중…' : `선택한 ${pickedCount(c)}개 가져오기` }}
           </button>
-          <p style="font-size:12px;color:var(--cap);line-height:1.5;margin:0 4px">가져온 일정은 캘린더의 시각을 <b>출발 시각</b>으로, 장소를 <b>도착지</b>로 둬요. 일정을 열어 출발지와 경로를 고르면 지도에 표시돼요.</p>
         </template>
         <!-- 이번에 아직 읽지 않았으면 "일정 없음"이 아니라 다시 불러오라고 안내 (토큰은 새로고침하면 사라짐) -->
         <div v-else-if="c.link.connected.value && !S(c).syncedAt && !S(c).busy" class="card" style="font-size:13px;color:var(--sub);line-height:1.5">

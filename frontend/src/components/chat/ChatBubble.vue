@@ -19,7 +19,10 @@ const props = defineProps({
   /** 부모가 1분마다 올려 주는 시계(ms) — 경과 시간·유효시간 표시가 같이 갱신되게 */
   now: { type: Number, default: () => Date.now() },
 })
-const emit = defineEmits(['like'])
+const emit = defineEmits(['like', 'remove'])
+
+/** 내 글 지우기를 한 번 더 묻는 중 (되돌릴 수 없다) */
+const asking = ref(false)
 
 /** 접힌 글을 펼쳤나 */
 const opened = ref(false)
@@ -57,7 +60,7 @@ const likeCount = computed(() => props.message.likeCount || 0)
 
     <!-- 접힌 글: 눌러야 펼쳐진다 -->
     <button v-if="folded" type="button" class="msg foldbtn" @click="opened = true">
-      눌러서 보기<span class="foldhint">· 아직 제보가 적게 쌓인 계정이에요</span>
+      눌러서 보기
     </button>
     <span v-else class="msg" :class="{ me: message.mine }">{{ message.content }}</span>
 
@@ -72,10 +75,20 @@ const likeCount = computed(() => props.message.likeCount || 0)
         @click="emit('like', message)"
       >
         <Icon :name="message.liked ? 'thumbOn' : 'thumb'" :size="13" />
-        <span>도움됐어요</span>
         <b v-if="likeCount" class="num">{{ likeCount }}</b>
       </button>
     </span>
+    <!-- 내 글: 받은 👍 수와 지우기. 되돌릴 수 없어서 한 번 더 묻는다 -->
+    <span v-else-if="message.mine" class="likerow mycount">
+      <template v-if="likeCount"><Icon name="thumbOn" :size="12" /><b class="num">{{ likeCount }}</b></template>
+      <button v-if="!asking" type="button" class="delbtn" @click="asking = true">삭제</button>
+      <template v-else>
+        <span class="delq">지울까요?</span>
+        <button type="button" class="delbtn" @click="asking = false">취소</button>
+        <button type="button" class="delbtn warn" @click="asking = false; emit('remove', message)">지우기</button>
+      </template>
+    </span>
+    <!-- 접힌 남의 글: 받은 👍 수만 -->
     <span v-else-if="likeCount" class="likerow mycount">
       <Icon name="thumbOn" :size="12" /><b class="num">{{ likeCount }}</b>
     </span>
@@ -94,7 +107,6 @@ const likeCount = computed(() => props.message.likeCount || 0)
 .old { padding: 1px 6px; border-radius: 5px; background: var(--surf2); color: var(--cap); font-size: 10.5px; font-weight: 700; }
 /* 접힌 글 버튼은 말풍선과 같은 모양 */
 .foldbtn { text-align: left; color: var(--sub); font-weight: 500; }
-.foldhint { margin-left: 6px; font-size: 11px; color: var(--cap); }
 .likerow { display: inline-flex; align-items: center; gap: 4px; }
 .likebtn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px;
   background: var(--surf); border: 1px solid var(--line2); color: var(--sub); font-size: 11.5px; font-weight: 700; }
@@ -102,6 +114,11 @@ const likeCount = computed(() => props.message.likeCount || 0)
 .likebtn:disabled { cursor: default; }
 .likebtn.on { background: var(--surf2); color: var(--primary); border-color: var(--surf2); }
 .likebtn .num { color: var(--primary); }
-.mycount { font-size: 11.5px; color: var(--cap); }
+.mycount { font-size: 11.5px; color: var(--cap); gap: 6px; }
+/* 내 글 지우기 — 눈에 띄지 않게 작은 글자, 확인 단계에서만 빨간 글자 */
+.delbtn { font-size: 11.5px; font-weight: 700; color: var(--sub); }
+.delbtn:hover { color: var(--navy); }
+.delbtn.warn { color: var(--danger); }
+.delq { font-size: 11.5px; color: var(--sub); }
 .mycount .num { color: var(--primary); }
 </style>

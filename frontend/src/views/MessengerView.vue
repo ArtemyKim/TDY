@@ -42,7 +42,6 @@ const now = ref(Date.now())
 let nowTimer = null
 
 const radius = computed(() => ui.config.chatRadiusM || 100)
-const ttlHours = computed(() => ui.config.chatTtlHours || 24)
 
 /** 내 위치에서 이 정류장까지 거리(m). 위치를 모르면 null */
 function distTo(stop) {
@@ -132,12 +131,11 @@ const stopGroups = computed(() => {
   stopEntries.value.forEach((s) => {
     let g = byName.get(s.name)
     if (!g) {
-      g = { name: s.name, stops: [], count: 0 }
+      g = { name: s.name, stops: [] }
       byName.set(s.name, g)
       groups.push(g)
     }
     g.stops.push(s)
-    g.count += s.count || 0
   })
   return groups
 })
@@ -232,7 +230,6 @@ const statusLine = computed(() => {
   if (!auth.isLoggedIn || !me) return ''
   if (blockedUntil.value) return `같은 내용을 반복해서 올려 ${blockedMin.value}분 동안 글쓰기가 제한됐어요`
   const parts = []
-  if (me.weekPosts) parts.push(`이번 주 제보 ${me.weekPosts}건`)
   if (me.weekHelped) parts.push(`${me.weekHelped}명에게 도움`)
   if (me.adFree) parts.push('광고 제거 적용 중')
   else if (me.adFreeNeed > 0 && me.likes7d > 0) parts.push(`광고 제거까지 👍 ${me.adFreeNeed}개`)
@@ -247,6 +244,13 @@ async function onLike(m) {
   const err = await chat.toggleLike(m.id)
   if (err) return toast(err)
   chat.loadMe() // 받은 👍·광고 제거권 진행도 갱신
+}
+
+/** 내가 쓴 글 지우기 (말풍선에서 한 번 더 확인한 뒤 들어온다) */
+async function onRemove(m) {
+  const err = await chat.removeMessage(m.id)
+  if (err) return toast(err)
+  toast('글을 지웠어요')
 }
 
 /** 정류장별 경유 노선 (원탭 "만석이에요/줄이 길어요" 의 광역 노선 목록) — stopId → Route[] */
@@ -292,15 +296,6 @@ const placeholder = computed(() => {
   if (blockedUntil.value) return `글쓰기가 제한됐어요 · ${blockedMin.value}분 뒤에 다시 쓸 수 있어요`
   if (freeLeft.value === 0) return '지금은 위의 원탭 제보만 올릴 수 있어요'
   return `${stopLabel(targetStop.value.name, targetStop.value.stopNumber, targetStop.value.stopId)}에 글 남기기`
-})
-const note = computed(() => {
-  if (!auth.isLoggedIn) return `글은 누구나 읽을 수 있어요. 쓰려면 로그인하고 정류장 ${radius.value}m 안에 있어야 해요.`
-  if (isAllTab.value) return `"전체"는 ${radius.value}m 안 정류장들의 글을 모아 보는 탭이에요. 글은 위에서 정류장을 고른 뒤 그 정류장에 올릴 수 있어요.`
-  if (locateError.value && !targetStop.value) return `${locateError.value} 글은 어디서나 읽을 수 있고, 쓰려면 위치 권한이 필요해요.`
-  if (!targetStop.value) return `정류장 ${radius.value}m 이내에서만 메시지를 작성할 수 있어요.`
-  if (blockedUntil.value) return `같은 내용을 반복해서 올려 ${blockedMin.value}분 동안 글쓰기가 제한됐어요. 제한이 풀리면 다시 쓸 수 있어요.`
-  if (freeLeft.value === 0) return '지금은 위의 원탭 제보만 올릴 수 있어요. 맞는 제보가 쌓이면 자유글을 다시 쓸 수 있어요.'
-  return `글은 내가 있는 정류장(${stopLabel(targetStop.value.name, targetStop.value.stopNumber, targetStop.value.stopId)})에 올라가요. 익명 닉네임은 정류장마다 자동 생성돼요.`
 })
 /** 주변 모드인데 100m 안에 정류장이 하나도 없을 때 (위치를 모르는 동안·위치를 못 받은 경우는 아니다) */
 const noNearStop = computed(() => !hereId.value && !chat.nearStops.length && !chat.loading && !locating.value && !locateError.value)
@@ -469,7 +464,8 @@ onMounted(async () => {
     const wasAtBottom = atBottom()
     chat.loadActiveStops()
     loadForFilter(wasAtBottom)
-  }, (like) => chat.applyLike(like)) // 다른 사람이 누른 👍 수도 따라 바뀌게
+  }, (like) => chat.applyLike(like), // 다른 사람이 누른 👍 수도 따라 바뀌게
+  (del) => chat.applyDeleted(del)) // 글쓴이가 지운 글은 내 화면에서도 사라지게
   // 위치: 1회 조회 → 주변 정류장 (글쓰기 권한·주변 모드 목록에 필요)
   try {
     const p = await geo.locate()
@@ -538,7 +534,6 @@ onBeforeUnmount(() => {
             <span class="caret"><Icon name="chev" :color="groupOn(g) ? '#fff' : '#5A6B86'" :size="13" /></span>
             {{ g.name }}
             <span v-if="pickedDirOf(g)" class="pick">· {{ pickedDirOf(g) }}</span>
-            <span v-if="g.count" class="n">{{ g.count }}</span>
           </button>
         </template>
       </div>
@@ -562,7 +557,7 @@ onBeforeUnmount(() => {
 
     <!-- 메시지 -->
     <div ref="listEl" class="chat-list">
-      <span class="daydiv" :title="filterHint">{{ filterTitle }} · 글은 {{ ttlHours }}시간 뒤 사라져요</span>
+      <span class="daydiv" :title="filterHint">{{ filterTitle }}</span>
       <ChatBubble
         v-for="m in chat.messages"
         :key="m.id"
@@ -572,6 +567,7 @@ onBeforeUnmount(() => {
         :show-stop="isAllTab"
         :now="now"
         @like="onLike"
+        @remove="onRemove"
       />
       <div v-if="!chat.messages.length" class="empty">
         {{ (!hereId && locating) ? '내 주변 정류장을 찾는 중이에요…'
@@ -602,7 +598,6 @@ onBeforeUnmount(() => {
         :logged-in="auth.isLoggedIn"
         :sending="sending"
         :placeholder="placeholder"
-        :note="note"
         :kinds="chat.kinds"
         @send="send"
         @login="router.push({ path: '/login', query: { next: route.fullPath } })"
