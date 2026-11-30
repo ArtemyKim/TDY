@@ -29,5 +29,12 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // 외부 시연(Cloudflare Tunnel): 터널은 5173 하나만 열고 /api·/ws 는 여기서 백엔드로 넘긴다 (.env.example 참고).
+    // 백엔드 CORS 허용 목록(tdy.cors.allowed-origins)을 그대로 통과하도록 Origin 을 개발 서버 주소로 바꿔 보낸다.
+    allowedHosts: ['.trycloudflare.com'],
+    proxy: {
+      '/api': { target: 'http://localhost:8080', headers: { origin: 'http://localhost:5173' } },
+      '/ws': { target: 'http://localhost:8080', ws: true, headers: { origin: 'http://localhost:5173' } },
+    },
   },
 })
