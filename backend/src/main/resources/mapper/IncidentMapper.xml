@@ -74,11 +74,11 @@
   <insert id="insertRoute">
     INSERT INTO incident_routes (incident_id, route_id, from_seq, to_seq)
     VALUES (#{incidentId}, #{routeId}, #{fromSeq}, #{toSeq})
-    ON CONFLICT (incident_id, route_id) DO UPDATE SET from_seq = EXCLUDED.from_seq, to_seq = EXCLUDED.to_seq
+    ON CONFLICT (incident_id, route_id, from_seq) DO UPDATE SET to_seq = EXCLUDED.to_seq
   </insert>
 
   <select id="findAffectedRouteIds" resultType="string">
-    SELECT route_id FROM incident_routes WHERE incident_id = #{incidentId} ORDER BY route_id
+    SELECT DISTINCT route_id FROM incident_routes WHERE incident_id = #{incidentId} ORDER BY route_id
   </select>
 
   <resultMap id="impactMap" type="com.tdy.domain.incident.model.IncidentImpact">
@@ -89,21 +89,20 @@
     <result column="ends_at" property="endsAt"/>
     <result column="route_id" property="routeId"/>
     <result column="number" property="number"/>
+    <result column="route_type" property="type"/>
     <result column="detour_text" property="detourText"/>
-    <association property="fromStop" javaType="com.tdy.domain.incident.model.StopRef" columnPrefix="from_">
-      <result column="stop_id" property="stopId"/>
-      <result column="name" property="name"/>
-      <result column="seq" property="seq"/>
-    </association>
-    <association property="toStop" javaType="com.tdy.domain.incident.model.StopRef" columnPrefix="to_">
-      <result column="stop_id" property="stopId"/>
-      <result column="name" property="name"/>
-      <result column="seq" property="seq"/>
-    </association>
+    <!-- association 으로 묶지 않는다: 중첩 매핑은 부모 칼럼(이례상황·노선)이 같은 행을 한 객체로 합쳐서,
+         한 노선에 영향 구간이 여럿일 때(V10) 한 줄만 남는다 -->
+    <result column="from_stop_id" property="fromStop.stopId"/>
+    <result column="from_name" property="fromStop.name"/>
+    <result column="from_seq" property="fromStop.seq"/>
+    <result column="to_stop_id" property="toStop.stopId"/>
+    <result column="to_name" property="toStop.name"/>
+    <result column="to_seq" property="toStop.seq"/>
   </resultMap>
 
   <sql id="impactSelect">
-    SELECT ir.incident_id, i.kind, i.title, i.starts_at, i.ends_at, i.detour_text, ir.route_id, r.number,
+    SELECT ir.incident_id, i.kind, i.title, i.starts_at, i.ends_at, i.detour_text, ir.route_id, r.number, r.type AS route_type,
            fs.stop_id AS from_stop_id, fs.name AS from_name, ir.from_seq AS from_seq,
            ts.stop_id AS to_stop_id,   ts.name AS to_name,   ir.to_seq   AS to_seq
     FROM incident_routes ir
@@ -118,7 +117,7 @@
   <select id="findImpactsByIncident" resultMap="impactMap">
     <include refid="impactSelect"/>
     WHERE ir.incident_id = #{incidentId}
-    ORDER BY r.number
+    ORDER BY r.number, ir.from_seq
   </select>
 
   <select id="findImpactsByRoutes" resultMap="impactMap">
@@ -126,6 +125,6 @@
     WHERE ir.route_id IN
     <foreach collection="routeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
       AND i.ends_at &gt;= #{now} AND i.starts_at &lt; #{dayEnd}
-    ORDER BY i.starts_at, r.number
+    ORDER BY i.starts_at, r.number, ir.from_seq
   </select>
 </mapper>

@@ -4,6 +4,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/common/Icon.vue'
+import RouteBadge from '@/components/common/RouteBadge.vue'
 import { isoToHHMM } from '@/utils/time'
 import { incidentColor } from '@/utils/incidents'
 
@@ -107,8 +108,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <template v-else>
         <!-- 펼치면 목록 안에서만 스크롤한다 — 그래야 "접기" 와 아래 우회·출처가 계속 보인다 -->
         <div class="imlist" :class="{ scroll: expanded }">
-          <button v-for="im in shownImpacts" :key="im.routeId" type="button" class="imrow" @click="$emit('route-click', im)">
-            <span class="rno">{{ im.number || im.routeId }}</span>
+          <button v-for="im in shownImpacts" :key="`${im.routeId}:${im.fromStop?.seq}`" type="button" class="imrow" @click="$emit('route-click', im)">
+            <!-- 번호 배지 색은 다른 화면과 같은 노선 유형 규칙 (광역 빨강 / 간선 파랑 / 지선·마을 초록 / 순환 노랑) -->
+            <RouteBadge :route="im" :number="im.number || im.routeId" :size="12" badge-style="flex-shrink:0" />
             <span class="ellipsis span">{{ im.fromStop?.name || '?' }} → {{ im.toStop?.name || '?' }}</span>
             <Icon name="chev" color="#66769A" :size="14" />
           </button>
@@ -146,7 +148,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .imlist { display: flex; flex-direction: column; gap: 6px; }
 .imlist.scroll { max-height: 180px; overflow-y: auto; }
 .imrow { display: flex; align-items: center; gap: 8px; text-align: left; width: 100%; min-height: 30px; }
-.rno { flex-shrink: 0; min-width: 46px; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 800; }
 .span { flex: 1; min-width: 0; font-size: 12px; color: var(--body); }
 .morebtn { display: flex; align-items: center; justify-content: center; gap: 4px; height: 30px; margin-top: 2px; border-radius: 8px; background: #fff; border: 1px solid var(--line2); font-size: 12px; font-weight: 700; color: var(--primary); }
 .morebtn:hover { background: var(--surf); }

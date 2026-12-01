@@ -1,7 +1,8 @@
 <!-- 지도 컨테이너 — useMap 으로 SDK 로드(TMAP 또는 카카오맵, 서버 설정 mapProvider), ready/moveend emit, map·el expose. 키가 없으면 안내 패널 (FR-01, EI-07) -->
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { useMap, createMap, setCenter as tmSetCenter, getCenter as tmGetCenter, fitBounds as tmFitBounds, on as tmOn, getZoom, getViewRadiusM, resize, destroy } from '@/composables/useMap'
+import { useMap, createMap, setCenter as tmSetCenter, panTo as tmPanTo, getCenter as tmGetCenter, fitBounds as tmFitBounds, on as tmOn, getZoom, getViewRadiusM, resize, destroy } from '@/composables/useMap'
+import { distanceM } from '@/utils/geo'
 
 const props = defineProps({
   center: { type: Object, default: () => ({ lat: 37.5665, lng: 126.978 }) },
@@ -131,7 +132,7 @@ function setCenter(lat, lng, zoom) {
 }
 /**
  * 지금 줌 그대로 중심만 부드럽게 옮긴다 (사람이 지도를 끌어 옮기듯 — 빠르게 출발해 천천히 멈춤).
- * 지도 SDK 마다 이동 애니메이션 지원이 달라, 매 프레임 setCenter 로 직접 움직인다 (TMAP·카카오맵 공통).
+ * 가까운 거리는 지도 SDK 내장 이동(카카오맵 panTo)을 쓰고, SDK 에 없거나(TMAP) 먼 거리면 매 프레임 setCenter 로 직접 움직인다.
  * 이동 중에 사용자가 지도를 누르면 멈춘다. "동작 줄이기" 설정이면 바로 이동.
  */
 const PAN_MS = 450 // 추정: 신속하면서 이동 방향이 보이는 정도
@@ -144,6 +145,10 @@ function panTo(lat, lng) {
   cancelPan()
   const from = tmGetCenter(map.value)
   if (!from || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return tmSetCenter(map.value, lat, lng)
+  // 화면 안쪽 거리면 SDK 내장 이동(타일 층을 통째로 밀어 가장 매끄럽다)을 쓴다. 멀면 SDK 가 애니메이션 없이 건너뛰므로 아래에서 직접 움직인다.
+  // 기준(화면 중심~모서리 거리)은 추정 — 카카오맵 문서는 "이동 거리가 화면보다 크면" 이라고만 한다
+  const viewR = getViewRadiusM(map.value)
+  if (viewR && distanceM(from, { lat, lng }) < viewR && tmPanTo(map.value, lat, lng)) return
   const t0 = performance.now()
   const step = (now) => {
     const t = Math.min(1, (now - t0) / PAN_MS)

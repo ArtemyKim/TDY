@@ -58,6 +58,8 @@ export function loadMap() {
 export const createMap = (...a) => impl.createMap(...a)
 export const latLng = (...a) => impl.latLng(...a)
 export const setCenter = (...a) => impl.setCenter(...a)
+/** 지도 SDK 내장 부드러운 이동. 래퍼에 없으면(TMAP) false — 부르는 쪽(TmapContainer.panTo)이 직접 움직인다 */
+export const panTo = (...a) => (impl.panTo ? (impl.panTo(...a), true) : false)
 export const getCenter = (...a) => impl.getCenter(...a)
 export const getZoom = (...a) => impl.getZoom(...a)
 export const getViewRadiusM = (...a) => impl.getViewRadiusM(...a)

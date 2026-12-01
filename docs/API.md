@@ -151,8 +151,9 @@ Incident = { "id", "kind":"PROTEST"|"ACCIDENT"|"CONSTRUCTION"|"EVENT"|"CONTROL",
   "buffer": [{lat,lng}] | null,      // 영향 범위 폴리곤: LINE(행진)은 반경만큼 둥글게 띄운 버퍼(GeoUtil.bufferLine), POLYGON 은 그대로, POINT 는 null(원으로 그림)
   "detourText": "서대문에서 하차 권장 · 5호선 환승" | null,
   "affectedRouteIds":[...] }
-IncidentImpact = { "incidentId","kindLabel","title","startsAt","endsAt","routeId","number",
+IncidentImpact = { "incidentId","kindLabel","title","startsAt","endsAt","routeId","number","type":"광역직행"(노선 유형 — 번호 배지 색용),
                    "fromStop":{stopId,name,seq}, "toStop":{stopId,name,seq}, "detourText" }
+IncidentImpact 는 "노선이 범위를 지나는 구간" 하나다 — 순환·왕복 노선은 같은 incidentId·routeId 로 구간(fromStop~toStop)이 다른 항목이 여러 개 올 수 있다.
 지도 표시: 테두리 없는 반투명 붉은 면 (POINT 원 / buffer 폴리곤). 반경은 연구 전까지 임시 1km (`tdy.incident.default-radius-m`).
 원천: SPATIC(서울경찰청 교통정보센터 "행사 및 집회" 글 크롤러 `SpaticProtestSource`, 기동 시·매시 5분·07:45 — 집회 POINT/구간 LINE, 행진·행사 코스는 카카오 도보경로로 도로를 따라 그린 LINE, kind PROTEST/EVENT/CONTROL) · TOPIS(서울시 실시간 돌발정보, 5분마다, 키 필요 — `TopisAccCollectJob`) · ITS(키 필요). 시연용 DUMMY·CSV 는 제거됨. SPATIC 과 TOPIS 에 같은 집회가 둘 다 올 수 있음(중복 정리는 추후)
 정책: 지연 분·범위를 (행진 여부 × 통제 수준) 규칙표로 정하는 것은 설계 중. 그때까지 "이례상황 있음" 수준으로만 안내하고 알람은 당기지 않는다.

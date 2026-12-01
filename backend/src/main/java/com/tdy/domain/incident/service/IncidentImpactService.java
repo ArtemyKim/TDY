@@ -28,9 +28,9 @@ import com.tdy.global.common.TimeUtil;
  *        POINT   : 형상 구간이 반경 안 / 정류장이 반경 안
  *        LINE    : 형상 구간과 이례상황 구간 사이 거리가 반경 이하
  *        POLYGON : 정류장 또는 형상 점이 다각형 안 (ray casting)
- *      을 판정해, 걸린 정류장 순번의 최소~최대를 from_seq/to_seq 로 저장한다.
+ *      을 판정해, 걸린 정류장 순번을 이어진 덩어리별로 from_seq/to_seq 로 저장한다 (노선이 범위를 여러 번 지나면 여러 행).
  *      형상 점이 걸렸을 때는 그 점에서 가장 가까운 정류장의 순번을 쓴다.
- * 순수 계산 부분(affectedSpan)은 DB 없이 호출할 수 있어 단위 검증이 가능하다.
+ * 순수 계산 부분(affectedSpans)은 DB 없이 호출할 수 있어 단위 검증이 가능하다.
  */
 @Service
 public class IncidentImpactService {
@@ -73,8 +73,7 @@ public class IncidentImpactService {
             List<RouteStop> stops = routeMapper.findStops(routeId);
             if (stops.isEmpty()) continue;
             List<PathPoint> path = routeMapper.findPath(routeId);
-            int[] span = affectedSpan(g, stops, path);
-            if (span != null) rows.add(new IncidentRouteRow(inc.getId(), routeId, span[0], span[1]));
+            for (int[] span : affectedSpans(g, stops, path)) rows.add(new IncidentRouteRow(inc.getId(), routeId, span[0], span[1]));
         }
         incidentMapper.deleteRoutesOf(inc.getId());
         for (IncidentRouteRow r : rows) incidentMapper.insertRoute(r);
@@ -83,12 +82,20 @@ public class IncidentImpactService {
     }
 
     /**
-     * 순수 계산: 이례상황 범위가 노선에 걸리면 [fromSeq, toSeq], 아니면 null.
+     * 걸린 정류장 순번 사이가 이 값보다 벌어지면 다른 구간으로 나눈다 (추정: 한 번 지나가는 동안 중간 정류장 하나쯤은 판정에서 빠질 수 있어 2).
+     * 예전엔 걸린 순번의 최소~최대를 한 구간으로 뭉쳐서, 기점과 종점이 같은 순환형 노선(예: 1132 — 1번·65번이 같은 곳)이나
+     * 같은 길을 왕복하는 노선은 노선 전체가 영향 구간이 됐다 → 범위와 상관없는 구간을 타는 루틴에도 경고가 떴다.
+     */
+    static final int SPAN_GAP = 2;
+
+    /**
+     * 순수 계산: 이례상황 범위가 노선에 걸리는 구간들 [fromSeq, toSeq] (순번 오름차순). 안 걸리면 빈 목록.
+     * 노선이 범위를 여러 번 지나면(순환·왕복) 지나는 곳마다 구간이 하나씩 나온다.
      * @param stops 노선 정류장 (순번 오름차순, 좌표 포함)
      * @param path  노선 형상 (비어 있으면 정류장 좌표를 직선으로 연결한 것을 쓴다)
      */
-    public static int[] affectedSpan(Geometry g, List<RouteStop> stops, List<PathPoint> path) {
-        if (g == null || g.getType() == null || g.getPoints().isEmpty() || stops == null || stops.isEmpty()) return null;
+    public static List<int[]> affectedSpans(Geometry g, List<RouteStop> stops, List<PathPoint> path) {
+        if (g == null || g.getType() == null || g.getPoints().isEmpty() || stops == null || stops.isEmpty()) return List.of();
         List<PathPoint> shape = path == null || path.isEmpty()
                 ? stops.stream().map(s -> new PathPoint(s.getLat(), s.getLng())).toList() : path;
         boolean fallback = path == null || path.isEmpty();
@@ -127,8 +134,15 @@ public class IncidentImpactService {
                 seqs.add(nearestStopSeq(stops, b));
             }
         }
-        if (seqs.isEmpty()) return null;
-        return new int[] { seqs.first(), seqs.last() };
+        // 걸린 순번을 이어진 덩어리별로 나눈다
+        List<int[]> spans = new ArrayList<>();
+        int[] cur = null;
+        for (int s : seqs) {
+            if (cur != null && s - cur[1] <= SPAN_GAP) { cur[1] = s; continue; }
+            cur = new int[] { s, s };
+            spans.add(cur);
+        }
+        return spans;
     }
 
     /** 점이 이례상황 범위 안인지 (POINT: 반경, LINE: 선까지 거리, POLYGON: 내부) */

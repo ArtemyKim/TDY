@@ -183,6 +183,12 @@ export function setCenter(map, lat, lng, zoom) {
   })
 }
 
+/** 지금 줌 그대로 중심을 부드럽게 옮긴다 (카카오맵 내장 애니메이션). 이동 거리가 화면보다 크면 카카오맵이 애니메이션 없이 바로 옮긴다 */
+export function panTo(map, lat, lng) {
+  if (!map) return
+  safe((k) => map.panTo(new k.LatLng(lat, lng)))
+}
+
 /** 지도 중심 읽기 → { lat, lng } */
 export function getCenter(map) {
   if (!map) return null

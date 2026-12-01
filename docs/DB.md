@@ -90,8 +90,9 @@ incidents (
   detour_text VARCHAR(300),
   created_at TIMESTAMPTZ DEFAULT now(), UNIQUE(source, source_ref)
 )
-incident_routes (incident_id FK CASCADE, route_id FK routes, from_seq INT, to_seq INT, PK(incident_id, route_id))
+incident_routes (incident_id FK CASCADE, route_id FK routes, from_seq INT, to_seq INT, PK(incident_id, route_id, from_seq))
   -- IncidentImpactService 가 geometry 와 route_stops/route_paths 를 겹쳐 계산 (수집 시 + 매시)
+  -- 노선이 범위를 지나는 곳마다 한 행 (V10): 순환·왕복 노선은 한 이례상황에 여러 행이 될 수 있다
 ```
 
 ## 기타

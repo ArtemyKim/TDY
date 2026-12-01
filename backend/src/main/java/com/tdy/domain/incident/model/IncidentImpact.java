@@ -17,6 +17,7 @@ public class IncidentImpact {
     private OffsetDateTime endsAt;
     private String routeId;
     private String number;
+    private String type; // 노선 유형(routes.type: 광역직행·간선·지선…) — 화면이 번호 배지 색을 정하는 데 쓴다
     private StopRef fromStop;
     private StopRef toStop;
     private String detourText;
@@ -46,6 +47,8 @@ public class IncidentImpact {
     public void setRouteId(String routeId) { this.routeId = routeId; }
     public String getNumber() { return number; }
     public void setNumber(String number) { this.number = number; }
+    public String getType() { return type; }
+    public void setType(String type) { this.type = type; }
     public StopRef getFromStop() { return fromStop; }
     public void setFromStop(StopRef fromStop) { this.fromStop = fromStop; }
     public StopRef getToStop() { return toStop; }
