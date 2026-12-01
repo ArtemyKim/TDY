@@ -84,6 +84,8 @@ incidents (
   source VARCHAR(20) NOT NULL,                         -- SPATIC | TOPIS | ITS | MANUAL
   source_ref VARCHAR(200),                             -- 원문 URL / ITS 이벤트 ID
   confidence VARCHAR(10) DEFAULT 'MEDIUM',
+  march BOOLEAN NOT NULL DEFAULT false,                -- V11. 행진·행사 코스처럼 움직이는 행렬인지
+  control_level VARCHAR(10),                           -- V11. NONE | PARTIAL(n차선) | FULL(전면통제). SPATIC 만 채움, 그 밖은 NULL
   geom_type VARCHAR(10) NOT NULL,                      -- POINT | LINE | POLYGON
   geom_json TEXT NOT NULL,                             -- [{"lat":..,"lng":..}, ...]
   radius_m INT,                                        -- POINT/LINE 의 영향 반경

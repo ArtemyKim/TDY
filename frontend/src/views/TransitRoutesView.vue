@@ -11,7 +11,7 @@ import TdyButton from '@/components/common/TdyButton.vue'
 import LegList from '@/components/transit/LegList.vue'
 import { useSearchStore } from '@/stores/search'
 import { useToast } from '@/composables/useToast'
-import { isoToHHMM } from '@/utils/time'
+import { isoToHHMM, minText } from '@/utils/time'
 import { legColor } from '@/composables/useItineraryDraw'
 import { impactsForItinerary } from '@/utils/incidents'
 
@@ -45,6 +45,14 @@ function showOnMap(i) {
 }
 function hhmm(iso) {
   return /^\d{2}:\d{2}$/.test(iso || '') ? iso : isoToHHMM(iso)
+}
+/** 도착 시각 — 이례상황으로 더 걸리는 시간(delayMin)이 있으면 그만큼 늦춰서 보여 준다 */
+function arriveText(it) {
+  const base = hhmm(it.arriveAt)
+  const m = /^(\d{2}):(\d{2})$/.exec(base || '')
+  if (!m || !it.delayMin) return base
+  const t = (Number(m[1]) * 60 + Number(m[2]) + it.delayMin) % 1440
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
 }
 async function swap() {
   if (!search.dest || !search.origin) return
@@ -139,7 +147,9 @@ onMounted(async () => {
               <template v-if="it.totalMin % 60"><b class="num tt" style="margin-left:4px">{{ it.totalMin % 60 }}</b><span style="font-size:12px;color:var(--sub)">분</span></template>
             </template>
             <template v-else><b class="num tt">{{ it.totalMin }}</b><span style="font-size:12px;color:var(--sub)">분</span></template>
-            <span class="num" style="font-size:12px;color:var(--sub);margin-left:4px">{{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회</span>
+            <!-- 이례상황 때문에 더 걸리는 시간: "20분 + 10분" -->
+            <b v-if="it.delayMin" class="num" style="font-size:15px;font-weight:800;color:var(--route-red);white-space:nowrap" :aria-label="`이례상황으로 ${minText(it.delayMin)} 더 걸릴 수 있음`">+ {{ minText(it.delayMin) }}</b>
+            <span class="num" style="font-size:12px;color:var(--sub);margin-left:4px">{{ arriveText(it) }} 도착 · 환승 {{ it.transfers }}회</span>
           </span>
           <Pill v-if="it.tag" :bg="tagStyle(it.tag).bg" :color="tagStyle(it.tag).color" pill-style="padding:3px 8px">{{ it.tag }}</Pill>
         </div>

@@ -128,7 +128,8 @@ export const useSearchStore = defineStore('search', {
           start: { lat: this.origin.lat, lng: this.origin.lng, name: this.origin.name },
           end: { lat: this.dest.lat, lng: this.dest.lng, name: this.dest.name },
         })
-        this.itineraries = res.itineraries || []
+        // delays(경로 id → 이례상황으로 더 걸리는 분)를 경로마다 delayMin 으로 붙여 둔다 (카드의 "20분 + 10분")
+        this.itineraries = (res.itineraries || []).map((it) => ({ ...it, delayMin: res.delays?.[it.id] || 0 }))
         this.transitIncidents = res.incidents || []
         this.transitSource = res.source || ''
         this.selectedItinerary = this.itineraries[0] || null

@@ -11,6 +11,7 @@ import com.tdy.global.common.TimeUtil;
  * - kind: PROTEST | ACCIDENT | CONSTRUCTION | EVENT | CONTROL (kindLabel 파생)
  * - source: SPATIC | TOPIS | ITS | MANUAL (sourceLabel 파생), (source, sourceRef) 로 중복 수집 방지
  * - geometry: geom_type / geom_json / radius_m 컬럼을 합친 파생 객체
+ * - march / controlLevel: 행진 여부 × 통제 수준 분류 (지금은 SPATIC 만 채운다 — SpaticProtestSource)
  * - startsAt/endsAt: DB 에서는 OffsetDateTime 으로 받고(setter), API 로는 ISO(+09:00) 문자열로 내보낸다(getter).
  *   MyBatis 는 조회 시 setter 타입을, 저장 시 getter 타입을 보므로 INSERT 에는 OffsetDateTime 을 돌려주는 getStartsAtTime/getEndsAtTime 을 쓴다.
  */
@@ -28,8 +29,13 @@ public class Incident {
     private String geomJson;
     private Integer radiusM;
     private String detourText;
+    private boolean march;        // 행진·행사 코스처럼 움직이는 행렬인지
+    private String controlLevel;  // 통제 수준 CONTROL_* — 분류 대상이 아닌 원천(TOPIS·도시데이터)은 null
     private OffsetDateTime createdAt;
     private List<String> affectedRouteIds;
+
+    /** 통제 수준 (FR-11 지연 계산용): 통제 없음 | n차선 통제 | 전면통제 */
+    public static final String CONTROL_NONE = "NONE", CONTROL_PARTIAL = "PARTIAL", CONTROL_FULL = "FULL";
 
     public static String kindLabelOf(String kind) {
         if (kind == null) return null;
@@ -113,6 +119,10 @@ public class Incident {
     public void setRadiusM(Integer radiusM) { this.radiusM = radiusM; }
     public String getDetourText() { return detourText; }
     public void setDetourText(String detourText) { this.detourText = detourText; }
+    public boolean isMarch() { return march; }
+    public void setMarch(boolean march) { this.march = march; }
+    public String getControlLevel() { return controlLevel; }
+    public void setControlLevel(String controlLevel) { this.controlLevel = controlLevel; }
     @JsonIgnore
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }

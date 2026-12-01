@@ -41,6 +41,7 @@ const f = ref({
 })
 const pickPlace = ref(null) // 'from' | 'to' | null — 열려 있는 장소 선택
 const candidates = ref([])
+const candDelays = ref({}) // 경로 id → 이례상황 때문에 더 걸리는 분 (경로 찾기 응답의 delays)
 const candLoading = ref(false)
 const candKey = ref('')
 const placeKey = computed(() => (f.value.from && f.value.to ? `${f.value.from.lat},${f.value.from.lng}>${f.value.to.lat},${f.value.to.lng}` : ''))
@@ -69,6 +70,7 @@ async function findCandidates() {
     const departAt = `${f.value.date}T${f.value.time}:00+09:00`
     const res = await findTransitRoutes({ start: f.value.from, end: f.value.to, departAt })
     candidates.value = res.itineraries || []
+    candDelays.value = res.delays || {}
     f.value.source = res.source || ''
     candKey.value = placeKey.value
     f.value.itinerary = null
@@ -162,7 +164,11 @@ onMounted(async () => {
   if (!s) { toast('일정을 찾을 수 없어요'); return router.replace('/schedules') }
   f.value = { ...f.value, ...s, title: s.title || '' }
   calOn.value = Object.fromEntries(links.map((l) => [l.key, l.writable(s) && !!s[l.idField]]))
-  if (s.itinerary) { candidates.value = [s.itinerary]; candKey.value = placeKey.value }
+  if (s.itinerary) {
+    candidates.value = [s.itinerary]
+    candKey.value = placeKey.value
+    candDelays.value = s.delayMin ? { [s.itinerary.id]: s.delayMin } : {}
+  }
 })
 </script>
 
@@ -222,6 +228,7 @@ onMounted(async () => {
         <div v-if="candidates.length && !stale" class="cands">
           <RouteCandidates
             :candidates="candidates"
+            :delays="candDelays"
             :chosen-ids="f.itinerary ? [f.itinerary.id] : []"
             title="이날 탈 경로"
             :source="f.source === 'KAKAO' ? '카카오맵' : f.source"

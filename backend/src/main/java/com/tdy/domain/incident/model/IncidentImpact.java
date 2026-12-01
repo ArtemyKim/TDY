@@ -22,6 +22,7 @@ public class IncidentImpact {
     private StopRef fromStop;
     private StopRef toStop;
     private String detourText;
+    private String controlLevel; // 그 이례상황의 통제 수준 (Incident.CONTROL_*, 분류 안 된 원천은 null) — 지연 계산용
 
     public String getKindLabel() { return Incident.kindLabelOf(kind); }
     public String getStartsAt() { return TimeUtil.iso(startsAt); }
@@ -63,4 +64,6 @@ public class IncidentImpact {
     public void setToStop(StopRef toStop) { this.toStop = toStop; }
     public String getDetourText() { return detourText; }
     public void setDetourText(String detourText) { this.detourText = detourText; }
+    public String getControlLevel() { return controlLevel; }
+    public void setControlLevel(String controlLevel) { this.controlLevel = controlLevel; }
 }

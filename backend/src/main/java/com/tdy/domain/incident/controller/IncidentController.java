@@ -53,7 +53,8 @@ public class IncidentController {
             setId(i.getId()); setKind(i.getKind()); setTitle(i.getTitle()); setPlaceText(i.getPlaceText());
             setStartsAt(i.startsAtTime()); setEndsAt(i.endsAtTime()); setSource(i.getSource()); setSourceRef(i.getSourceRef());
             setConfidence(i.getConfidence()); setGeomType(i.getGeomType()); setGeomJson(i.getGeomJson()); setRadiusM(i.getRadiusM());
-            setDetourText(i.getDetourText()); setAffectedRouteIds(i.getAffectedRouteIds());
+            setDetourText(i.getDetourText()); setMarch(i.isMarch()); setControlLevel(i.getControlLevel());
+            setAffectedRouteIds(i.getAffectedRouteIds());
             this.impacts = impacts;
         }
 

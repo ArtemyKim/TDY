@@ -20,6 +20,7 @@ const props = defineProps({
   title: { type: String, default: '' }, // "늘 타는 경로" / "이날 탈 경로"
   source: { type: String, default: '' }, // 오른쪽 위 출처 ("카카오맵")
   message: { type: String, default: '' }, // 하나를 골랐을 때 뜨는 안내
+  delays: { type: Object, default: () => ({}) }, // 경로 id → 이례상황 때문에 더 걸리는 분 (출발 시각을 아는 일정에서만 준다)
 })
 const emit = defineEmits(['toggle'])
 
@@ -95,7 +96,7 @@ const hhmm = (iso) => (/^\d{2}:\d{2}$/.test(iso || '') ? iso : isoToHHMM(iso))
         <button type="button" class="row" style="gap:10px;text-align:left;width:100%" @click="emit('toggle', it)">
           <Checkbox :on="isChosen(it)" />
           <span class="col" style="flex:1;min-width:0;gap:2px">
-            <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800;white-space:nowrap">{{ minText(it.totalMin) }}</b><span style="font-size:12px;color:var(--sub)">· {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회 · 도보 {{ walkMin(it) }}분{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
+            <span style="display:flex;align-items:baseline;gap:6px"><b class="num" style="font-size:18px;font-weight:800;white-space:nowrap">{{ minText(it.totalMin) }}</b><b v-if="delays[it.id]" class="num" style="font-size:14px;font-weight:800;color:var(--route-red);white-space:nowrap">+ {{ minText(delays[it.id]) }}</b><span style="font-size:12px;color:var(--sub)">· {{ hhmm(it.arriveAt) }} 도착 · 환승 {{ it.transfers }}회 · 도보 {{ walkMin(it) }}분{{ it.fare ? ' · ' + it.fare.toLocaleString() + '원' : '' }}</span></span>
             <span class="row" style="gap:3px;height:8px"><span v-for="(s, i) in segs(it)" :key="i" :style="`flex-grow:${s.grow};height:100%;border-radius:4px;background:${s.color}`"></span></span>
           </span>
           <Pill v-if="it.tag" :bg="it.tag === '우회 추천' ? '#E7DFF8' : '#DCE3F0'" :color="it.tag === '우회 추천' ? '#5B3FA6' : '#4472B8'" pill-style="padding:3px 8px;flex-shrink:0">{{ it.tag }}</Pill>

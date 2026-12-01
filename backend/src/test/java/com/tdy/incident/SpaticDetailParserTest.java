@@ -1,6 +1,7 @@
 package com.tdy.incident;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -179,7 +180,7 @@ class SpaticDetailParserTest {
         Incident march = src.toIncidents(p, p.date()).get(1);
         assertEquals("LINE", march.getGeomType());
         assertEquals(8, march.getGeometry().getPoints().size());
-        assertEquals(400, march.getRadiusM());
+        assertEquals(300, march.getRadiusM()); // 직선으로 이은 선은 지점 반경 — 행진 메모 "1개차로" = n차선 통제 300m
     }
 
     @Test
@@ -223,6 +224,9 @@ class SpaticDetailParserTest {
         assertTrue(protest1.getStartsAt().contains("T11:00"));
         assertTrue(protest1.getEndsAt().contains("T15:30"));
         assertEquals("1개차로 통제 신고", protest1.getDetourText());
+        // 분류: 집회 지점은 행진 아님 · "(1개차로)" → n차선 통제
+        assertFalse(protest1.isMarch());
+        assertEquals(Incident.CONTROL_PARTIAL, protest1.getControlLevel());
 
         Incident march = out.get(1);
         assertEquals("LINE", march.getGeomType());
@@ -230,15 +234,48 @@ class SpaticDetailParserTest {
         assertTrue(march.getStartsAt().contains("T12:30")); // 12:30出
         assertTrue(march.getTitle().startsWith("행진 의사당역"));
         assertEquals(15, march.getGeometry().getPoints().size()); // 경유지 8 + 도보 경로 중간점 7 = 도로를 따라간 선
-        assertEquals(150, march.getRadiusM());                      // 도로를 따라간 선은 좁은 반경(spatic-route-radius-m)
-        assertEquals(400, protest1.getRadiusM());                   // 지점은 기본 반경
+        assertEquals(150, march.getRadiusM());                      // 도로를 따라간 선 · n차선 통제(1개차로) = spatic-line-radius-m.partial
+        assertEquals(300, protest1.getRadiusM());                   // 지점 · n차선 통제(1개차로) = spatic-point-radius-m.partial
+        assertTrue(march.isMarch());
 
         Incident control = out.stream().filter(i -> i.getKind().equals("CONTROL")).findFirst().orElseThrow();
         assertEquals("LINE", control.getGeomType());
         assertEquals("제44회 남이장군사당제 (통제구간)", control.getTitle());
+        assertFalse(control.isMarch());
         Incident course = out.stream().filter(i -> i.getKind().equals("EVENT")).findFirst().orElseThrow();
         assertEquals("제44회 남이장군사당제 (코스)", course.getTitle());
+        assertTrue(course.isMarch()); // 행사 코스 = 움직이는 행렬
+        // 차로 표기 없는 행사 통제구간·코스 = 전면통제 → 도로를 따라간 선 250m
+        assertEquals(Incident.CONTROL_FULL, control.getControlLevel());
+        assertEquals(250, control.getRadiusM());
+        // 모든 SPATIC 이례상황은 통제 수준이 채워진다
+        assertTrue(out.stream().allMatch(i -> i.getControlLevel() != null));
         assertEquals("MEDIUM", course.getConfidence());
         assertEquals("SPATIC", course.getSource());
+    }
+
+    @Test
+    void 통제_수준_분류() {
+        // 차로 메모 → 수준
+        assertEquals(Incident.CONTROL_NONE, SpaticProtestSource.controlLevelOf((String) null));
+        assertEquals(Incident.CONTROL_PARTIAL, SpaticProtestSource.controlLevelOf("1개차로"));
+        assertEquals(Incident.CONTROL_PARTIAL, SpaticProtestSource.controlLevelOf("하위2개차로"));
+        assertEquals(Incident.CONTROL_FULL, SpaticProtestSource.controlLevelOf("편도全차로")); // 한 방향 전부 = 전면통제로 본다
+        assertEquals(Incident.CONTROL_FULL, SpaticProtestSource.controlLevelOf("전 차로"));
+
+        // 집회: 차로 메모가 없으면(인도 집회) 통제 없음, 구간이어도 메모대로
+        assertEquals(Incident.CONTROL_NONE, SpaticProtestSource.controlLevelOf(
+                new Item("PROTEST", "1", "11:00", "15:00", "동화면세점 앞(인도)", List.of("동화면세점 앞"), null, List.of())));
+        assertEquals(Incident.CONTROL_FULL, SpaticProtestSource.controlLevelOf(
+                new Item("PROTEST", "2", "11:00", "15:00", "서울시의회∼숭례문(편도全차로)", List.of("서울시의회", "숭례문"), "편도全차로", List.of())));
+        // 행사: 차로 표기 없는 코스·통제구간은 전면통제, 차로 표기가 있으면 그대로, 장소만 있으면 통제 없음
+        assertEquals(Incident.CONTROL_FULL, SpaticProtestSource.controlLevelOf(
+                new Item("EVENT", "마라톤", "07:00", "11:00", "마라톤 · 코스: A→B", List.of("A", "B"), null, List.of())));
+        assertEquals(Incident.CONTROL_PARTIAL, SpaticProtestSource.controlLevelOf(
+                new Item("EVENT", "축제", "07:00", "11:00", "축제 · 통제구간: A→B(하위 2개차로)", List.of("A", "B"), "하위2개차로", List.of())));
+        assertEquals(Incident.CONTROL_NONE, SpaticProtestSource.controlLevelOf(
+                new Item("EVENT", "음악회", "19:00", "21:00", "음악회 · 서울광장", List.of("서울광장"), null, List.of())));
+        assertEquals(Incident.CONTROL_FULL, SpaticProtestSource.controlLevelOf(
+                new Item("PROTEST", "3", "11:00", "15:00", "세종대로 전면 통제", List.of("세종대로"), null, List.of())));
     }
 }

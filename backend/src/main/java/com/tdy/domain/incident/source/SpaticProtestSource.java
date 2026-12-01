@@ -47,7 +47,8 @@ import com.tdy.infra.external.WalkRouteClient;
  *     - 집회 행: 장소가 지점이면 POINT, "A∼B" 구간이면 LINE. ※행진이 있으면 행진마다 LINE 1건을 따로 만든다 (출발 시각 "12:30出" 반영)
  *     - 행사: 코스/통제구간 경로마다 LINE 1건 (시간은 통제시간 우선, 없으면 일시). 통제구간·통제 줄은 kind CONTROL, 코스는 EVENT
  *     - 경유지가 2개 이상인 선은 카카오 도보 경로(WalkRouteClient)로 **도로를 따라** 잇고 반경 spatic-route-radius-m 을 쓴다.
- *       도보 경로를 못 받으면 경유지를 직선으로 잇고 반경 spatic-radius-m
+ *       도보 경로를 못 받으면 경유지를 직선으로 잇고 반경 spatic-point-radius-m
+ *     - 반경은 통제 수준(통제 없음 / n차선 / 전면통제)별로 다르다 (controlLevelOf)
  *     - 좌표를 하나도 못 찾으면 건너뜀 (영향 계산 불가)
  *  TLS: spatic.go.kr 인증서 체인 문제는 SpaticTls 참고 (spatic-ca-pem / spatic-insecure-tls)
  *  source SPATIC, sourceRef "spatic-<mgrSeq>-<n>[-m<k>]" 로 같은 글을 다시 읽어도 upsert 된다.
@@ -360,7 +361,6 @@ public class SpaticProtestSource implements IncidentSource {
     public List<Incident> toIncidents(Post post, LocalDate date) {
         List<Incident> out = new ArrayList<>();
         int n = 0;
-        int radius = props.getIncident().getSpaticRadiusM();
         for (Item it : post.items()) {
             n++;
             String refBase = "spatic-" + post.mgrSeq() + "-" + n;
@@ -371,10 +371,14 @@ public class SpaticProtestSource implements IncidentSource {
             // 본 항목: 장소(지점 또는 구간/경로)
             List<PathPoint> pts = geocodeAll(it.placeNodes());
             String kind = kindOf(it);
+            String level = controlLevelOf(it);
+            int radius = props.getIncident().spaticPointRadius(level);
             if (!pts.isEmpty()) {
                 Incident i = base(kind, it, start, end, refBase, radius);
+                i.setMarch(isCourse(it, kind));
+                i.setControlLevel(level);
                 i.setTitle(cut(titleOf(it), 190));
-                i.setGeometry(pts.size() >= 2 ? lineGeometry(pts) : Geometry.point(pts.get(0).getLat(), pts.get(0).getLng(), radius));
+                i.setGeometry(pts.size() >= 2 ? lineGeometry(pts, level) : Geometry.point(pts.get(0).getLat(), pts.get(0).getLng(), radius));
                 out.add(i);
             } else {
                 log.debug("[SPATIC] 좌표 없음 → 건너뜀: {}", it.placeRaw());
@@ -393,6 +397,9 @@ public class SpaticProtestSource implements IncidentSource {
                 if (ms == null || ms.isBefore(start)) ms = start;
                 OffsetDateTime me = end.isAfter(ms) ? end : ms.plusHours(2);
                 Incident i = base("PROTEST", it, ms, me, refBase + "-m" + k, radius);
+                String marchLevel = controlLevelOf(m.note() == null ? null : SpaticDetailParser.lanesOf(m.note()));
+                i.setMarch(true);
+                i.setControlLevel(marchLevel);
                 String mt = "행진 " + String.join(" → ", m.nodes());
                 i.setTitle(cut(mt, 190));
                 i.setPlaceText(cut(mt + (m.note() != null ? " (" + m.note() + ")" : ""), 290));
@@ -400,7 +407,7 @@ public class SpaticProtestSource implements IncidentSource {
                     String lanes = SpaticDetailParser.lanesOf(m.note());
                     i.setDetourText(lanes != null ? lanes + " 통제 신고 (행진)" : "행진 " + m.note());
                 }
-                i.setGeometry(lineGeometry(line));
+                i.setGeometry(lineGeometry(line, marchLevel));
                 out.add(i);
             }
         }
@@ -408,10 +415,10 @@ public class SpaticProtestSource implements IncidentSource {
     }
 
     /**
-     * 경유지(2개 이상) → LINE geometry. 카카오 도보 경로로 도로를 따라 잇고(반경 spatic-route-radius-m),
-     * 못 받으면 경유지 직선(반경 spatic-radius-m). 같은 경유지 조합은 캐시.
+     * 경유지(2개 이상) → LINE geometry. 카카오 도보 경로로 도로를 따라 잇고(반경 spatic-line-radius-m),
+     * 못 받으면 경유지 직선(반경 spatic-point-radius-m). 반경은 통제 수준(level)별. 같은 경유지 조합은 캐시.
      */
-    Geometry lineGeometry(List<PathPoint> waypoints) {
+    Geometry lineGeometry(List<PathPoint> waypoints, String level) {
         String key = waypoints.stream().map(p -> String.format(java.util.Locale.ROOT, "%.5f,%.5f", p.getLat(), p.getLng())).reduce((a, b) -> a + "|" + b).orElse("");
         List<PathPoint> routed = walkCache.computeIfAbsent(key, k -> {
             try {
@@ -424,8 +431,8 @@ public class SpaticProtestSource implements IncidentSource {
         });
         // 도보 API 가 경유지를 그대로 돌려준 경우(Mock·조각 실패)는 "도로를 따라간 선" 이 아니므로 넓은 반경을 쓴다
         boolean routedOk = routed.size() > waypoints.size();
-        if (routedOk) return Geometry.line(routed, props.getIncident().getSpaticRouteRadiusM());
-        return Geometry.line(waypoints, props.getIncident().getSpaticRadiusM());
+        if (routedOk) return Geometry.line(routed, props.getIncident().spaticLineRadius(level));
+        return Geometry.line(waypoints, props.getIncident().spaticPointRadius(level));
     }
 
     private Incident base(String kind, Item it, OffsetDateTime start, OffsetDateTime end, String ref, int radius) {
@@ -446,6 +453,37 @@ public class SpaticProtestSource implements IncidentSource {
         if ("PROTEST".equals(it.kind())) return "PROTEST";
         String p = it.placeRaw() == null ? "" : it.placeRaw();
         return (p.contains("· 통제구간") || p.contains("· 통제:") || p.contains("· 통제 :")) ? "CONTROL" : "EVENT";
+    }
+
+    // ---- 분류 (FR-11 지연 계산용): 행진 여부 × 통제 수준. 느려지는 정도·범위는 이 분류로 정한다 ----
+
+    /**
+     * 차로 메모("1개차로", "하위2개차로", "편도全차로") → 통제 수준 (Incident.CONTROL_*).
+     * 全차로는 편도여도 전면통제로 본다(그 방향 버스는 못 지나간다). 메모가 없으면 통제 없음.
+     */
+    public static String controlLevelOf(String lanes) {
+        if (lanes == null || lanes.isBlank()) return Incident.CONTROL_NONE;
+        String s = lanes.replaceAll("\\s+", "");
+        return s.contains("全차로") || s.contains("전차로") ? Incident.CONTROL_FULL : Incident.CONTROL_PARTIAL;
+    }
+
+    /**
+     * 본 항목(집회 장소 / 행사의 코스·통제구간·장소)의 통제 수준.
+     *  - 원문에 "전면통제" 가 있으면 전면통제
+     *  - 차로 메모가 있으면 그 메모대로
+     *  - 차로 메모 없이 코스·통제구간(경유지 2개 이상)만 적힌 행사는 도로를 막는 것으로 보고 전면통제
+     *  - 그 밖(인도 집회, 장소만 적힌 행사)은 통제 없음
+     */
+    public static String controlLevelOf(Item it) {
+        String raw = it.placeRaw() == null ? "" : it.placeRaw().replaceAll("\\s+", "");
+        if (raw.contains("전면통제")) return Incident.CONTROL_FULL;
+        if (it.lanes() != null) return controlLevelOf(it.lanes());
+        return !"PROTEST".equals(it.kind()) && it.placeNodes().size() >= 2 ? Incident.CONTROL_FULL : Incident.CONTROL_NONE;
+    }
+
+    /** 본 항목이 "움직이는 행렬"인지: 행사의 코스(마라톤 등)만. 집회의 행진은 ※행진 줄마다 따로 만든다(toIncidents) */
+    static boolean isCourse(Item it, String kind) {
+        return "EVENT".equals(kind) && it.placeNodes().size() >= 2;
     }
 
     static String titleOf(Item it) {

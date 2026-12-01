@@ -36,7 +36,7 @@ function firstChips(it) {
       </span>
       <span v-for="it in routine.itineraries || []" :key="it.id" class="row" style="gap:6px;flex-wrap:wrap">
         <RouteChips :routes="firstChips(it)" :active-id="null" />
-        <span style="font-size:11px;color:var(--sub)">{{ it.summary }} · {{ minText(it.totalMin) }}</span>
+        <span style="font-size:11px;color:var(--sub)">{{ it.summary }} · {{ minText(it.totalMin) }}<b v-if="it.delayMin" class="num" style="color:var(--route-red);font-weight:800"> + {{ minText(it.delayMin) }}</b></span>
       </span>
       <span class="row" style="justify-content:space-between;padding-top:10px;border-top:1px solid var(--surf);width:100%">
         <span class="row" style="gap:6px;font-size:13px;color:var(--sub)"><Icon name="bell" /><span class="num">{{ routine.alarmTime || '--:--' }} 알림</span></span>

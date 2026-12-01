@@ -155,7 +155,7 @@
     - 집회 표 → 지점(붉은 원) 또는 "A∼B" 구간(띠), ※행진 → 경로 띠(出 시각부터). 행사 코스·통제구간 → 경로 띠(통제시간 우선).
     장소명은 TMAP POI 로 좌표를 찾으므로 tdy.api.tmap-key 가 있어야 하고, 좌표를 못 찾은 건은 건너뜁니다 (로그 [SPATIC]).
     행진·코스처럼 경유지가 2개 이상이면 **카카오 도보경로 API**(tdy.api.kakao-rest-key, 대중교통 경로와 같은 키)로
-    경유지를 도로를 따라 이어 그립니다 (반경 spatic-route-radius-m 150). 키가 없거나 실패하면 직선 + 반경 spatic-radius-m(400).
+    경유지를 도로를 따라 이어 그립니다 (반경 spatic-line-radius-m — 통제 수준별 100/150/250). 키가 없거나 실패하면 직선 + 반경 spatic-point-radius-m(통제 수준별 150/300/500).
     끄기: tdy.incident.spatic-enabled: false.
     ※ 오늘 글이 아직 없으면(07:30 전) 0건 — 다음 회차에 자동 재시도. 글이 올라왔는데 안 보이면 로그의 [SPATIC] 줄을 확인.
     ※ "PKIX path building failed" 가 나면: spatic.go.kr 이 중간 인증서를 안 내려줘 Java 가 검증에 실패하는 것.

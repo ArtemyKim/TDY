@@ -28,6 +28,7 @@ public class Schedule {
     private String kcalId;    // 카카오 톡캘린더 일정 id
     private String createdAt;
     private String preSentAt;  // (더 쓰지 않음) 예전 미리 알림을 보낸 시각
+    private Integer delayMin;  // 응답 전용: 오늘 일정이면 이례상황 때문에 더 걸리는 시간(분). ScheduleService 가 채운다 (저장하지 않음)
     private String leadSentAt; // 출발 알림을 보낸 시각 (ISO, 아직이면 null) — 앱이 열려 있으면 이 값을 보고 화면에서 울린다
 
     // ---- API 전용 (JSON 객체) ----
@@ -86,6 +87,9 @@ public class Schedule {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public String getLeadSentAt() { return leadSentAt; }
     public void setLeadSentAt(String leadSentAt) { this.leadSentAt = leadSentAt; }
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public Integer getDelayMin() { return delayMin; }
+    public void setDelayMin(Integer delayMin) { this.delayMin = delayMin; }
     public JsonNode getFrom() { return from; }
     public void setFrom(JsonNode from) { this.from = from; }
     public JsonNode getTo() { return to; }

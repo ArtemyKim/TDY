@@ -38,7 +38,9 @@ import com.tdy.domain.transit.dto.Leg;
 import com.tdy.domain.transit.dto.LegRoute;
 import com.tdy.domain.transit.dto.TransitResponse;
 import com.tdy.domain.transit.service.TransitService;
+import com.tdy.domain.transit.service.DelayCalculator;
 import com.tdy.global.common.TimeUtil;
+import com.tdy.global.config.TdyProperties;
 import com.tdy.global.exception.BusinessException;
 import com.tdy.global.exception.ErrorCode;
 
@@ -62,9 +64,11 @@ public class RoutineService {
     private final IncidentService incidentService;
     private final TransitService transitService;
     private final ObjectMapper om;
+    private final TdyProperties props;
 
     public RoutineService(RoutineMapper routineMapper, RoutineTargetResolver resolver, IncidentService incidentService,
-                          TransitService transitService, ObjectMapper om) {
+                          TransitService transitService, ObjectMapper om, TdyProperties props) {
+        this.props = props;
         this.routineMapper = routineMapper;
         this.resolver = resolver;
         this.incidentService = incidentService;
@@ -225,7 +229,9 @@ public class RoutineService {
             r.setDepartSentAt(d == null ? null : TimeUtil.iso(d.getDepartSentAt()));
         }
         try {
-            r.setIncidents(incidentsOf(r)); // 목록 카드 "이 루틴에 이례상황 있음" (실패해도 루틴 목록은 떠야 한다)
+            List<IncidentImpact> all = todayImpacts(r);
+            r.setIncidents(incidentsOf(r, all)); // 목록 카드 "이 루틴에 이례상황 있음" (실패해도 루틴 목록은 떠야 한다)
+            setDelays(r, all);                   // 목록 카드 "40분 + 5분"
         } catch (Exception e) {
             log.debug("[루틴] 이례상황 조회 실패 (무시): {}", e.toString());
         }
@@ -415,9 +421,34 @@ public class RoutineService {
      * 오늘이 루틴 요일이 아니면 없다 — 예전엔 시각·요일을 안 봐서 9시 루틴에 15~18시 공사가, 평일 루틴에 주말 집회가 떴다.
      */
     public List<IncidentImpact> incidentsOf(Routine r) {
+        return incidentsOf(r, todayImpacts(r));
+    }
+
+    /** 오늘 이 루틴의 노선들에 걸린 영향 전부 (구간·시간대로 거르기 전). 오늘이 루틴 요일이 아니면 없다 */
+    private List<IncidentImpact> todayImpacts(Routine r) {
+        if (!r.runsOn(TimeUtil.dayCode(TimeUtil.today().getDayOfWeek()))) return List.of();
+        return incidentService.impactsForRoutes(r.getRouteIds());
+    }
+
+    /**
+     * 경로마다 오늘 이례상황 때문에 더 걸리는 시간(분)을 채운다 (DelayCalculator — 경로 검색과 같은 계산).
+     * 출발 시각 = 희망 탑승 시각 − 첫 도보. 알림 시각은 당기지 않는다 (표시만).
+     */
+    private void setDelays(Routine r, List<IncidentImpact> all) {
+        LocalTime board = TimeUtil.parseHHmm(r.getBoardTime());
+        for (RoutineItinerary it : r.getItineraries()) {
+            if (it.getItinerary() == null || board == null || all.isEmpty()) {
+                it.setDelayMin(0);
+                continue;
+            }
+            ZonedDateTime depart = ZonedDateTime.of(TimeUtil.today(), board, TimeUtil.SEOUL)
+                    .minusMinutes(it.getWalkToFirstMin() == null ? 0 : it.getWalkToFirstMin());
+            it.setDelayMin(DelayCalculator.delayMin(it.getItinerary(), all, depart, props.getIncident()::slowPct));
+        }
+    }
+
+    private List<IncidentImpact> incidentsOf(Routine r, List<IncidentImpact> all) {
         LocalDate today = TimeUtil.today();
-        if (!r.runsOn(TimeUtil.dayCode(today.getDayOfWeek()))) return List.of();
-        List<IncidentImpact> all = incidentService.impactsForRoutes(r.getRouteIds());
         List<IncidentImpact> out = new ArrayList<>();
         for (IncidentImpact i : all) {
             boolean hit = false;

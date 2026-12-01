@@ -2,8 +2,10 @@ package com.tdy.domain.transit.service;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -21,6 +23,7 @@ import com.tdy.domain.transit.dto.LegRoute;
 import com.tdy.domain.transit.dto.TransitRequest;
 import com.tdy.domain.transit.dto.TransitResponse;
 import com.tdy.global.common.TimeUtil;
+import com.tdy.global.config.TdyProperties;
 import com.tdy.infra.external.TransitClient;
 
 /**
@@ -29,6 +32,7 @@ import com.tdy.infra.external.TransitClient;
  * - BUS 구간의 노선 묶음에 실시간 도착·예측 좌석을 붙이고 가장 빨리 오는 노선을 대표로 (enrichRoutes), 버스 시작 경로를 앞에 (busFirst),
  *   경로마다 tag(최소 환승/좌석 여유/지하철 환승)를 붙인다
  * - 경로의 BUS 노선에 걸린 이례상황(IncidentImpact)을 incidents 로 함께 돌려준다 ("내 경로에 이례상황 있음" 배너)
+ * - 이례상황 때문에 더 걸리는 시간을 경로별로 계산해 delays 로 돌려준다 (DelayCalculator)
  * - 이례상황을 피하는 경로를 앞에 두고 "우회 추천" 태그를 붙인다. 후보가 전부 걸리면 근처 지하철역 경유 우회 경로를 추가한다 (DetourPlanner)
  */
 @Service
@@ -41,10 +45,12 @@ public class TransitService {
     private final IncidentService incidentService;
     private final BusService busService;
     private final DetourPlanner detourPlanner;
+    private final TdyProperties props;
 
     public TransitService(@Qualifier("transitClient") TransitClient transitClient,
                           @Qualifier("mockTransitClient") TransitClient mockTransitClient, IncidentService incidentService,
-                          BusService busService, DetourPlanner detourPlanner) {
+                          BusService busService, DetourPlanner detourPlanner, TdyProperties props) {
+        this.props = props;
         this.client = transitClient;
         this.fallback = mockTransitClient;
         this.incidentService = incidentService;
@@ -102,7 +108,13 @@ public class TransitService {
                 impacts = incidentService.impactsForRoutes(new ArrayList<>(routeIds));
             }
         }
-        return new TransitResponse(out, onMySegments(impacts, out), source);
+        // 이례상황 때문에 더 걸리는 시간 (경로 카드의 "20분 + 10분")
+        Map<String, Integer> delays = new LinkedHashMap<>();
+        for (Itinerary it : out) {
+            int d = DelayCalculator.delayMin(it, impacts, depart, props.getIncident()::slowPct);
+            if (d > 0 && it.id() != null) delays.put(it.id(), d);
+        }
+        return new TransitResponse(out, onMySegments(impacts, out), source, delays);
     }
 
     /**

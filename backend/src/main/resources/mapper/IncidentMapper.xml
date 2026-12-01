@@ -5,7 +5,7 @@
 
   <sql id="incidentCols">
     id, kind, title, place_text, starts_at, ends_at, source, source_ref, confidence,
-    geom_type, geom_json, radius_m, detour_text, created_at
+    geom_type, geom_json, radius_m, detour_text, march, control_level, created_at
   </sql>
 
   <select id="findById" resultType="com.tdy.domain.incident.model.Incident">
@@ -30,14 +30,14 @@
 
   <insert id="upsert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
     INSERT INTO incidents (kind, title, place_text, starts_at, ends_at, source, source_ref, confidence,
-                           geom_type, geom_json, radius_m, detour_text)
+                           geom_type, geom_json, radius_m, detour_text, march, control_level)
     VALUES (#{kind}, #{title}, #{placeText}, #{startsAtTime}, #{endsAtTime}, #{source}, #{sourceRef}, #{confidence},
-            #{geomType}, #{geomJson}, #{radiusM}, #{detourText})
+            #{geomType}, #{geomJson}, #{radiusM}, #{detourText}, #{march}, #{controlLevel})
     ON CONFLICT (source, source_ref) DO UPDATE SET
       kind = EXCLUDED.kind, title = EXCLUDED.title, place_text = EXCLUDED.place_text,
       starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at, confidence = EXCLUDED.confidence,
       geom_type = EXCLUDED.geom_type, geom_json = EXCLUDED.geom_json, radius_m = EXCLUDED.radius_m,
-      detour_text = EXCLUDED.detour_text
+      detour_text = EXCLUDED.detour_text, march = EXCLUDED.march, control_level = EXCLUDED.control_level
   </insert>
 
   <select id="findIdBySourceRef" resultType="java.lang.Long">
@@ -91,6 +91,7 @@
     <result column="number" property="number"/>
     <result column="route_type" property="type"/>
     <result column="detour_text" property="detourText"/>
+    <result column="control_level" property="controlLevel"/>
     <!-- association 으로 묶지 않는다: 중첩 매핑은 부모 칼럼(이례상황·노선)이 같은 행을 한 객체로 합쳐서,
          한 노선에 영향 구간이 여럿일 때(V10) 한 줄만 남는다 -->
     <result column="from_stop_id" property="fromStop.stopId"/>
@@ -102,7 +103,7 @@
   </resultMap>
 
   <sql id="impactSelect">
-    SELECT ir.incident_id, i.kind, i.title, i.starts_at, i.ends_at, i.detour_text, ir.route_id, r.number, r.type AS route_type,
+    SELECT ir.incident_id, i.kind, i.title, i.starts_at, i.ends_at, i.detour_text, i.control_level, ir.route_id, r.number, r.type AS route_type,
            fs.stop_id AS from_stop_id, fs.name AS from_name, ir.from_seq AS from_seq,
            ts.stop_id AS to_stop_id,   ts.name AS to_name,   ir.to_seq   AS to_seq
     FROM incident_routes ir

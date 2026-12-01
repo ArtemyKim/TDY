@@ -255,8 +255,13 @@ public class TdyProperties {
         private int spaticSeedSeq = 2318;      // 처음 기동 시 "다음글" 탐색을 시작할 글 번호 (2026-11-09 행사 및 집회). DB 에 저장된 글이 있으면 그쪽을 우선
         private int spaticFixedSeq = 0;        // 0 이 아니면 탐색 없이 이 글 번호(mgrSeq)를 바로 읽는다 (시연·긴급용). 제목에 '행사 및 집회'만 있으면 날짜가 달라도 쓴다
         private String spaticLocalHtml = "";   // 비어 있지 않으면 사이트 대신 이 HTML 파일(브라우저에서 저장한 상세 페이지)을 읽는다 (시연·오프라인용)
-        private int spaticRadiusM = 400;       // 집회 지점(POINT)·직선 구간 영향 반경 — 임시값
-        private int spaticRouteRadiusM = 150;  // 도보 경로 API 로 도로를 따라 그린 행진/코스 LINE 의 영향 반경 (선이 정확하므로 좁게)
+        /**
+         * 통제 수준(none 통제 없음 | partial n차선 | full 전면통제)별 영향 반경(m) — 모두 임시값(추정). application.yml 에서 바꾼다.
+         *  spaticPointRadiusM : 집회 지점(POINT), 그리고 도보 경로를 못 받아 경유지를 직선으로 이은 선
+         *  spaticLineRadiusM  : 도로를 따라 그린 행진·코스·통제구간 선 (선이 정확하므로 좁게)
+         */
+        private java.util.Map<String, Integer> spaticPointRadiusM = new java.util.LinkedHashMap<>(java.util.Map.of("none", 150, "partial", 300, "full", 500));
+        private java.util.Map<String, Integer> spaticLineRadiusM = new java.util.LinkedHashMap<>(java.util.Map.of("none", 100, "partial", 150, "full", 250));
         private boolean spaticInsecureTls = true; // spatic.go.kr 인증서 체인 문제(PKIX) 우회 — spatic 연결에만 적용. spatic-ca-pem 이 있으면 무시
         private String spaticCaPem = "";       // spatic CA 인증서 PEM (classpath:spatic/ca.pem 또는 파일 경로). 넣으면 정식 검증
         private String itsKey = "";            // ItsEventSource — 비어 있으면 수집 안 함
@@ -264,6 +269,15 @@ public class TdyProperties {
         private String topisKey = "";          // 서울 열린데이터광장 인증키 (실시간 돌발정보 AccInfo) — 비면 수집 안 함
         private int topisPollMinutes = 5;      // TOPIS 돌발정보 확인 간격(분)
         private int topisRadiusM = 300;        // TOPIS 돌발(사고·공사 등) 영향 반경 — 임시값
+        /** 통제 수준(none | partial | full)별 "얼마나 느려지는지"(%) — 임시값. 50 이면 그 구간 시간이 2배 (DelayCalculator) */
+        private java.util.Map<String, Integer> slowPct = new java.util.LinkedHashMap<>(java.util.Map.of("none", 10, "partial", 30, "full", 50));
+        public java.util.Map<String, Integer> getSlowPct() { return slowPct; }
+        public void setSlowPct(java.util.Map<String, Integer> v) { this.slowPct = v; }
+        /** 통제 수준(Incident.CONTROL_*)의 느려지는 정도(%). 수준이 없거나 설정에 없으면 0 */
+        public int slowPct(String controlLevel) {
+            Integer v = slowPct == null || controlLevel == null ? null : slowPct.get(controlLevel.toLowerCase(java.util.Locale.ROOT));
+            return v == null ? 0 : Math.max(0, v);
+        }
         public String getTopisKey() { return topisKey; }
         public void setTopisKey(String v) { this.topisKey = v; }
         public boolean hasTopisKey() { return !isBlank(topisKey); }
@@ -315,10 +329,19 @@ public class TdyProperties {
         public void setSpaticFixedSeq(int v) { this.spaticFixedSeq = v; }
         public String getSpaticLocalHtml() { return spaticLocalHtml; }
         public void setSpaticLocalHtml(String v) { this.spaticLocalHtml = v; }
-        public int getSpaticRadiusM() { return spaticRadiusM; }
-        public void setSpaticRadiusM(int v) { this.spaticRadiusM = v; }
-        public int getSpaticRouteRadiusM() { return spaticRouteRadiusM; }
-        public void setSpaticRouteRadiusM(int v) { this.spaticRouteRadiusM = v; }
+        public java.util.Map<String, Integer> getSpaticPointRadiusM() { return spaticPointRadiusM; }
+        public void setSpaticPointRadiusM(java.util.Map<String, Integer> v) { this.spaticPointRadiusM = v; }
+        public java.util.Map<String, Integer> getSpaticLineRadiusM() { return spaticLineRadiusM; }
+        public void setSpaticLineRadiusM(java.util.Map<String, Integer> v) { this.spaticLineRadiusM = v; }
+        /** 통제 수준(Incident.CONTROL_*: NONE|PARTIAL|FULL)의 지점 반경. 설정에 그 수준이 없으면 n차선 값 */
+        public int spaticPointRadius(String controlLevel) { return radiusOf(spaticPointRadiusM, controlLevel, 300); }
+        /** 통제 수준의 도로를 따라 그린 선 반경 */
+        public int spaticLineRadius(String controlLevel) { return radiusOf(spaticLineRadiusM, controlLevel, 150); }
+        private static int radiusOf(java.util.Map<String, Integer> m, String level, int fallback) {
+            Integer v = m == null || level == null ? null : m.get(level.toLowerCase(java.util.Locale.ROOT));
+            if (v == null && m != null) v = m.get("partial");
+            return v == null ? fallback : v;
+        }
         public boolean isSpaticInsecureTls() { return spaticInsecureTls; }
         public void setSpaticInsecureTls(boolean v) { this.spaticInsecureTls = v; }
         public String getSpaticCaPem() { return spaticCaPem; }

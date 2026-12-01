@@ -1,6 +1,11 @@
 package com.tdy.domain.schedule.service;
 
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
@@ -8,8 +13,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tdy.domain.incident.service.IncidentService;
 import com.tdy.domain.schedule.dto.Schedule;
 import com.tdy.domain.schedule.mapper.ScheduleMapper;
+import com.tdy.domain.transit.dto.Itinerary;
+import com.tdy.domain.transit.dto.Leg;
+import com.tdy.domain.transit.dto.LegRoute;
+import com.tdy.domain.transit.service.DelayCalculator;
+import com.tdy.global.common.TimeUtil;
+import com.tdy.global.config.TdyProperties;
 import com.tdy.global.exception.BusinessException;
 import com.tdy.global.exception.ErrorCode;
 
@@ -25,10 +37,14 @@ public class ScheduleService {
 
     private final ScheduleMapper mapper;
     private final ObjectMapper om;
+    private final IncidentService incidentService;
+    private final TdyProperties props;
 
-    public ScheduleService(ScheduleMapper mapper, ObjectMapper om) {
+    public ScheduleService(ScheduleMapper mapper, ObjectMapper om, IncidentService incidentService, TdyProperties props) {
         this.mapper = mapper;
         this.om = om;
+        this.incidentService = incidentService;
+        this.props = props;
     }
 
     public List<Schedule> list(long userId) {
@@ -93,7 +109,28 @@ public class ScheduleService {
         s.setFrom(node(s.getFromJson()));
         s.setTo(node(s.getToJson()));
         s.setItinerary(node(s.getItineraryJson()));
+        s.setDelayMin(delayOf(s));
         return s;
+    }
+
+    /**
+     * 오늘 일정이고 경로를 골라 뒀으면: 이례상황 때문에 더 걸리는 시간(분) — 목록의 "40분 + 5분" (DelayCalculator, 경로 검색과 같은 계산).
+     * 그 밖은 0 (이례상황은 오늘 것만 알고 있다). 계산에 실패해도 일정 목록은 떠야 하므로 0.
+     */
+    private int delayOf(Schedule s) {
+        try {
+            if (s.getItinerary() == null || !TimeUtil.today().toString().equals(s.getDate())) return 0;
+            LocalTime time = TimeUtil.parseHHmm(s.getTime());
+            if (time == null) return 0;
+            Itinerary it = om.treeToValue(s.getItinerary(), Itinerary.class);
+            Set<String> routeIds = new LinkedHashSet<>();
+            for (Leg l : it.legs()) for (LegRoute r : l.routes()) if (r.routeId() != null) routeIds.add(r.routeId());
+            if (routeIds.isEmpty()) return 0;
+            return DelayCalculator.delayMin(it, incidentService.impactsForRoutes(new ArrayList<>(routeIds)),
+                    ZonedDateTime.of(TimeUtil.today(), time, TimeUtil.SEOUL), props.getIncident()::slowPct);
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private String json(JsonNode n) {

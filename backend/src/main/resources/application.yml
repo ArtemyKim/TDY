@@ -108,8 +108,12 @@ tdy:
     spatic-seed-seq: 2318  # 처음 기동 때 탐색을 시작할 글 번호. DB 에 SPATIC 이례상황이 있으면 그 글 번호부터
     spatic-fixed-seq: 0    # 0 이 아니면 탐색 없이 이 글 번호(mgrSeq)를 바로 읽는다 (시연·긴급용, application-local.yml 에서 덮어쓰기)
     spatic-local-html: ""  # 브라우저에서 저장한 상세 페이지 HTML 파일 경로. 넣으면 사이트 대신 이 파일을 읽는다 (시연·오프라인용)
-    spatic-radius-m: 400   # 집회 지점·직선 구간 영향 반경 (임시)
-    spatic-route-radius-m: 150  # 카카오 도보경로로 도로를 따라 그린 행진/코스 선의 영향 반경
+    # 통제 수준별 영향 반경(m) — 모두 임시값. none = 통제 없음(인도 집회 등) / partial = n차선 통제 / full = 전면통제(편도 全차로, 행사 코스·통제구간)
+    # 지도에 그리는 범위와 영향 노선 판정에 같이 쓰인다. 바꾸면 서버를 다시 켜야 하고, 다음 수집 때부터 반영된다
+    spatic-point-radius-m: { none: 150, partial: 300, full: 500 }  # 집회 지점, 그리고 도보 경로를 못 받아 직선으로 이은 선
+    spatic-line-radius-m:  { none: 100, partial: 150, full: 250 }  # 카카오 도보경로로 도로를 따라 그린 행진·코스·통제구간 선
+    # 통제 수준별 "얼마나 느려지는지"(%) — 임시값. 50 이면 그 구간을 지나는 시간이 2배. 경로 검색의 "20분 + 10분" 계산에 쓴다 (DelayCalculator)
+    slow-pct: { none: 10, partial: 30, full: 50 }
     # spatic.go.kr 은 서버가 중간 인증서를 안 내려줘 Java 기본 설정으로는 "PKIX path building failed" 가 난다.
     #  - spatic-insecure-tls: true  → spatic 연결에만 인증서 검증 생략 (기본, 바로 동작)
     #  - spatic-ca-pem: classpath:spatic/ca.pem → 브라우저에서 내보낸 CA 인증서(PEM)를 신뢰 목록에 추가 (정석, 넣으면 위 옵션은 무시)

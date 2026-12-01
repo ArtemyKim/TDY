@@ -115,7 +115,7 @@ Bus = { "vehicleId","plateNo","lat","lng","stopSeq","stopId","remainSeat","conge
 | GET | `/stations/{stationId}/arrivals` | `{ arrivals:[{ line, direction, destination, arrivalSec, congestion? }], updatedAt, stale }` |
 
 ## 7. 대중교통 경로 (경로 안내·경로 지도·루틴 후보)
-| POST | `/transit/routes` | `{ start:{lat,lng,name}, end:{lat,lng,name}, departAt? }` → `{ itineraries: Itinerary[], incidents: IncidentImpact[], source:"KAKAO"|"TMAP"|"MOCK" }` |
+| POST | `/transit/routes` | `{ start:{lat,lng,name}, end:{lat,lng,name}, departAt? }` → `{ itineraries: Itinerary[], incidents: IncidentImpact[], source:"KAKAO"|"TMAP"|"MOCK", delays: { "<경로 id>": 분 } }` |
 
 ```json
 Itinerary = { "id","totalMin","distanceM","arriveAt","transfers","fare","fareMax"?, "firstMode":"BUS"|"SUBWAY",
@@ -150,11 +150,16 @@ Incident = { "id", "kind":"PROTEST"|"ACCIDENT"|"CONSTRUCTION"|"EVENT"|"CONTROL",
   "geometry": { "type":"POINT"|"LINE"|"POLYGON", "points":[{lat,lng}], "radiusM": 1000 },
   "buffer": [{lat,lng}] | null,      // 영향 범위 폴리곤: LINE(행진)은 반경만큼 둥글게 띄운 버퍼(GeoUtil.bufferLine), POLYGON 은 그대로, POINT 는 null(원으로 그림)
   "detourText": "서대문에서 하차 권장 · 5호선 환승" | null,
+  "march": true|false,               // 행진·행사 코스처럼 움직이는 행렬인지
+  "controlLevel": "NONE"|"PARTIAL"|"FULL"|null,  // 통제 수준: 통제 없음 | n차선 통제 | 전면통제(편도 全차로, 차로 표기 없는 행사 코스·통제구간 포함). SPATIC 만 채우고 그 밖은 null
   "affectedRouteIds":[...] }
 IncidentImpact = { "incidentId","kindLabel","title","startsAt","endsAt","routeId","number","type":"광역직행"(노선 유형 — 번호 배지 색용),
-                   "fromStop":{stopId,name,seq}, "toStop":{stopId,name,seq}, "detourText" }
+                   "fromStop":{stopId,name,seq}, "toStop":{stopId,name,seq}, "detourText", "controlLevel":"NONE"|"PARTIAL"|"FULL"|null }
+delays (경로 검색): 이례상황 때문에 더 걸리는 시간(분). 0분인 경로는 없다. 버스 구간(대표 노선)만, 구간 시간을 정류장 수로 나눠 영향 구간에 든 정류장만큼,
+이례상황 시간이 그 구간을 지나는 시간대와 겹칠 때만, 통제 수준이 있는 이례상황(SPATIC)만 계산한다. 느려지는 정도는 `tdy.incident.slow-pct`(none 10 / partial 30 / full 50 %, 임시값) —
+p% 느려짐 = 그 부분 시간이 1/(1−p) 배(50% → 2배). 겹치면 큰 값 하나. 화면은 "20분 + 10분" 으로 보여 준다.
 IncidentImpact 는 "노선이 범위를 지나는 구간" 하나다 — 순환·왕복 노선은 같은 incidentId·routeId 로 구간(fromStop~toStop)이 다른 항목이 여러 개 올 수 있다.
-지도 표시: 테두리 없는 반투명 붉은 면 (POINT 원 / buffer 폴리곤). 반경은 연구 전까지 임시 1km (`tdy.incident.default-radius-m`).
+지도 표시: 테두리 없는 반투명 붉은 면 (POINT 원 / buffer 폴리곤). 반경은 원천별: SPATIC 은 통제 수준별(`tdy.incident.spatic-point-radius-m` 지점 none 150 / partial 300 / full 500, `spatic-line-radius-m` 도로를 따라 그린 선 none 100 / partial 150 / full 250 — 모두 임시값), TOPIS 는 300m(`topis-radius-m`), 인파는 묶인 정류장을 덮는 250~800m.
 원천: SPATIC(서울경찰청 교통정보센터 "행사 및 집회" 글 크롤러 `SpaticProtestSource`, 기동 시·매시 5분·07:45 — 집회 POINT/구간 LINE, 행진·행사 코스는 카카오 도보경로로 도로를 따라 그린 LINE, kind PROTEST/EVENT/CONTROL) · TOPIS(서울시 실시간 돌발정보, 5분마다, 키 필요 — `TopisAccCollectJob`) · ITS(키 필요). 시연용 DUMMY·CSV 는 제거됨. SPATIC 과 TOPIS 에 같은 집회가 둘 다 올 수 있음(중복 정리는 추후)
 정책: 지연 분·범위를 (행진 여부 × 통제 수준) 규칙표로 정하는 것은 설계 중. 그때까지 "이례상황 있음" 수준으로만 안내하고 알람은 당기지 않는다.
 ```
@@ -188,7 +193,8 @@ Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alar
   "incidents": IncidentImpact[] (오늘 탑승 구간에 걸리고 이동 시간대와도 겹치는 이례상황 — 목록 카드·드로어 표시. 이동 시간대 = 희망 탑승 시각 − 첫 도보 ~ + 전체 소요 시간, 앞뒤 10분 여유. 오늘이 루틴 요일이 아니면 빈 배열),
   "itineraries":[ RoutineItinerary ] }
 RoutineItinerary = { "id", "priority", "firstMode", "summary":"1004 · 환승 0회", "totalMin","transfers","fare",
-  "walkToFirstMin","walkFromLastMin", "firstStopId","lastStopId","lastLat","lastLng", "itinerary":Itinerary, "selectedRouteIds":{...} }
+  "walkToFirstMin","walkFromLastMin", "firstStopId","lastStopId","lastLat","lastLng", "itinerary":Itinerary, "selectedRouteIds":{...},
+  "delayMin": 분 (응답 전용 — 오늘 이례상황 때문에 더 걸리는 시간. §7 delays 와 같은 계산, 출발 = 희망 탑승 − 첫 도보. 오늘이 루틴 요일이 아니면 0. 알림 시각은 당기지 않는다) }
 RoutinePreview = { "targetIndex", "targetRouteId", "busArrivalAt", "departBy", "alarmAt",
   "perItinerary":[ { "index","firstMode","summary","routeId","number","busArrivalAt","departBy" } ] }
 RoutineStatus = { "routine":Routine, "today":"2026-11-03",
@@ -224,7 +230,7 @@ Schedule = { "id", "title"(필수, ≤60), "color", "on"(알림 받기), "date":
              "from":{name,lat,lng,...}|null, "to":{...}|null, "itinerary": Itinerary|null(고른 경로 스냅샷), "source":"KAKAO"|"TMAP"|"MOCK"|null,
              "lead": 분(0~120, 기본 5 — 출발 알림을 출발 시각보다 몇 분 먼저), "src":"직접"|"google"|"kakao"(어디서 온 일정인지),
              "gcalId"?(구글 캘린더 일정 id), "kcalId"?(톡캘린더 일정 id), "gcalLoc"?(가져온 캘린더의 장소 원문), "createdAt",
-             "leadSentAt": ISO|null(출발 알림을 보낸 시각) — 응답 전용, 서버가 채움 }
+             "leadSentAt": ISO|null(출발 알림을 보낸 시각), "delayMin": 분(오늘 일정이고 경로가 있으면 이례상황 때문에 더 걸리는 시간 — §7 delays 와 같은 계산, 그 밖은 0) — 응답 전용, 서버가 채움 }
 ```
 from/to/itinerary 는 서버가 해석하지 않고 보낸 JSON 그대로 저장·반환한다.
 알림(`ScheduleAlarmScheduler`, 매분): `on` 이 켜진 일정에 출발 알림(출발 `lead` 분 전, 놓쳐도 출발 5분 뒤까지)을 한 번 보낸다.

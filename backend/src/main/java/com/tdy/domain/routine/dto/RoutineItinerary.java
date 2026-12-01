@@ -33,6 +33,7 @@ public class RoutineItinerary {
 
     // ---- 객체 형태 (서비스가 채움) ----
     private Itinerary itinerary;
+    private Integer delayMin; // 응답 전용: 오늘 이례상황 때문에 더 걸리는 시간(분). RoutineService 가 채운다 (저장하지 않음)
     private Map<String, List<String>> selectedRouteIds;
 
     /** 첫 대중교통 구간 (없으면 null) */
@@ -84,6 +85,8 @@ public class RoutineItinerary {
     public void setPriority(Integer priority) { this.priority = priority; }
     public String getFirstMode() { return firstMode; }
     public void setFirstMode(String firstMode) { this.firstMode = firstMode; }
+    public Integer getDelayMin() { return delayMin; }
+    public void setDelayMin(Integer delayMin) { this.delayMin = delayMin; }
     public String getSummary() { return summary; }
     public void setSummary(String summary) { this.summary = summary; }
     public Integer getTotalMin() { return totalMin; }

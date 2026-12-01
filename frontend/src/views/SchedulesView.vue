@@ -12,7 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import { listIncidents } from '@/api/incident'
 import { legColor } from '@/composables/useItineraryDraw'
-import { todayISO } from '@/utils/time'
+import { todayISO, minText } from '@/utils/time'
 import { links, removeFromCalendars } from '@/composables/calendars'
 
 const router = useRouter()
@@ -97,10 +97,9 @@ onMounted(loadIncidents)
 function segs(it) {
   return (it?.legs || []).map((l) => ({ grow: Math.max(1, (l.min || 1) / 4), color: legColor(l) }))
 }
+/** 소요 시간 — 뒤에 이례상황 추가 시간("+ 5분")과 환승 횟수가 붙는다 (템플릿) */
 function summary(it) {
-  if (!it) return '경로 없음 · 수정에서 경로 찾기'
-  const t = it.totalMin >= 60 ? `${Math.floor(it.totalMin / 60)}시간${it.totalMin % 60 ? ' ' + (it.totalMin % 60) + '분' : ''}` : `${it.totalMin}분`
-  return `${t} · 환승 ${it.transfers ?? 0}회`
+  return it ? minText(it.totalMin) : '경로 없음 · 수정에서 경로 찾기'
 }
 const isPast = (s) => s.date < today || (s.date === today && (s.time || '') <= nowHHMM())
 /** 행 클릭: 경로가 있으면 지도, 없으면 수정 화면 */
@@ -250,7 +249,7 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
                 <span class="ellipsis" style="max-width:45%">{{ s.from?.name || '출발지 없음' }}</span><span style="color:var(--chk-border)">→</span><span class="ellipsis" style="max-width:45%">{{ s.to?.name || '도착지 없음' }}</span>
               </span>
               <span v-if="s.itinerary" class="row" style="gap:3px;height:6px;width:100%"><span v-for="(g, i) in segs(s.itinerary)" :key="i" :style="`flex-grow:${g.grow};height:100%;border-radius:3px;background:${g.color}`"></span></span>
-              <span style="font-size:11px;color:var(--cap)">{{ summary(s.itinerary) }}{{ s.src === 'google' ? ' · Google 캘린더' : s.src === 'kakao' ? ' · 톡캘린더' : '' }}</span>
+              <span style="font-size:11px;color:var(--cap)">{{ summary(s.itinerary) }}<b v-if="s.itinerary && s.delayMin" class="num" style="color:var(--route-red);font-weight:800"> + {{ minText(s.delayMin) }}</b>{{ s.itinerary ? ` · 환승 ${s.itinerary.transfers ?? 0}회` : '' }}{{ s.src === 'google' ? ' · Google 캘린더' : s.src === 'kakao' ? ' · 톡캘린더' : '' }}</span>
               <IncidentChip v-if="incidentsOf(s).length" :incident="incidentsOf(s)[0]" prefix="이 일정 경로에 이례상황 있음" :count="incidentsOf(s).length" @click.stop="router.push(`/transit/incident/${incidentsOf(s)[0].id}`)" />
             </span>
             <Icon name="chev" />
