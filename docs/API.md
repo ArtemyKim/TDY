@@ -222,13 +222,14 @@ RoutineStatus = { "routine":Routine, "today":"2026-11-03",
 ```json
 Schedule = { "id", "title"(필수, ≤60), "color", "on"(알림 받기), "date":"YYYY-MM-DD", "time":"HH:mm"(출발 시각),
              "from":{name,lat,lng,...}|null, "to":{...}|null, "itinerary": Itinerary|null(고른 경로 스냅샷), "source":"KAKAO"|"TMAP"|"MOCK"|null,
-             "pre": 분|null(미리 알림), "lead": 분(0~120, 기본 5), "src":"직접"|"google"|"kakao"(어디서 온 일정인지),
+             "lead": 분(0~120, 기본 5 — 출발 알림을 출발 시각보다 몇 분 먼저), "src":"직접"|"google"|"kakao"(어디서 온 일정인지),
              "gcalId"?(구글 캘린더 일정 id), "kcalId"?(톡캘린더 일정 id), "gcalLoc"?(가져온 캘린더의 장소 원문), "createdAt",
-             "preSentAt": ISO|null(미리 알림을 보낸 시각), "leadSentAt": ISO|null(출발 알림을 보낸 시각) — 응답 전용, 서버가 채움 }
+             "leadSentAt": ISO|null(출발 알림을 보낸 시각) — 응답 전용, 서버가 채움 }
 ```
 from/to/itinerary 는 서버가 해석하지 않고 보낸 JSON 그대로 저장·반환한다.
-알림(`ScheduleAlarmScheduler`, 매분): `on` 이 켜진 일정에 미리 알림(출발 `pre` 분 전, 놓치면 10분 안에만)과 출발 알림(출발 `lead` 분 전, 놓쳐도 출발 5분 뒤까지)을 각각 한 번 보낸다.
-같은 시각이면 출발 알림 하나만. PUT 으로 날짜·시각·`pre`·`lead` 를 바꾸면 그 알림의 발송 기록이 지워져 다시 울린다. 전달은 웹 푸시(§10) + 앱이 열려 있으면 프론트가 `preSentAt`/`leadSentAt` 을 보고 화면에서 울린다.
+알림(`ScheduleAlarmScheduler`, 매분): `on` 이 켜진 일정에 출발 알림(출발 `lead` 분 전, 놓쳐도 출발 5분 뒤까지)을 한 번 보낸다.
+PUT 으로 날짜·시각·`lead` 를 바꾸면 발송 기록이 지워져 다시 울린다. 전달은 웹 푸시(§10) + 앱이 열려 있으면 프론트가 `leadSentAt` 을 보고 화면에서 울린다.
+예전의 미리 알림(`pre`, `preSentAt`)은 출발 알림과 역할이 겹쳐 없앴다 — 필드는 응답에 남아 있지만 쓰지 않는다(알림을 보내지 않는다).
 gcalId/kcalId: 그 캘린더에서 **가져온** 일정(src 가 그 캘린더)이면 원본 id(중복 가져오기 방지), 아니면 우리가 그 캘린더에 **등록한** 일정의 id(수정·삭제에 사용).
 캘린더 읽기·쓰기 자체는 프론트가 구글·카카오 API 를 직접 부른다 (`composables/useGcal.js`, `useKcal.js`).
 
@@ -242,7 +243,7 @@ gcalId/kcalId: 그 캘린더에서 **가져온** 일정(src 가 그 캘린더)�
 
 ## 10. 푸시 🔒
 | GET | `/push/vapid-public-key` · POST/DELETE `/push/subscriptions` · POST `/push/test` | 기존과 동일 |
-payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"SCHEDULE_PRE"|"SCHEDULE_DEPART"|"CHAT_HELPFUL"|"CHAT_WEEKLY"|"TEST", title, body, routineId, url }`
+payload: `{ type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"SCHEDULE_DEPART"|"CHAT_HELPFUL"|"CHAT_WEEKLY"|"TEST", title, body, routineId, url }`
 루틴 알림은 `url:"/notification/{routineId}"`. 일정 알림(`SCHEDULE_*`)은 `routineId` 가 null 이고 `url:"/schedules/{id}/map"`(경로를 안 고른 일정은 `"/schedules"`).
 메신저 알림(§12-1)은 `routineId` 가 null 이고 `url` 이 `/chat/{stopId}`(도움 알림) 또는 `/chat`(주간 요약)이다.
 푸시는 그 계정으로 알림을 켠 브라우저(구독)가 있어야 전달된다. 로그인할 때 브라우저에 알림 권한이 이미 있으면 프론트가 자동으로 구독을 등록한다.

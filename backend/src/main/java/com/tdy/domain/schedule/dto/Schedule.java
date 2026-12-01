@@ -20,14 +20,14 @@ public class Schedule {
     private String toJson;
     private String itineraryJson;
     private String source;    // 경로 출처 KAKAO | TMAP | MOCK
-    private Integer pre;      // 미리 알림(분). null = 없음
+    private Integer pre;      // (더 쓰지 않음) 예전 미리 알림(분) — 출발 알림과 겹쳐 없앴다. 칼럼·필드만 남아 있다
     private Integer lead;     // 출발 알림을 나갈 시각보다 n분 먼저
     private String src;       // 직접 | google | kakao (어디서 온 일정인지)
     private String gcalId;    // 구글 캘린더 일정 id
     private String gcalLoc;   // 가져온 캘린더의 장소 원문
     private String kcalId;    // 카카오 톡캘린더 일정 id
     private String createdAt;
-    private String preSentAt;  // 미리 알림을 보낸 시각 (ISO, 아직이면 null) — 서버가 채운다
+    private String preSentAt;  // (더 쓰지 않음) 예전 미리 알림을 보낸 시각
     private String leadSentAt; // 출발 알림을 보낸 시각 (ISO, 아직이면 null) — 앱이 열려 있으면 이 값을 보고 화면에서 울린다
 
     // ---- API 전용 (JSON 객체) ----

@@ -10,9 +10,6 @@ const OLD_KEY = 'tdy.schedules'
 
 /** 일정 색 후보 (프로토타입 SCOLORS) */
 export const SCHEDULE_COLORS = ['#4472B8', '#E8705F', '#E79A2E', '#3CA370', '#8B6CD9', '#5A6B86']
-/** 미리 알림 선택지 [분, 표시]. null = 없음, 0 = 출발 시각에 */
-export const PRE_OPTIONS = [[null, '없음'], [0, '출발 시각에'], [5, '5분 전'], [10, '10분 전'], [15, '15분 전'], [30, '30분 전'], [60, '1시간 전'], [120, '2시간 전'], [1440, '1일 전']]
-export const preText = (m) => (PRE_OPTIONS.find((o) => o[0] === (m == null ? null : Number(m))) || [0, `${m}분 전`])[1]
 
 /** 서버로 보낼 모양 (id·createdAt 은 서버가 정한다) */
 function body(s) {
@@ -22,7 +19,7 @@ function body(s) {
 
 /**
  * Schedule = { id, title, color, on(알림 받기), date:'YYYY-MM-DD', time:'HH:mm'(출발 시각), from:{name,lat,lng}, to:{name,lat,lng},
- *              itinerary: Itinerary(스냅샷) | null, source:'KAKAO'|'TMAP'|'MOCK'|'', pre: 분|null(미리 알림), lead: 분(출발 알림을 나갈 시각보다 먼저),
+ *              itinerary: Itinerary(스냅샷) | null, source:'KAKAO'|'TMAP'|'MOCK'|'', lead: 분(출발 알림을 나갈 시각보다 먼저),
  *              src:'직접'|'google'|'kakao'(어디서 온 일정인지), gcalId?: 구글 캘린더 일정 id, kcalId?: 톡캘린더 일정 id
  *              (가져온 일정이면 중복 가져오기 방지, 우리가 등록한 일정이면 수정·삭제에 쓴다), gcalLoc?: 가져온 캘린더의 장소 원문, createdAt }
  */

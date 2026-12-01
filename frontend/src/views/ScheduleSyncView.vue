@@ -141,7 +141,7 @@ async function importPicked(c) {
       try {
         await schedules.save({
           title: e.title, color: SCHEDULE_COLORS[(i + 1) % SCHEDULE_COLORS.length], on: true,
-          date: e.date, time: e.time, from: null, to, itinerary: null, source: '', pre: null, lead: 5,
+          date: e.date, time: e.time, from: null, to, itinerary: null, source: '', lead: 5,
           src: c.link.src, [c.link.idField]: e.id, gcalLoc: e.loc || null,
         })
         n++

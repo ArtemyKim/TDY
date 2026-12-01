@@ -15,6 +15,8 @@ export const useUiStore = defineStore('ui', {
     showToilets: (() => { try { return localStorage.getItem('tdy.showToilets') === '1' } catch (e) { return false } })(),
     /** 지도 메인에 "항상 표시" 루틴 경로와 스케줄러 일정 경로를 그릴지 (전체 on/off, 브라우저에 기억) */
     showRoutines: (() => { try { return localStorage.getItem('tdy.showRoutines') !== '0' } catch (e) { return true } })(),
+    /** 지도에 대표 노선의 실시간 버스 위치 마커를 그릴지. 브라우저에 기억 */
+    showBuses: (() => { try { return localStorage.getItem('tdy.showBuses') !== '0' } catch (e) { return true } })(),
     /** 지도에 이례상황(마커·범위)을 그릴지. 브라우저에 기억 */
     showIncidents: (() => { try { return localStorage.getItem('tdy.showIncidents') !== '0' } catch (e) { return true } })(),
     /** 이례상황 패널(표시 on/off + 종류별 색 안내) 열림 (세션 동안만) */
@@ -43,6 +45,10 @@ export const useUiStore = defineStore('ui', {
     toggleRoutines() {
       this.showRoutines = !this.showRoutines
       try { localStorage.setItem('tdy.showRoutines', this.showRoutines ? '1' : '0') } catch (e) { /* ignore */ }
+    },
+    toggleBuses() {
+      this.showBuses = !this.showBuses
+      try { localStorage.setItem('tdy.showBuses', this.showBuses ? '1' : '0') } catch (e) { /* ignore */ }
     },
     toggleIncidents() {
       this.showIncidents = !this.showIncidents

@@ -44,18 +44,15 @@
   </delete>
 
   <!-- ===== 알림 (ScheduleAlarmScheduler) ===== -->
-  <!-- 알림을 켠 일정 중 아직 보낼 알림이 남은 것. 미리 알림은 최대 하루 전이라 내일 일정까지 본다 -->
+  <!-- 알림을 켠 일정 중 아직 출발 알림을 안 보낸 것 -->
   <select id="findAlarmCandidates" resultType="com.tdy.domain.schedule.dto.Schedule">
     SELECT <include refid="scheduleCols"/> FROM schedules
     WHERE alarm_on = true AND date BETWEEN CAST(#{from} AS DATE) AND CAST(#{to} AS DATE)
-      AND (lead_sent_at IS NULL OR (pre_min IS NOT NULL AND pre_sent_at IS NULL))
+      AND lead_sent_at IS NULL
     ORDER BY date, depart_time, id
   </select>
 
   <!-- 보냄 표시 (이미 표시돼 있으면 0 → 두 번 보내지 않는다) -->
-  <update id="markPreSent">
-    UPDATE schedules SET pre_sent_at = now() WHERE id = #{id} AND pre_sent_at IS NULL
-  </update>
   <update id="markLeadSent">
     UPDATE schedules SET lead_sent_at = now() WHERE id = #{id} AND lead_sent_at IS NULL
   </update>

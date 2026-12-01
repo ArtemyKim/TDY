@@ -18,6 +18,8 @@ export const useMapStore = defineStore('map', {
     mapRouteOverride: null, // 시트의 "내 루틴 노선" 칩으로 고른 노선 (routeId)
     focus: null, // 검색에서 돌아올 때 지도 중심으로 쓸 { lat, lng, stopId? }
     incidentRequest: null, // 패널(내 루틴)에서 "이 이례상황을 지도에서 보기" 요청 (incidentId) — 지도 메인이 처리하고 비운다
+    panRequest: null, // 패널에서 "지도를 이 지점으로 부드럽게 옮기기" 요청 { lat, lng } (줌 유지) — 지도 메인이 처리하고 비운다
+    routeBuses: null, // 패널에 노선 상세가 열려 있는 동안 그 노선의 실시간 버스 (number·color·typeGroup 포함). 열려 있지 않으면 null
     loading: false,
     lastLoadedAt: null,
   }),
@@ -38,6 +40,12 @@ export const useMapStore = defineStore('map', {
     },
     showIncident(id) {
       this.incidentRequest = id
+    },
+    panTo(p) {
+      this.panRequest = { lat: p.lat, lng: p.lng }
+    },
+    setRouteBuses(list) {
+      this.routeBuses = list
     },
     selectStop(stop) {
       this.selectedStopId = stop ? stop.stopId : null

@@ -74,9 +74,15 @@ async function loadArrival() {
     arrival.value = null
   }
 }
+/* 노선 상세가 열려 있는 동안 메인 지도에도 이 노선의 버스 위치를 그린다 (여기서 받은 값을 그대로 넘겨 조회를 한 번 더 하지 않는다). 화면을 떠나면 지운다 */
+watch([buses, detail], () => {
+  const d = detail.value
+  map.setRouteBuses(d ? buses.value.map((b) => ({ ...b, number: d.number, typeGroup: d.typeGroup, color: color.value })) : null)
+})
 function selectStop(s) {
   boardStopId.value = s.stopId
   map.selectStop(s)
+  if (s.lat != null && s.lng != null) map.panTo(s) // 메인 지도를 그 정류장으로 (줌 유지, 부드럽게)
   toast(`${s.name}을(를) 탑승 정류장으로 선택`)
   loadArrival()
 }
@@ -126,6 +132,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   sse && sse.stop()
   clearInterval(arrivalTimer)
+  map.setRouteBuses(null)
 })
 watch(() => route.params.id, () => init())
 </script>

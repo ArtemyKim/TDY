@@ -1,7 +1,7 @@
 <!-- 일정 추가/수정 — 프로토타입(일정 스케줄러)의 설정 행(그룹) 폼을 따른다.
      ① 제목 + 색  ② 출발·도착 장소(루틴과 같은 PlacePickerSheet) · 날짜 · 출발 시각  ③ 경로 찾기 → 하나 선택
      **일정 이름만 있으면 저장된다** — 출발·도착·경로는 비워 두고 나중에 골라도 된다(경로가 없으면 저장 뒤 지도 대신 목록으로)
-     ④ 미리 알림 · 출발 알림(나갈 시각보다 n분 먼저) · 알림 받기
+     ④ 출발 알림(나갈 시각보다 n분 먼저) · 알림 받기
      저장 구조는 기존 그대로(출발·도착·출발 시각·경로 스냅샷). 계정별 서버 저장(stores/schedule.js, /api/schedules), 경로는 선택 시점 스냅샷을 지도에 그린다 (FR-02 재사용) -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
@@ -11,7 +11,7 @@ import Pill from '@/components/common/Pill.vue'
 import TdyToggle from '@/components/common/TdyToggle.vue'
 import RouteCandidates from '@/components/transit/RouteCandidates.vue'
 import PlacePickerSheet from '@/components/routine/PlacePickerSheet.vue'
-import { useScheduleStore, SCHEDULE_COLORS, PRE_OPTIONS, preText } from '@/stores/schedule'
+import { useScheduleStore, SCHEDULE_COLORS } from '@/stores/schedule'
 import { useToast } from '@/composables/useToast'
 import { findTransitRoutes } from '@/api/transit'
 import { todayISO, minText } from '@/utils/time'
@@ -36,7 +36,6 @@ const f = ref({
   to: null,
   itinerary: null,
   source: '',
-  pre: null,
   lead: 5,
   src: '직접',
 })
@@ -94,7 +93,6 @@ const routeLabel = computed(() => (candLoading.value ? '경로를 찾는 중…'
 /* ---------- 알림 ---------- */
 const setOn = (v) => { f.value.on = v }
 const stepLead = (d) => { f.value.lead = Math.max(0, Math.min(120, (Number(f.value.lead) || 0) + d)) }
-const onPreChange = (e) => { const v = e.target.value; f.value.pre = v === '' ? null : Number(v) }
 /** 나갈 시각(출발 시각) 기준으로 알림 시각 미리보기 */
 const alarmPreview = computed(() => {
   if (!f.value.time) return ''
@@ -237,12 +235,6 @@ onMounted(async () => {
 
       <!-- ④ 알림 -->
       <div class="sgrp">
-        <label class="srw">
-          <Icon name="bell" color="#5A6B86" :size="16" /><span class="sl">미리 알림</span>
-          <select class="sv set sel" :value="f.pre == null ? '' : f.pre" aria-label="미리 알림" @change="onPreChange">
-            <option v-for="o in PRE_OPTIONS" :key="String(o[0])" :value="o[0] == null ? '' : o[0]">{{ o[1] }}</option>
-          </select><Icon name="chev" color="#B8C5DA" :size="16" />
-        </label>
         <div class="srw">
           <Icon name="bus" color="#5A6B86" :size="16" />
           <span class="col" style="gap:1px;min-width:0"><span class="sl">출발 알림</span><span style="font-size:11px;color:var(--cap)">나갈 시각보다 먼저 · {{ alarmPreview }}에 알림</span></span>
@@ -300,8 +292,7 @@ button.srw:hover:not(:disabled) { background: #FAFBFC; }
 .pickwrap { padding: 0 8px 8px; border-top: 1px solid #F1F3F7; }
 /* 날짜: 글자 위에 투명한 date 입력을 덮어 클릭하면 브라우저 달력이 뜨게 */
 .hidden-input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-.timeinp, .sel { border: 0; background: transparent; font-family: inherit; font-size: 15px; outline: none; cursor: pointer; padding: 0; }
-.sel { appearance: none; -webkit-appearance: none; }
+.timeinp { border: 0; background: transparent; font-family: inherit; font-size: 15px; outline: none; cursor: pointer; padding: 0; }
 .step { width: 28px; height: 28px; border-radius: 8px; background: #F1F3F7; font-size: 16px; font-weight: 700; color: var(--body); }
 .leadinp { width: 34px; border: 0; background: transparent; font-size: 15px; font-weight: 700; text-align: right; outline: none; font-family: inherit; color: var(--navy); -moz-appearance: textfield; appearance: textfield; }
 .leadinp::-webkit-inner-spin-button, .leadinp::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

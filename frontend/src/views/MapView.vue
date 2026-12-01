@@ -116,7 +116,7 @@ const mapSchedules = computed(() => {
   return schedules.upcoming(today, `${pad2(d.getHours())}:${pad2(d.getMinutes())}`).filter((s) => s.itinerary?.legs?.length)
 })
 /* ---------- 오른쪽 버튼: + (표시 설정) · 내 위치 · 챗봇(App.vue 의 교통 도우미) ----------
-   표시 토글 4개(화장실·이례상황·노선·정류장)는 + 를 눌렀을 때만 왼쪽에 펼쳐진다 */
+   표시 토글 5개(화장실·이례상황·노선·버스·정류장)는 + 를 눌렀을 때만 왼쪽에 펼쳐진다 */
 const layersOpen = ref(false)
 function toggleLayers() {
   layersOpen.value = !layersOpen.value
@@ -183,7 +183,7 @@ function applyBuses(data) {
 }
 function startBusStream(routeId) {
   stopBusStream()
-  if (!routeId) return
+  if (!routeId || !ui.showBuses) return // 버스 표시를 끄면 마커만 숨기지 않고 실시간 조회도 멈춘다
   sse = useSse({
     url: routeApi.busStreamUrl(routeId),
     eventName: 'buses',
@@ -197,6 +197,10 @@ function stopBusStream() {
   sse = null
   buses.value = []
 }
+
+watch(() => ui.showBuses, () => startBusStream(mapRouteId.value))
+/** 지도에 그릴 버스: 패널에 노선 상세가 열려 있으면 그 노선의 버스(검색에서 고른 노선 등 — 루틴에 없어도), 아니면 대표 노선의 버스 */
+const shownBuses = computed(() => (map.routeBuses ? (ui.showBuses ? map.routeBuses : []) : buses.value))
 
 /**
  * 지도에 그릴 루틴·일정 경로 (스케줄러 일정은 mapSchedules — 오늘 이후 일정의 경로 + "일정 제목 출발/도착" 핀):
@@ -457,6 +461,15 @@ async function applyFocus(f) {
   geo.locate().then((p) => !p.fallback && map.setMe({ lat: p.lat, lng: p.lng }))
 }
 watch(() => map.focus, (f) => { if (f && tmap.value) applyFocus(f) })
+/* 패널(노선 상세의 정류장 목록 등)이 요청한 지점으로 줌은 그대로 두고 부드럽게 옮긴다. 도착 지점 주변 정류장 핀도 함께 불러온다.
+   map.setCenter 는 부르지 않는다 — 지도 컨테이너가 center 변화를 보고 바로 건너뛰어 부드러운 이동이 끊긴다 */
+watch(() => map.panRequest, (p) => {
+  if (!p) return
+  map.panRequest = null
+  mapRef.value?.panTo(p.lat, p.lng)
+  lastLoadCenter = { lat: p.lat, lng: p.lng }
+  map.loadAround(p.lat, p.lng, { radius: lastRadius })
+})
 
 /* 루틴 불러오기 — 지도에 루틴 경로와 "루틴 경로 표시" 버튼을 그리려면 루틴 목록이 있어야 한다.
    PC 에서는 지도가 앱이 켜질 때 한 번만 마운트되므로, 마운트 때만 불러오면 그 뒤에 로그인한 사용자는
@@ -504,7 +517,7 @@ onBeforeUnmount(() => {
         :stops="ui.showStops && !zoomedOut ? map.stops : []"
         :selected-stop-id="map.selectedStopId"
         :stop-labels="stopLabels"
-        :buses="buses"
+        :buses="shownBuses"
         :me="map.me"
         :path="path"
         :path-color="pathColor"
@@ -536,7 +549,7 @@ onBeforeUnmount(() => {
     </FloatButton>
     <FloatButton label="내 위치로 이동" btn-style="position:absolute;right:16px;bottom:126px" @click="locate(false)"><Icon name="locate" /></FloatButton>
 
-    <!-- + 를 누르면 왼쪽에 펼쳐지는 표시 토글 (위→아래: 화장실 · 이례상황 · 노선 · 정류장). 켜져 있으면 primary 배경 -->
+    <!-- + 를 누르면 왼쪽에 펼쳐지는 표시 토글 (위→아래: 화장실 · 이례상황 · 노선 · 버스 · 정류장). 켜져 있으면 primary 배경 -->
     <div v-if="layersOpen" class="layerfabs" role="group" aria-label="지도 표시 설정">
       <button type="button" class="layerfab" :class="{ on: ui.showToilets }" :aria-pressed="ui.showToilets" @click="ui.toggleToilets()">
         <Icon name="toilet" :size="18" :color="ui.showToilets ? '#fff' : '#10294E'" /><span>화장실</span>
@@ -547,6 +560,10 @@ onBeforeUnmount(() => {
       </button>
       <button type="button" class="layerfab" :class="{ on: ui.showRoutines }" :aria-pressed="ui.showRoutines" @click="ui.toggleRoutines()">
         <Icon name="routeMap" :size="18" :color="ui.showRoutines ? '#fff' : '#10294E'" /><span>노선</span>
+      </button>
+      <!-- 대표 노선의 실시간 버스 위치 마커 (노선 번호 · 광역은 잔여 좌석) -->
+      <button type="button" class="layerfab" :class="{ on: ui.showBuses }" :aria-pressed="ui.showBuses" @click="ui.toggleBuses()">
+        <Icon name="bus" :size="18" :color="ui.showBuses ? '#fff' : '#10294E'" /><span>버스</span>
       </button>
       <button type="button" class="layerfab" :class="{ on: ui.showStops }" :aria-pressed="ui.showStops" @click="ui.toggleStops()">
         <Icon :name="ui.showStops ? 'pinOn' : 'pinOff'" :size="18" :color="ui.showStops ? '#fff' : '#10294E'" /><span>정류장</span>
@@ -651,7 +668,7 @@ onBeforeUnmount(() => {
 .plusfab :deep(svg) { transition: transform .18s ease; }
 .plusfab.open :deep(svg) { transform: rotate(45deg); }
 @media (prefers-reduced-motion: reduce) { .plusfab :deep(svg) { transition: none } }
-/* + 버튼 왼쪽에 펼쳐지는 표시 토글 4개 — 48px 사각형에 아이콘 + 작은 이름 */
+/* + 버튼 왼쪽에 펼쳐지는 표시 토글 5개 — 48px 사각형에 아이콘 + 작은 이름 */
 .layerfabs { position: absolute; right: 72px; bottom: 182px; z-index: 6; display: flex; flex-direction: column; gap: 8px; }
 .layerfab { width: 48px; height: 48px; border-radius: 14px; background: #fff; box-shadow: var(--shadow-float); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 9px; font-weight: 700; color: var(--navy); }
 .layerfab.on { background: var(--primary); color: #fff; }

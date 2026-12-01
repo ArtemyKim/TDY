@@ -28,7 +28,7 @@ registerRoute(
 )
 
 // ---------- 푸시 수신 (API.md §10) ----------
-// payload: { type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"SCHEDULE_PRE"|"SCHEDULE_DEPART"|"TEST", title, body, routineId, url }
+// payload: { type:"DEPART"|"BOARDING_CHECK"|"INCIDENT"|"SCHEDULE_DEPART"|"TEST", title, body, routineId, url }
 //          루틴 알림 url = "/notification/{routineId}", 일정 알림 url = "/schedules/{id}/map" (경로 없으면 "/schedules")
 self.addEventListener('push', (event) => {
   let data = {}

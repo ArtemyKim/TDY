@@ -64,19 +64,6 @@ const nameEl = ref(null)
 const placeKey = computed(() => (f.value.from && f.value.to ? `${f.value.from.lat},${f.value.from.lng}>${f.value.to.lat},${f.value.to.lng}` : ''))
 const stale = computed(() => !!placeKey.value && candKey.value !== placeKey.value) // 장소가 바뀌어 경로를 다시 찾아야 함
 const chosenList = computed(() => [...chosen.value.values()])
-/** ③ 요약 줄에 보여 줄 "고른 노선 번호" (1004 · 7770) */
-const pickedNumbers = computed(() => {
-  const out = []
-  for (const c of chosenList.value) {
-    ;(c.itinerary.legs || []).forEach((l, i) => {
-      const sel = (c.selectedRouteIds[String(i)] || []).map(String)
-      ;(l.routes || []).forEach((r) => {
-        if (sel.includes(String(r.routeId)) && !out.includes(r.number)) out.push(r.number)
-      })
-    })
-  }
-  return out
-})
 
 /* ---------- ② 경로 찾기 ---------- */
 /**
@@ -313,11 +300,10 @@ onMounted(async () => {
         <span class="dot8" style="background:#4472B8;flex-shrink:0"></span><span class="ellipsis">{{ f.from?.name }}</span>
         <Icon name="arrow" />
         <span class="dot8" style="background:#FFBE87;flex-shrink:0"></span><span class="ellipsis">{{ f.to?.name }}</span>
-        <span v-if="step === 3 && pickedNumbers.length" class="num snum">· {{ pickedNumbers.join(' · ') }}</span>
       </div>
       <!-- ① 출발·도착 — 칸에 바로 입력하면 아래에 결과가 뜬다 -->
       <div v-if="step === 1" class="field">
-        <span class="row" style="justify-content:space-between"><span class="qtitle">어디서 어디로 가세요?</span><button type="button" style="font-size:12px;color:var(--primary);font-weight:700" @click="swapPlaces">↕ 바꾸기</button></span>
+        <span class="row" style="justify-content:space-between"><span class="qtitle">출발지와 도착지를 입력해주세요</span><button type="button" style="font-size:12px;color:var(--primary);font-weight:700" @click="swapPlaces">↕ 바꾸기</button></span>
         <div class="col" style="border:1.5px solid var(--line);border-radius:12px;overflow:hidden">
           <div class="row placerow" :class="{ on: pickPlace === 'from' }" style="border-bottom:1px solid #E8EDF5">
             <span class="dot8" style="background:#4472B8;flex-shrink:0"></span><span class="plabel">출발</span>
@@ -335,7 +321,7 @@ onMounted(async () => {
 
       <!-- ② 탈 노선 고르기 -->
       <div v-else-if="step === 2 && candidates.length" class="field" style="gap:8px">
-        <span class="qtitle">어떤 버스를 타세요?</span>
+        <span class="qtitle">경로를 선택해주세요</span>
         <!-- 정렬 칩 · 경로 하나만 · 안내 줄 · 탈 수 있는 버스 목록 — 스케줄러 일정과 같은 부품 -->
         <RouteCandidates
           :candidates="candidates"
@@ -379,13 +365,9 @@ onMounted(async () => {
               <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">못 타면 대안 경로</span><span style="font-size:11px;color:var(--sub)">놓쳤을 때 현재 위치에서 도착지까지 경로 안내</span></span>
               <TdyToggle v-model="f.failoverTransit" label="대안 경로" />
             </div>
-            <div class="row optrow" role="button" tabindex="0" style="border-bottom:1px solid #E8EDF5;text-align:left" @click="f.showOnMap = !f.showOnMap">
+            <div class="row optrow" role="button" tabindex="0" style="text-align:left" @click="f.showOnMap = !f.showOnMap">
               <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">지도에 항상 표시</span><span style="font-size:11px;color:var(--sub)">지도 메인에 이 루틴의 경로를 늘 그려 둠</span></span>
               <TdyToggle v-model="f.showOnMap" label="지도에 항상 표시" />
-            </div>
-            <div class="row optrow" role="button" tabindex="0" style="text-align:left" @click="f.alightAlarm = !f.alightAlarm">
-              <span class="col" style="gap:1px"><span style="font-size:14px;font-weight:500">하차 알림</span><span style="font-size:11px;color:var(--sub)">마지막 하차 정류장 300m 앞에서 "다음 정류장에서 내리세요"</span></span>
-              <TdyToggle v-model="f.alightAlarm" label="하차 알림" />
             </div>
           </div>
         </div>
@@ -416,7 +398,6 @@ onMounted(async () => {
 .qtitle { font-size: 19px; font-weight: 800; letter-spacing: -.4px; color: var(--navy); line-height: 1.35; }
 /* 2·3단계 머리의 요약 줄 */
 .sum { gap: 6px; padding: 9px 12px; border-radius: 10px; background: var(--surf); font-size: 13px; font-weight: 700; color: var(--navy); }
-.sum .snum { color: var(--route-red); flex-shrink: 0; }
 /* ① 출발·도착 입력 칸 */
 .placerow { gap: 10px; height: 48px; padding: 0 14px; background: #fff; }
 .placerow.on { background: #F7F7F7; }
