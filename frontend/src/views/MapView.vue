@@ -317,6 +317,15 @@ async function onMoveEnd(c) {
   await map.loadAround(c.lat, c.lng, { radius, selectNearest: !map.selected })
 }
 
+/**
+ * 지도에 그릴 정류장 핀. 정류장 표시를 껐거나 너무 축소해 핀을 숨긴 상태에서도,
+ * 사용자가 직접 고른 정류장(지도·검색·노선 상세의 정류장 목록에서 누른 것)은 그린다
+ */
+const shownStops = computed(() => {
+  const base = ui.showStops && !zoomedOut.value ? map.stops : []
+  const sel = map.selectedByUser ? map.selected : null
+  return sel && !base.some((s) => String(s.stopId) === String(sel.stopId)) ? [...base, sel] : base
+})
 /** 핀 탭: 처음이면 선택, 이미 선택된 핀이면 상세로 */
 function onStopClick(s) {
   // PC 웹: 지도 아래 시트 대신 왼쪽 패널에 정류장 상세를 연다 (네이버 지도 PC 처럼)
@@ -514,7 +523,7 @@ onBeforeUnmount(() => {
       <MapMarkers
         :map="tmap"
         :container="mapEl"
-        :stops="ui.showStops && !zoomedOut ? map.stops : []"
+        :stops="shownStops"
         :selected-stop-id="map.selectedStopId"
         :stop-labels="stopLabels"
         :buses="shownBuses"

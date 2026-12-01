@@ -14,6 +14,7 @@ export const useMapStore = defineStore('map', {
     incidents: [], // Incident[] 반경 5km
     selectedStopId: null,
     selectedStop: null, // 선택 정류장 객체 (정류장 상세·노선 상세의 탑승 정류장 기본값)
+    selectedByUser: false, // 선택 정류장을 사용자가 직접 골랐는지 (자동으로 잡힌 가장 가까운 정류장이면 false) — 직접 고른 정류장은 정류장 표시를 꺼도 지도에 그린다
     selectedDetail: null, // GET /stops/{id} 결과 (routes[].type 으로 시트 헤더의 유형 칩을 만든다)
     mapRouteOverride: null, // 시트의 "내 루틴 노선" 칩으로 고른 노선 (routeId)
     focus: null, // 검색에서 돌아올 때 지도 중심으로 쓸 { lat, lng, stopId? }
@@ -47,9 +48,10 @@ export const useMapStore = defineStore('map', {
     setRouteBuses(list) {
       this.routeBuses = list
     },
-    selectStop(stop) {
+    selectStop(stop, byUser = true) {
       this.selectedStopId = stop ? stop.stopId : null
       this.selectedStop = stop || null
+      this.selectedByUser = !!stop && byUser
       this.mapRouteOverride = null
       this.loadSelectedDetail()
     },
@@ -101,7 +103,7 @@ export const useMapStore = defineStore('map', {
       if (selectNearest && this.stops.length) {
         const here = { lat, lng }
         const nearest = [...this.stops].sort((a, b) => distanceM(here, a) - distanceM(here, b))[0]
-        this.selectStop(nearest)
+        this.selectStop(nearest, false)
       }
       return this.stops
     },

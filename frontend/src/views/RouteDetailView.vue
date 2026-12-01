@@ -55,6 +55,12 @@ function busOf(s) {
   return busAt.value[String(s.stopId)] || busAt.value[String(s.seq)] || null
 }
 const crowd = computed(() => crowdStyle(arrival.value?.congestion))
+/** 예측 좌석 글자색: 현재보다 줄면 빨강, 늘면 초록, 같거나 모르면 기본색 */
+const predColor = computed(() => {
+  const now = arrival.value?.remainSeat, pred = arrival.value?.predictedSeat
+  if (now == null || pred == null || pred === now) return ''
+  return pred < now ? 'color:var(--route-red)' : 'color:var(--route-green)'
+})
 
 function applyBuses(data) {
   buses.value = data?.buses || []
@@ -83,7 +89,7 @@ function selectStop(s) {
   boardStopId.value = s.stopId
   map.selectStop(s)
   if (s.lat != null && s.lng != null) map.panTo(s) // 메인 지도를 그 정류장으로 (줌 유지, 부드럽게)
-  toast(`${s.name}을(를) 탑승 정류장으로 선택`)
+  toast(`${s.name} 정류장을 선택했어요`)
   loadArrival()
 }
 async function toggleFav() {
@@ -150,19 +156,19 @@ watch(() => route.params.id, () => init())
     </div>
     <template v-if="detail">
       <div style="display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 20px 12px;font-size:12px;color:var(--sub)">
-        <span>{{ detail.origin }} ⇄ {{ detail.destination }}</span><span>첫차 {{ detail.firstBus || '-' }}</span><span>정류장 {{ stops.length }}개</span><span>운행 중 {{ buses.length || detail.runningBuses || 0 }}대</span><span v-if="busStale">{{ buses.length ? '최신 위치가 아닐 수 있어요' : '버스 위치 호출 실패' }}</span>
+        <span>{{ detail.origin }} ⇄ {{ detail.destination }}</span><span>첫차 {{ detail.firstBus || '-' }}</span><span>운행 중 {{ buses.length || detail.runningBuses || 0 }}대</span><span v-if="busStale">{{ buses.length ? '최신 위치가 아닐 수 있어요' : '버스 위치 호출 실패' }}</span>
       </div>
       <IncidentChip v-if="incidents.length" :incident="incidents[0]" style="margin:0 16px 10px;width:auto" @click="router.push(`/transit/incident/${incidents[0].incidentId}`)" />
-      <!-- 탑승 정류장 요약 -->
+      <!-- 선택 정류장 요약 -->
       <div class="summary">
         <span class="col" style="gap:2px;min-width:0">
-          <span style="font-size:11px;color:var(--sub)">탑승 정류장 · {{ onRoute ? boardStop.name : '미선택' }} <span style="color:var(--primary);font-weight:700">· 목록에서 눌러 변경</span></span>
-          <span style="font-size:16px;font-weight:700">{{ onRoute ? (arrival ? (etaText(arrival.arrivalSec) === '곧 도착' ? '곧 도착' : '다음 버스 ' + etaText(arrival.arrivalSec) + ' 후') : '접근 중인 버스 없음') : '이 노선에 탑승 정류장을 골라 주세요' }}</span>
+          <span class="ellipsis" style="font-size:12px;color:var(--sub)">선택 정류장 : {{ onRoute ? boardStop.name : '미선택' }}</span>
+          <span style="font-size:16px;font-weight:700">{{ onRoute ? (arrival ? (etaText(arrival.arrivalSec) === '곧 도착' ? '곧 도착' : '다음 버스 ' + etaText(arrival.arrivalSec) + ' 후') : '접근 중인 버스 없음') : '목록에서 정류장을 골라 주세요' }}</span>
         </span>
         <span v-if="onRoute && arrival && arrival.remainSeat != null" class="row" style="gap:8px;flex-shrink:0">
-          <span class="col" style="align-items:center;padding:6px 10px;border-radius:10px;background:#fff"><small style="font-size:10px;color:var(--sub)">현재</small><b class="num" style="font-size:19px;font-weight:800;line-height:1.1">{{ arrival.remainSeat }}</b></span>
+          <span class="col seatbox" style="background:#fff"><small style="color:var(--sub)">현재</small><b class="num">{{ arrival.remainSeat }}</b></span>
           <Icon name="arrow" />
-          <span class="col" style="align-items:center;padding:6px 10px;border-radius:10px;background:var(--accent-soft)"><small style="font-size:10px">예측</small><b class="num" style="font-size:19px;font-weight:800;line-height:1.1">{{ arrival.predictedSeat ?? '-' }}</b></span>
+          <span class="col seatbox" style="background:var(--accent-soft)"><small>예측</small><b class="num" :style="predColor">{{ arrival.predictedSeat ?? '-' }}</b></span>
         </span>
         <Pill v-else-if="onRoute && arrival" :bg="crowd[0]" :dot="crowd[1]" pill-style="padding:6px 10px;flex-shrink:0">혼잡도 {{ arrival.congestion || '보통' }}</Pill>
       </div>
@@ -185,7 +191,7 @@ watch(() => route.params.id, () => init())
               <span class="ellipsis" :style="String(s.stopId) === String(boardStopId) ? 'font-size:16px;font-weight:800;color:#10294E' : 'font-size:14px;font-weight:500;color:#35496B'">{{ s.name }}</span>
               <span style="font-size:11px;color:var(--cap)">{{ s.stopNumber }}{{ s.direction ? ' · ' + s.direction : '' }}</span>
             </span>
-            <Pill v-if="String(s.stopId) === String(boardStopId)" bg="#FFBE87" color="#fff" pill-style="padding:3px 8px">탑승 정류장</Pill>
+            <Pill v-if="String(s.stopId) === String(boardStopId)" bg="#FFBE87" color="#fff" pill-style="padding:3px 8px">선택 정류장</Pill>
           </button>
         </div>
         <div style="padding:14px 0 0 50px;font-size:12px;color:var(--cap)">종점 · {{ detail.destination }} (정류장 {{ stops.length }}개)</div>
@@ -196,6 +202,10 @@ watch(() => route.params.id, () => init())
 
 <style scoped>
 .summary { margin: 0 16px 10px; padding: 14px 16px; border-radius: 16px; background: var(--surf); display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; flex-shrink: 0; }
+/* 현재·예측 좌석 칸 — 한눈에 들어오게 조금 크게 */
+.seatbox { align-items: center; padding: 8px 14px; border-radius: 12px; min-width: 52px; }
+.seatbox small { font-size: 11px; }
+.seatbox b { font-size: 24px; font-weight: 800; line-height: 1.1; }
 .busbox { position: absolute; left: -2px; top: 50%; transform: translateY(-50%); height: 26px; border-radius: 8px; color: #fff; display: flex; align-items: center; justify-content: center; gap: 3px; box-shadow: 0 2px 6px rgba(68,114,184,.35); }
 .stoprow { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--surf); min-width: 0; text-align: left; }
 </style>
