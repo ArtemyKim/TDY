@@ -1,6 +1,7 @@
 package com.tdy.domain.incident.model;
 
 import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.tdy.global.common.TimeUtil;
@@ -34,6 +35,13 @@ public class IncidentImpact {
         if (fromStop == null || toStop == null || fromStop.getSeq() == null || toStop.getSeq() == null) return true;
         int lo = Math.min(fromSeq, toSeq), hi = Math.max(fromSeq, toSeq);
         return fromStop.getSeq() <= hi && toStop.getSeq() >= lo;
+    }
+
+    /** 이례상황 시간이 [from, to] 와 겹치는지 (루틴 이동 시간대 판정). 시작·종료 시각을 모르면 보수적으로 겹친다고 본다 */
+    @JsonIgnore
+    public boolean overlapsTime(ZonedDateTime from, ZonedDateTime to) {
+        if (startsAt == null || endsAt == null) return true;
+        return !startsAt.toInstant().isAfter(to.toInstant()) && !endsAt.toInstant().isBefore(from.toInstant());
     }
 
     public Long getIncidentId() { return incidentId; }

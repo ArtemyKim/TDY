@@ -1,6 +1,7 @@
 package com.tdy.domain.routine.service;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -394,14 +395,36 @@ public class RoutineService {
         return "IDLE";
     }
 
-    /** 선택 경로의 버스 구간 노선에 걸린 오늘 이례상황 중, 그 구간의 승차→하차 순번과 겹치는 것 */
+    /** 이동 시간대 앞뒤로 두는 여유(분) — 이례상황 시각이 근사치이고 버스도 늦을 수 있어서 */
+    static final int INCIDENT_MARGIN_MIN = 10;
+
+    /**
+     * 루틴의 이동 시간대 [출발, 도착] 에 앞뒤 여유를 붙인 것. 출발 = 희망 탑승 시각 − 첫 도보, 도착 = 출발 + 전체 소요 시간.
+     * (예: 09:00 탑승 · 첫 도보 10분 · 총 90분 → 08:50~10:20 → 여유 10분씩 08:40~10:30)
+     * 환승 대기 등으로 실제와 조금 다를 수 있다. 탑승 시각이나 소요 시간을 모르면 null (시간대로 거르지 않는다).
+     */
+    public static ZonedDateTime[] tripWindow(String boardTime, Integer walkToFirstMin, Integer totalMin, LocalDate date) {
+        LocalTime board = TimeUtil.parseHHmm(boardTime);
+        if (board == null || totalMin == null) return null;
+        ZonedDateTime depart = ZonedDateTime.of(date, board, TimeUtil.SEOUL).minusMinutes(walkToFirstMin == null ? 0 : walkToFirstMin);
+        return new ZonedDateTime[] { depart.minusMinutes(INCIDENT_MARGIN_MIN), depart.plusMinutes(totalMin + INCIDENT_MARGIN_MIN) };
+    }
+
+    /**
+     * 선택 경로의 버스 구간 노선에 걸린 오늘 이례상황 중, 그 구간의 승차→하차 순번과 겹치고 이동 시간대(tripWindow)와도 겹치는 것.
+     * 오늘이 루틴 요일이 아니면 없다 — 예전엔 시각·요일을 안 봐서 9시 루틴에 15~18시 공사가, 평일 루틴에 주말 집회가 떴다.
+     */
     public List<IncidentImpact> incidentsOf(Routine r) {
+        LocalDate today = TimeUtil.today();
+        if (!r.runsOn(TimeUtil.dayCode(today.getDayOfWeek()))) return List.of();
         List<IncidentImpact> all = incidentService.impactsForRoutes(r.getRouteIds());
         List<IncidentImpact> out = new ArrayList<>();
         for (IncidentImpact i : all) {
             boolean hit = false;
             for (RoutineItinerary it : r.getItineraries()) {
                 if (it.getItinerary() == null) continue;
+                ZonedDateTime[] w = tripWindow(r.getBoardTime(), it.getWalkToFirstMin(), it.getTotalMin(), today);
+                if (w != null && !i.overlapsTime(w[0], w[1])) continue;
                 for (Leg l : it.getItinerary().legs()) {
                     for (LegRoute lr : l.routes()) {
                         if (!i.getRouteId().equals(lr.routeId())) continue;

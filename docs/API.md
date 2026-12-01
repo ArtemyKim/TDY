@@ -185,7 +185,7 @@ RoutineInput = { "name":"출근", "from":Place, "to":Place,
   itineraries[].itinerary 는 candidates 응답을 그대로 쓰되, 버스 구간 routes[] 에 /routes/candidates/legs 로 받은 LegRoute 를 더 넣을 수 있다 (사용자 수정)
 Routine = RoutineInput − itineraries + { "id", "from":Place, "to":Place, "alarmTime":"08:40" (시간표 기준 추정. 버스 루틴의 실제 알림 시각은 탑승 30분 전부터 도착정보로 정해진다),
   "departSentAt":"2026-11-16T08:40:00+09:00"|null (오늘 출발 알림을 보낸 시각 — 앱이 열려 있으면 이 값을 보고 푸시와 별개로 화면에서 울린다),
-  "incidents": IncidentImpact[] (오늘 탑승 구간에 걸린 이례상황 — 목록 카드·드로어 표시),
+  "incidents": IncidentImpact[] (오늘 탑승 구간에 걸리고 이동 시간대와도 겹치는 이례상황 — 목록 카드·드로어 표시. 이동 시간대 = 희망 탑승 시각 − 첫 도보 ~ + 전체 소요 시간, 앞뒤 10분 여유. 오늘이 루틴 요일이 아니면 빈 배열),
   "itineraries":[ RoutineItinerary ] }
 RoutineItinerary = { "id", "priority", "firstMode", "summary":"1004 · 환승 0회", "totalMin","transfers","fare",
   "walkToFirstMin","walkFromLastMin", "firstStopId","lastStopId","lastLat","lastLng", "itinerary":Itinerary, "selectedRouteIds":{...} }
