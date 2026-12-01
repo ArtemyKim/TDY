@@ -342,6 +342,7 @@ async function onIncidentClick(inc) {
   popupOpenedAt = Date.now()
   popupToilets.value = [] // 화장실 팝업과 같은 자리라 닫는다
   if (popupInc.value && String(popupInc.value.id) === String(inc.id)) return
+  pinnedInc.value = null
   popupInc.value = inc
   popupDetail.value = null
   popupLoading.value = true
@@ -355,8 +356,43 @@ async function onIncidentClick(inc) {
     if (req === popupReq) popupLoading.value = false
   }
 }
+/* 내 루틴의 이례상황 경고를 누른 경우 (map.incidentRequest): 화면 이동 없이 지도 중심만 그 위치로 옮기고(줌 유지) 같은 팝업을 띄운다.
+   루틴 경고는 아직 시작 전이거나 지도 표시를 꺼 둔 이례상황일 수도 있어, 팝업이 열려 있는 동안만 지도에 함께 그리고(drawnIncidents)
+   목록 갱신에 따른 자동 닫힘에서도 뺀다 (pinnedInc) */
+const pinnedInc = ref(null)
+const drawnIncidents = computed(() => {
+  const p = pinnedInc.value
+  return p && !liveIncidents.value.some((i) => String(i.id) === String(p.id)) ? [...liveIncidents.value, p] : liveIncidents.value
+})
+watch(() => map.incidentRequest, async (id) => {
+  if (id == null) return
+  map.incidentRequest = null
+  const req = ++popupReq
+  try {
+    const d = await getIncident(id)
+    if (req !== popupReq) return
+    popupOpenedAt = Date.now()
+    popupToilets.value = []
+    pinnedInc.value = d
+    popupInc.value = d
+    popupDetail.value = d
+    popupLoading.value = false
+    // 범위(점·선·면)의 가운데로 이동
+    const pts = d.geometry?.points || []
+    if (pts.length) {
+      const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng)
+      mapRef.value?.panTo((Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lngs) + Math.max(...lngs)) / 2)
+    }
+  } catch (e) {
+    if (req === popupReq) {
+      popupLoading.value = false
+      toast('이례상황 정보를 불러오지 못했어요')
+    }
+  }
+})
 function closePopup() {
   popupReq++
+  pinnedInc.value = null
   popupInc.value = null
   popupDetail.value = null
   popupLoading.value = false
@@ -381,7 +417,7 @@ function onPopupRoute(im) {
 }
 /* 목록이 갱신돼 팝업의 이례상황이 사라지면(해제) 닫는다 */
 watch(liveIncidents, (list) => {
-  if (popupInc.value && !(list || []).some((i) => String(i.id) === String(popupInc.value.id))) closePopup()
+  if (popupInc.value && !pinnedInc.value && !(list || []).some((i) => String(i.id) === String(popupInc.value.id))) closePopup()
 })
 function goStop() {
   if (map.selected) router.push(`/stops/${map.selected.stopId}`)
@@ -475,7 +511,7 @@ onBeforeUnmount(() => {
         :legs="routineLegs"
         :pin-point="pathEnds"
         :route-label="routeLabel"
-        :incidents="liveIncidents"
+        :incidents="drawnIncidents"
         :selected-incident-id="popupInc?.id ?? null"
         :incident-color-fn="incidentColorFn"
         :toilets="ui.showToilets && !zoomedOut ? toilets : []"
@@ -483,7 +519,7 @@ onBeforeUnmount(() => {
         @incident-click="onIncidentClick"
         @toilet-click="onToiletClick"
       />
-      <IncidentLayer :map="tmap" :container="mapEl" :incidents="liveIncidents" :color-fn="incidentColorFn" />
+      <IncidentLayer :map="tmap" :container="mapEl" :incidents="drawnIncidents" :color-fn="incidentColorFn" :selected-id="popupInc?.id ?? null" />
     </TmapContainer>
 
     <!-- 상단: 메뉴 + 검색바 -->

@@ -5,10 +5,12 @@ import { useRouter } from 'vue-router'
 import Icon from '@/components/common/Icon.vue'
 import RoutineCard from '@/components/routine/RoutineCard.vue'
 import { useRoutineStore } from '@/stores/routine'
+import { useMapStore } from '@/stores/map'
 import { useToast } from '@/composables/useToast'
 
 const router = useRouter()
 const routines = useRoutineStore()
+const map = useMapStore()
 const { toast } = useToast()
 
 async function toggle(r, on) {
@@ -50,7 +52,7 @@ onMounted(() => routines.load().catch((e) => toast(e?.message || '루틴을 불�
         <span class="row" style="gap:8px"><Icon name="routeMap" /><span style="font-weight:700">루틴 경로를 지도에 항상 표시</span></span>
         <span style="font-size:12px;font-weight:700;color:var(--primary)">{{ allOn ? '모두 끄기' : '모두 켜기' }}</span>
       </button>
-      <RoutineCard v-for="r in routines.list" :key="r.id" :routine="r" @edit="router.push(`/routines/${r.id}`)" @toggle="toggle" @toggle-map="toggleMap" @incident="(i) => router.push(`/transit/incident/${i.incidentId}`)" />
+      <RoutineCard v-for="r in routines.list" :key="r.id" :routine="r" @edit="router.push(`/routines/${r.id}`)" @toggle="toggle" @toggle-map="toggleMap" @incident="(i) => map.showIncident(i.incidentId)" />
       <div v-if="!routines.list.length && routines.loaded" style="padding:60px 20px;text-align:center;color:var(--sub);font-size:14px;line-height:1.6">아직 루틴이 없어요.<br />오른쪽 위 + 로 출근 루틴을 만들어 보세요.</div>
     </div>
     <div style="margin:auto 16px calc(32px + var(--safe-bottom));font-size:12px;color:var(--cap);text-align:center;flex-shrink:0">루틴을 누르면 수정할 수 있어요 · 토글로 알림 on/off</div>

@@ -17,6 +17,7 @@ export const useMapStore = defineStore('map', {
     selectedDetail: null, // GET /stops/{id} 결과 (routes[].type 으로 시트 헤더의 유형 칩을 만든다)
     mapRouteOverride: null, // 시트의 "내 루틴 노선" 칩으로 고른 노선 (routeId)
     focus: null, // 검색에서 돌아올 때 지도 중심으로 쓸 { lat, lng, stopId? }
+    incidentRequest: null, // 패널(내 루틴)에서 "이 이례상황을 지도에서 보기" 요청 (incidentId) — 지도 메인이 처리하고 비운다
     loading: false,
     lastLoadedAt: null,
   }),
@@ -34,6 +35,9 @@ export const useMapStore = defineStore('map', {
     },
     setFocus(f) {
       this.focus = f
+    },
+    showIncident(id) {
+      this.incidentRequest = id
     },
     selectStop(stop) {
       this.selectedStopId = stop ? stop.stopId : null

@@ -19,6 +19,8 @@ const props = defineProps({
   alpha: { type: Number, default: 0.22 },
   /** 종류별 색: (incident) => '#rrggbb'. 주면 color 대신 이 값으로, 같은 색끼리 묶어 한 번씩 채운다 (같은 종류끼리는 겹쳐도 투명도 동일) */
   colorFn: { type: Function, default: null },
+  /** 지금 팝업으로 보고 있는 이례상황 id — 그 범위에만 진한 테두리선을 둘러 강조한다 */
+  selectedId: { type: [String, Number], default: null },
 })
 
 let cv = null // 캔버스 (직접 만들어 지도 안에 넣는다)
@@ -134,6 +136,28 @@ function draw(pr, w, h) {
     }
     ctx.setLineDash([])
   }
+
+  // 3) 선택한 이례상황: 범위 둘레에 진한 실선 (같은 종류 색, 불투명). 반경은 채울 때와 같은 geometry.radiusM 을 써서 범위가 달라져도 그대로 따라간다
+  const sel = props.selectedId == null ? null : props.incidents.find((i) => String(i.id) === String(props.selectedId))
+  const sg = sel?.geometry
+  if (sg?.points?.length && (sg.type === 'POINT' || sel.buffer?.length)) {
+    ctx.beginPath()
+    if (sg.type === 'POINT') {
+      const p0 = sg.points[0]
+      const [x, y] = toPx(p0.lat, p0.lng)
+      ctx.arc(x, y, (sg.radiusM || 300) * pxPerM(p0.lat), 0, Math.PI * 2)
+    } else {
+      sel.buffer.forEach((p, i) => {
+        const [x, y] = toPx(p.lat, p.lng)
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
+      })
+      ctx.closePath()
+    }
+    ctx.globalAlpha = 1
+    ctx.strokeStyle = (props.colorFn && props.colorFn(sel)) || props.color
+    ctx.lineWidth = 3
+    ctx.stroke()
+  }
   ctx.globalAlpha = 1
 }
 
@@ -173,7 +197,7 @@ function stop() {
 
 onMounted(start)
 watch(() => [props.map, props.container], start)
-watch(() => [props.incidents, props.color, props.alpha, props.colorFn], () => { dirty = true }, { deep: true })
+watch(() => [props.incidents, props.color, props.alpha, props.colorFn, props.selectedId], () => { dirty = true }, { deep: true })
 onBeforeUnmount(() => {
   stop()
   if (layer) layer.remove()

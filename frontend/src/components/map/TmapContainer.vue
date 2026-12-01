@@ -58,6 +58,7 @@ onMounted(async () => {
       if (lat != null && lng != null) emit('click', { lat: Number(lat), lng: Number(lng) })
     } catch (err) { /* ignore */ }
   })
+  el.value.addEventListener('pointerdown', cancelPan, true) // 부드러운 이동(panTo) 중에 사용자가 지도를 잡으면 멈춘다
   emit('ready', map.value)
   if (provider.value === 'tmap') attachDragRelease() // 아래 드래그 보정은 TMAP 에서만 필요
 })
@@ -111,6 +112,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('mousemove', onMoveAnywhere, true)
   window.removeEventListener('blur', onBlur)
   clearTimeout(moveTimer)
+  cancelPan()
   destroy(map.value)
   map.value = null
 })
@@ -127,6 +129,30 @@ watch(
 function setCenter(lat, lng, zoom) {
   tmSetCenter(map.value, lat, lng, zoom)
 }
+/**
+ * 지금 줌 그대로 중심만 부드럽게 옮긴다 (사람이 지도를 끌어 옮기듯 — 빠르게 출발해 천천히 멈춤).
+ * 지도 SDK 마다 이동 애니메이션 지원이 달라, 매 프레임 setCenter 로 직접 움직인다 (TMAP·카카오맵 공통).
+ * 이동 중에 사용자가 지도를 누르면 멈춘다. "동작 줄이기" 설정이면 바로 이동.
+ */
+const PAN_MS = 450 // 추정: 신속하면서 이동 방향이 보이는 정도
+let panRaf = 0
+function cancelPan() {
+  if (panRaf) cancelAnimationFrame(panRaf)
+  panRaf = 0
+}
+function panTo(lat, lng) {
+  cancelPan()
+  const from = tmGetCenter(map.value)
+  if (!from || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return tmSetCenter(map.value, lat, lng)
+  const t0 = performance.now()
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / PAN_MS)
+    const e = 1 - Math.pow(1 - t, 3) // ease-out
+    tmSetCenter(map.value, from.lat + (lat - from.lat) * e, from.lng + (lng - from.lng) * e)
+    panRaf = t < 1 ? requestAnimationFrame(step) : 0
+  }
+  panRaf = requestAnimationFrame(step)
+}
 function getCenter() {
   return tmGetCenter(map.value) || { ...props.center }
 }
@@ -134,7 +160,7 @@ function fitBounds(points) {
   tmFitBounds(map.value, points)
 }
 
-defineExpose({ map, el, status, setCenter, getCenter, fitBounds })
+defineExpose({ map, el, status, setCenter, panTo, getCenter, fitBounds })
 </script>
 
 <template>
