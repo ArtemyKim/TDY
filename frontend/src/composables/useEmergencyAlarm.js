@@ -8,9 +8,18 @@ import { useRouter } from 'vue-router'
 import { fireAlarm } from '@/api/routine'
 import { useToast } from '@/composables/useToast'
 
-/** 짧은 알림음 두 번 (WebAudio — 파일 없이). 사용자가 버튼을 눌러 시작한 동작이라 자동재생 제한에 걸리지 않는다
+/** 알림음 파일 — frontend/public/sounds/alarm.mp3 를 넣거나 바꾸면 그 소리가 난다 (크롬·엣지 기준) */
+const ALARM_SOUND = '/sounds/alarm.mp3'
+
+/** 알림음 재생. 파일이 없거나 재생하지 못하면 합성음(synthBeep)으로 대신한다.
+ *  사용자가 버튼을 눌러 시작한 동작이라 자동재생 제한에 걸리지 않는다
  *  (useRoutineAlarmWatcher 도 쓴다 — 그쪽은 버튼 없이 울리므로, 페이지를 한 번도 누르지 않은 상태면 브라우저가 소리를 막을 수 있다) */
 export function beep() {
+  new Audio(ALARM_SOUND).play().catch(synthBeep)
+}
+
+/** 짧은 합성음 두 번 (WebAudio — 파일 없이) */
+function synthBeep() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext
     if (!Ctx) return
