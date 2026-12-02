@@ -298,12 +298,8 @@ export function screenProjector(map) {
   })
 }
 
-/**
- * 폴리라인 생성 (points: [{lat,lng}]).
- * arrows=true 면 TMAP v2 Polyline 의 direction 옵션으로 선 안에 진행 방향 화살표(흰색)를 넣는다 — 노선 전체 형상(상행/하행) 표시용.
- * (direction/directionColor/directionOpacity 는 TMAP 웹 API v2 Polyline 옵션. 지원하지 않는 SDK 버전이면 무시되고 일반 선으로 그려진다)
- */
-export function createPolyline(map, points, { color = '#4472B8', weight = 6, opacity = 0.6, dash = false, arrows = false } = {}) {
+/** 폴리라인 생성 (points: [{lat,lng}]). 진행 방향 화살표는 RouteFlowLayer 가 따로 그린다 */
+export function createPolyline(map, points, { color = '#4472B8', weight = 6, opacity = 0.6, dash = false } = {}) {
   if (!map || !points?.length) return null
   return safe(
     (T) =>
@@ -313,7 +309,6 @@ export function createPolyline(map, points, { color = '#4472B8', weight = 6, opa
         strokeWeight: weight,
         strokeOpacity: opacity,
         strokeStyle: dash ? 'dash' : 'solid',
-        ...(arrows ? { direction: true, directionColor: '#ffffff', directionOpacity: 0.95 } : {}),
         map,
       }),
   )

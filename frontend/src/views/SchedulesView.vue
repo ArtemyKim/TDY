@@ -256,7 +256,7 @@ const gcalConnected = computed(() => links.some((l) => l.connected.value))
             <Icon name="chev" />
           </button>
         </template>
-        <div v-else class="emptyrow">일정이 없어요 · 오른쪽 아래 + 로 추가하거나, 행을 우클릭하면 수정·삭제할 수 있어요</div>
+        <div v-else class="emptyrow">일정 없음</div>
       </div>
       <template v-if="nextOne">
         <span style="padding:16px 16px 6px;font-size:12px;font-weight:700;color:var(--cap)">다음 일정 · {{ dayLabel(nextOne.date) }}</span>

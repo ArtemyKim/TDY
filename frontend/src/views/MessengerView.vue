@@ -289,7 +289,7 @@ const isAllTab = computed(() => filter.value === 'ALL')
 
 const placeholder = computed(() => {
   if (!auth.isLoggedIn) return '로그인하면 글을 쓸 수 있어요'
-  if (isAllTab.value) return '정류장을 고르면 글을 쓸 수 있어요 (전체는 모아 보기)'
+  if (isAllTab.value) return '먼저 정류장을 선택하세요'
   if (locating.value && !targetStop.value) return '내 위치를 확인하는 중이에요…'
   if (locateError.value && !targetStop.value) return `${locateError.value} — 위치를 켜야 글을 쓸 수 있어요`
   if (!targetStop.value) return `정류장 ${radius.value}m 이내에서만 메시지를 작성할 수 있어요`
@@ -381,7 +381,7 @@ async function send(content) {
   if (!text) return
   if (!auth.isLoggedIn) return toast('로그인이 필요해요')
   // "전체" 는 모아 보기 전용 — 어느 정류장에 올릴지 정해지지 않으므로 보내지 않는다
-  if (isAllTab.value) return toast('정류장을 고르면 글을 쓸 수 있어요')
+  if (isAllTab.value) return toast('먼저 정류장을 선택하세요')
   const target = targetStop.value
   if (!target) return toast(`정류장 ${radius.value}m 이내에서만 메시지를 작성할 수 있어요`)
   if (!pos.value) return toast('위치를 확인하는 중이에요. 잠시 후 다시 시도해 주세요')
@@ -501,7 +501,7 @@ onBeforeUnmount(() => {
         <button class="iconbtn" aria-label="뒤로 가기" @click="router.back()"><Icon name="back" /></button>
         <div class="col" style="gap:1px;min-width:0">
           <h1>버스정류장 익명 메신저</h1>
-          <span class="hd-sub">누구나 볼 수 있어요 · 글쓰기는 내가 있는 정류장 {{ radius }}m 안에서</span>
+          <span class="hd-sub">정류장 {{ radius }}m 내에서 글 작성 활성화</span>
         </div>
         <span class="pill distpill" :class="{ near: distPill.near }" :title="distPill.hint ? `${distPill.hint} · 내 위치와의 거리` : '내 위치와 정류장 거리'">
           <span class="dot6" :style="`background:${distPill.near ? '#7A8771' : '#4472B8'}`"></span>

@@ -18,7 +18,7 @@ import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useRoutineStore, itineraryUsing } from '@/stores/routine'
 import { useScheduleStore } from '@/stores/schedule'
-import { drawableLegs, itineraryPins, itineraryEndPins } from '@/composables/useItineraryDraw'
+import { drawableLegs, itineraryPins, itineraryEnds, mergeEndPins } from '@/composables/useItineraryDraw'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { useSse } from '@/composables/useSse'
 import { useToast } from '@/composables/useToast'
@@ -218,21 +218,22 @@ watch(
   [alwaysShown, activeHit, shownSchedules],
   ([always, hit, scheds]) => {
     const legs = []
-    const pins = []
+    const ends = [] // 루틴·일정의 출발·도착 끝점 — 같은 곳끼리 라벨 하나로 묶는다 (mergeEndPins)
     const seen = new Set()
     for (const r of always) {
       for (const it of r.itineraries || []) {
         if (!it.itinerary?.legs || seen.has(it.id)) continue
         seen.add(it.id)
         legs.push(...drawableLegs(it.itinerary.legs))
-        pins.push(...itineraryEndPins(it.itinerary.legs, `${r.name} 출발`, `${r.name} 도착`))
+        ends.push(...itineraryEnds(it.itinerary.legs, `${r.name} 출발`, `${r.name} 도착`))
       }
     }
     for (const s of scheds) {
       const name = s.title || '일정'
       legs.push(...drawableLegs(s.itinerary.legs))
-      pins.push(...itineraryEndPins(s.itinerary.legs, `${name} 출발`, `${name} 도착`))
+      ends.push(...itineraryEnds(s.itinerary.legs, `${name} 출발`, `${name} 도착`))
     }
+    const pins = mergeEndPins(ends)
     if (hit?.it?.itinerary?.legs) {
       if (!seen.has(hit.it.id)) legs.push(...drawableLegs(hit.it.itinerary.legs))
       pins.push(...itineraryPins(hit.it.itinerary.legs).filter((p) => !seen.has(hit.it.id) || !/출발|도착/.test(p.html)))

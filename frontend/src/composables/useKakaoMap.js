@@ -282,11 +282,8 @@ function computeProjector(map) {
   })
 }
 
-/**
- * 폴리라인 생성 (points: [{lat,lng}]).
- * arrows=true 면 선 끝에만 화살표를 붙인다 (카카오맵에는 TMAP 처럼 선 안에 방향 화살표를 반복해 넣는 옵션이 없다).
- */
-export function createPolyline(map, points, { color = '#4472B8', weight = 6, opacity = 0.6, dash = false, arrows = false } = {}) {
+/** 폴리라인 생성 (points: [{lat,lng}]). 진행 방향 화살표는 RouteFlowLayer 가 따로 그린다 */
+export function createPolyline(map, points, { color = '#4472B8', weight = 6, opacity = 0.6, dash = false } = {}) {
   if (!map || !points?.length) return null
   return safe(
     (k) =>
@@ -297,7 +294,6 @@ export function createPolyline(map, points, { color = '#4472B8', weight = 6, opa
         strokeWeight: weight,
         strokeOpacity: opacity,
         strokeStyle: dash ? 'shortdash' : 'solid',
-        endArrow: !!arrows,
       }),
   )
 }

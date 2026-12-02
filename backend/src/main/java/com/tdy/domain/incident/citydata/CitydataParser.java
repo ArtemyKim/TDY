@@ -111,14 +111,8 @@ public final class CitydataParser {
         if (s.roadSpeed() != null) place.append(" 평균 ").append(s.roadSpeed()).append("km/h");
         place.append(" · 정류장 ").append(s.stops().size()).append("곳");
         i.setPlaceText(cut(place.toString(), 300));
-        // 앱에서 칩·팝업에 보이는 안내 문구. "몇 분 지연"은 근거가 없어 쓰지 않는다
-        if (mild) {
-            i.setDetourText(delay ? "다소 혼잡 + 지연 가능 · 주변 도로가 느려요"
-                                  : "다소 혼잡 · 평소보다 사람이 많아요");
-        } else {
-            i.setDetourText(delay ? "승차 혼잡 + 지연 가능 · 주변 도로가 느려요"
-                                  : "승차 혼잡 · 좌석이 평소보다 빨리 찰 수 있어요");
-        }
+        // 앱에서 칩·팝업에 보이는 안내 문구 (단계 이름만 — 풀어 쓴 설명은 붙이지 않는다). "몇 분 지연"은 근거가 없어 쓰지 않는다
+        i.setDetourText((mild ? "다소 혼잡" : "승차 혼잡") + (delay ? " + 지연 가능" : ""));
         i.setStartsAt(startsAt);
         i.setEndsAt(endsAt);
         i.setSource("CITYDATA");

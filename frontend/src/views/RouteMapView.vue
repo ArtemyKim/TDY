@@ -1,5 +1,5 @@
 <!-- 노선 지도 — 검색에서 고른 버스 한 노선의 전체 경로와 실시간 버스 위치 (FR-03).
-     /routes/{id}/path 의 전체 형상을 노선색 선 하나로 그리고 선 안에 진행 방향 화살표(TMAP Polyline direction),
+     /routes/{id}/path 의 전체 형상을 노선색 선 하나로 그리고 선 안에 흐르는 진행 방향 화살표(MapMarkers 의 RouteFlowLayer),
      정류장 핀, 버스 마커(SSE /stream/routes/{id}, 30초 폴링 폴백), 기점·종점 핀. 하단 시트에 정류장 수·운행 대수. -->
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
@@ -29,8 +29,8 @@ const mapEl = ref(null)
 let sse = null
 
 const color = computed(() => routeColor(detail.value))
-/** MapMarkers.legs 형태: 노선색 선 하나 + 진행 방향 화살표 */
-const legs = computed(() => (points.value.length ? [{ mode: 'BUS', color: color.value, points: points.value, arrows: true, weight: 9, opacity: 1 }] : []))
+/** MapMarkers.legs 형태: 노선색 선 하나 (진행 방향 화살표는 MapMarkers 가 버스 구간에 자동으로 넣는다) */
+const legs = computed(() => (points.value.length ? [{ mode: 'BUS', color: color.value, points: points.value }] : []))
 const stops = computed(() => detail.value?.stops || [])
 /** 기점·회차·종점 핀 */
 const pins = computed(() => {

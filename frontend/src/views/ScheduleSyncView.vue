@@ -26,12 +26,10 @@ const schedules = useScheduleStore()
 const map = useMapStore()
 const { toast } = useToast()
 
-/** 화면에 그릴 캘린더 (순서대로 카드 하나씩) */
+/** 화면에 그릴 캘린더 (순서대로 카드 하나씩). 카드는 아이콘·이름·버튼만 — 자세한 설명 글은 두지 않는다 */
 const cals = [
-  { link: google, name: 'Google 캘린더', who: '구글', color: '#4472B8', hours: '1시간',
-    desc: '구글 계정으로 로그인해 앞으로 2주 일정을 가져와요. 가져온 일정의 원본은 고치거나 지우지 않고, 스케줄러에서 직접 만든 일정만 구글 캘린더에 등록·수정·삭제해요.' },
-  { link: kakao, name: '카카오 톡캘린더', who: '카카오', color: '#E79A2E', hours: '6시간',
-    desc: '카카오계정으로 로그인해 스케줄러에서 만든 일정을 톡캘린더에 등록·수정·삭제해요. 톡캘린더는 카카오톡에서 만든 일정의 제목·장소를 알려 주지 않아서, 가져오기는 날짜·시각만 돼요.' },
+  { link: google, name: 'Google 캘린더', who: '구글', icon: '/brand/google-calendar.webp', iconSize: 40 }, // 구글 아이콘은 그림 둘레 여백이 커서 칸을 꽉 채운다
+  { link: kakao, name: '카카오 톡캘린더', who: '카카오', icon: '/brand/kakao-calendar.png', iconSize: 24 },
 ]
 /** 캘린더별 화면 상태. events: [{ id, title, date, time, loc, repeat, picked, note }] */
 const st = reactive(Object.fromEntries(cals.map((c) => [c.link.key, { busy: false, error: '', syncedAt: null, events: [], allDaySkipped: 0, importing: false }])))
@@ -160,9 +158,9 @@ const dateLabel = (iso) => { const d = new Date(iso + 'T00:00:00'); return `${d.
 function statusText(c) {
   const s = S(c)
   if (s.busy) return `${c.who}에서 불러오는 중…`
-  // 로그인(토큰)은 새로고침하거나 시간이 지나면 사라진다 — 예전에 연결했어도 이번에 읽은 적이 없으면 다시 불러와야 한다
-  if (c.link.connected.value) return s.syncedAt ? `연결됨 · ${pad(s.syncedAt.getHours())}:${pad(s.syncedAt.getMinutes())} 동기화` : '연결했던 계정 · 일정을 다시 불러와 주세요'
-  return c.link === google ? 'Google Calendar API · 가져오기 + 내 일정 등록' : '톡캘린더 API · 내 일정 등록 + 시간만 가져오기'
+  // 로그인(토큰)은 새로고침하거나 시간이 지나면 사라진다 — 예전에 연결했어도 이번에 읽은 적이 없으면 [일정 불러오기] 버튼만 보여 준다
+  if (c.link.connected.value && s.syncedAt) return `연결됨 · ${pad(s.syncedAt.getHours())}:${pad(s.syncedAt.getMinutes())} 동기화`
+  return '' // 연결 전이거나 아직 안 읽음: 이름과 버튼만 보여 준다
 }
 
 // 이미 가져온 일정 표시(importedIds)를 위해 내 일정을 먼저 불러온다
@@ -180,10 +178,10 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
         <!-- 캘린더 카드 -->
         <div class="card" style="gap:10px">
           <div class="row" style="gap:12px">
-            <span class="gicon"><Icon name="cal" :color="c.color" :size="20" /></span>
+            <span class="gicon"><img :src="c.icon" alt="" :width="c.iconSize" :height="c.iconSize" /></span>
             <span class="col" style="flex:1;min-width:0;gap:2px">
               <span style="font-size:15px;font-weight:800">{{ c.name }}</span>
-              <span style="font-size:12px" :style="c.link.connected.value ? 'color:#5C6A55;font-weight:700' : 'color:var(--sub)'">{{ statusText(c) }}</span>
+              <span v-if="statusText(c)" style="font-size:12px" :style="c.link.connected.value ? 'color:#5C6A55;font-weight:700' : 'color:var(--sub)'">{{ statusText(c) }}</span>
             </span>
             <span v-if="S(c).busy" style="font-size:12px;color:var(--sub);flex-shrink:0">잠시만요</span>
             <div v-else-if="c.link.connected.value" class="row" style="gap:6px;flex-shrink:0">
@@ -193,8 +191,6 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
             </div>
             <button v-else type="button" class="pbtn" @click="connect(c)">{{ c.who }} 로그인</button>
           </div>
-          <span style="font-size:12px;color:var(--sub);line-height:1.5">{{ c.desc }}</span>
-
           <div v-if="!isHttp" class="note warn"><b>http 주소로 열어야 돼요.</b> 파일로 직접 연 상태에서는 로그인이 막혀요. <code>http://localhost:5173</code> 으로 여세요.</div>
           <!-- Google: 클라이언트 ID 는 서버 설정 -->
           <div v-else-if="c.link === google && !c.link.configured()" class="note warn">
@@ -235,11 +231,8 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
             {{ S(c).importing ? '가져오는 중…' : `선택한 ${pickedCount(c)}개 가져오기` }}
           </button>
         </template>
-        <!-- 이번에 아직 읽지 않았으면 "일정 없음"이 아니라 다시 불러오라고 안내 (토큰은 새로고침하면 사라짐) -->
-        <div v-else-if="c.link.connected.value && !S(c).syncedAt && !S(c).busy" class="card" style="font-size:13px;color:var(--sub);line-height:1.5">
-          {{ c.who }} 로그인은 {{ c.hours }}이 지나거나 새로고침하면 끊겨요. 위의 <b>일정 불러오기</b>를 누르면 {{ c.who }} 로그인을 거쳐 앞으로 2주 일정을 다시 읽어 와요.
-        </div>
-        <div v-else-if="c.link.connected.value && !S(c).busy" class="card" style="font-size:13px;color:var(--sub);line-height:1.5">
+        <!-- 이번에 읽은 뒤(syncedAt)에만 "일정 없음" — 아직 안 읽었으면 카드의 [일정 불러오기] 버튼만 보인다 (토큰은 새로고침하면 사라짐) -->
+        <div v-else-if="c.link.connected.value && S(c).syncedAt && !S(c).busy" class="card" style="font-size:13px;color:var(--sub);line-height:1.5">
           앞으로 2주 안에 시간이 정해진 일정이 없어요.{{ S(c).allDaySkipped ? ` 시간이 없는 종일 일정 ${S(c).allDaySkipped}개는 가져올 수 없어 뺐어요.` : '' }}{{ c.link === google ? ' 기본 캘린더의 일정만 읽어요.' : '' }}
         </div>
       </template>
@@ -249,7 +242,7 @@ onMounted(() => { schedules.ensureLoaded().catch(() => {}); onOpen() })
 
 <style scoped>
 .scroll > * { flex-shrink: 0; }
-.gicon { width: 40px; height: 40px; border-radius: 12px; background: var(--surf2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.gicon { width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid var(--line2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
 .pbtn { height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 700; flex-shrink: 0; background: var(--primary); color: #fff; }
 .sbtn { height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 700; background: var(--surf); color: var(--sub); }
 .note { padding: 10px 12px; border-radius: 10px; background: var(--surf); font-size: 12px; line-height: 1.55; color: var(--body); }

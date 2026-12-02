@@ -50,7 +50,7 @@ class CitydataParserTest {
         Incident i = CitydataParser.toIncident(s, OffsetDateTime.now(), OffsetDateTime.now().plusMinutes(30), 250, 800, 3);
         assertNotNull(i);
         assertEquals("잠실종합운동장 인파 약간 붐빔 · 주변 도로 정체", i.getTitle()); // RoutineScheduler 가 "약간 붐빔" 글자로 푸시에서 뺀다
-        assertEquals("다소 혼잡 + 지연 가능 · 주변 도로가 느려요", i.getDetourText());
+        assertEquals("다소 혼잡 + 지연 가능", i.getDetourText());
         assertEquals("MEDIUM", i.getConfidence());
     }
 

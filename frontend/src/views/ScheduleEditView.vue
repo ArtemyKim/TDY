@@ -1,7 +1,7 @@
 <!-- 일정 추가/수정 — 프로토타입(일정 스케줄러)의 설정 행(그룹) 폼을 따른다.
      ① 제목 + 색  ② 출발·도착 장소(루틴과 같은 PlacePickerSheet) · 날짜 · 출발 시각  ③ 경로 찾기 → 하나 선택
      **일정 이름만 있으면 저장된다** — 출발·도착·경로는 비워 두고 나중에 골라도 된다(경로가 없으면 저장 뒤 지도 대신 목록으로)
-     ④ 출발 알림(나갈 시각보다 n분 먼저) · 알림 받기
+     ④ 알림 여유시간(나갈 시각보다 n분 먼저) · 알림 받기
      저장 구조는 기존 그대로(출발·도착·출발 시각·경로 스냅샷). 계정별 서버 저장(stores/schedule.js, /api/schedules), 경로는 선택 시점 스냅샷을 지도에 그린다 (FR-02 재사용) -->
 <script setup>
 import { ref, computed, onMounted } from 'vue'
@@ -93,14 +93,6 @@ const routeLabel = computed(() => (candLoading.value ? '경로를 찾는 중…'
 /* ---------- 알림 ---------- */
 const setOn = (v) => { f.value.on = v }
 const stepLead = (d) => { f.value.lead = Math.max(0, Math.min(120, (Number(f.value.lead) || 0) + d)) }
-/** 나갈 시각(출발 시각) 기준으로 알림 시각 미리보기 */
-const alarmPreview = computed(() => {
-  if (!f.value.time) return ''
-  const [h, m] = f.value.time.split(':').map(Number)
-  const t = h * 60 + m - (Number(f.value.lead) || 0)
-  const mm = ((t % 1440) + 1440) % 1440
-  return `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`
-})
 
 /* ---------- 저장 ---------- */
 /**
@@ -229,18 +221,16 @@ onMounted(async () => {
             @toggle="choose"
           />
         </div>
-        <div v-else-if="stale && candidates.length" class="srw sub" style="color:var(--sub);font-size:12px">장소가 바뀌었어요. "경로 찾기"를 다시 눌러 주세요.</div>
-        <div v-else-if="!candidates.length" class="srw sub" style="color:var(--cap);font-size:12px">출발·도착을 고른 뒤 "경로 찾기"를 누르면 후보가 나와요</div>
-      </div>
+        <div v-else-if="stale && candidates.length" class="srw sub" style="color:var(--sub);font-size:12px">장소가 바뀌었어요. "경로 찾기"를 다시 눌러 주세요.</div>      </div>
 
       <!-- ④ 알림 -->
       <div class="sgrp">
         <div class="srw">
           <Icon name="bus" color="#5A6B86" :size="16" />
-          <span class="col" style="gap:1px;min-width:0"><span class="sl">출발 알림</span><span style="font-size:11px;color:var(--cap)">나갈 시각보다 먼저 · {{ alarmPreview }}에 알림</span></span>
+          <span class="sl">알림 여유시간</span>
           <span class="row" style="margin-left:auto;gap:4px;flex-shrink:0">
             <button type="button" class="step" aria-label="5분 줄이기" @click="stepLead(-5)">−</button>
-            <input v-model="f.lead" class="num leadinp" type="number" inputmode="numeric" min="0" max="120" aria-label="출발 알림 분" /><span style="font-size:13px;color:var(--sub)">분</span>
+            <input v-model="f.lead" class="num leadinp" type="number" inputmode="numeric" min="0" max="120" aria-label="알림 여유시간 분" /><span style="font-size:13px;color:var(--sub)">분</span>
             <button type="button" class="step" aria-label="5분 늘리기" @click="stepLead(5)">+</button>
           </span>
         </div>
@@ -253,7 +243,7 @@ onMounted(async () => {
       <div v-if="calLinks.length" class="sgrp">
         <div v-for="l in calLinks" :key="l.key" class="srw">
           <Icon name="cal" color="#5A6B86" :size="16" />
-          <span class="col" style="gap:1px;min-width:0"><span class="sl">{{ l.label }}에도 등록</span><span style="font-size:11px;color:var(--cap)">저장하면 {{ l.label }}에 반영 · 일정을 지우면 거기서도 삭제</span></span>
+          <span class="sl">{{ l.label }}에도 등록</span>
           <TdyToggle :model-value="!!calOn[l.key]" :label="`${l.label}에도 등록`" style="margin-left:auto" @update:model-value="(v) => (calOn[l.key] = v)" />
         </div>
       </div>

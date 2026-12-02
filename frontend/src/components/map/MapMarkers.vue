@@ -1,8 +1,9 @@
 <!-- 지도 마커 레이어 — 정류장 핀(.pin/.sel), 지하철역(.stn), 버스(.busmk), 화장실(.wc-mk), 내 위치(.meloc), 노선 형상, 이례상황 범위를 TMAP iconHTML 로 올린다 (FR-01, FR-03, FR-11) -->
 <script setup>
-import { watch, onBeforeUnmount } from 'vue'
+import { watch, computed, onBeforeUnmount } from 'vue'
 import { createHtmlMarker, createPolyline, remove, fontsReady, latLng } from '@/composables/useMap'
 import { icon } from '@/utils/icons'
+import RouteFlowLayer from './RouteFlowLayer.vue'
 
 const props = defineProps({
   map: { type: Object, default: null }, // Tmapv2.Map
@@ -14,16 +15,25 @@ const props = defineProps({
   buses: { type: Array, default: () => [] }, // Bus[] + number/color/typeGroup 보강
   me: { type: Object, default: null }, // { lat, lng }
   path: { type: Array, default: () => [] }, // 노선 형상 [{lat,lng}]
-  pathColor: { type: String, default: '#4472B8' }, // 배지 색 (60% 불투명, 두께 6)
+  pathColor: { type: String, default: '#4472B8' }, // 배지 색 (선 모양은 아래 LINE — 경로 구간 선과 같다)
   routeLabel: { type: Object, default: null }, // { lat, lng, text } "1004 노선 · 광화문 방면"
   incidents: { type: Array, default: () => [] }, // Incident[] (아이콘 마커. 범위는 IncidentLayer)
   selectedIncidentId: { type: [String, Number], default: null }, // 팝업으로 보고 있는 이례상황 (마커 강조)
   incidentColorFn: { type: Function, default: null }, // 종류별 마커 색 (없으면 CSS 기본 빨강)
-  legs: { type: Array, default: () => [] }, // 경로 구간 [{ mode, color, points, arrows?, weight?, opacity? }] (경로 지도·노선 지도)
+  legs: { type: Array, default: () => [] }, // 경로 구간 [{ mode, color, points }] (경로 지도·노선 지도)
   pinPoint: { type: Array, default: () => [] }, // 출발/도착 등 단순 점 마커 [{lat,lng,html}]
   toilets: { type: Array, default: () => [] }, // Toilet[] — 같은 좌표(같은 건물 여러 층 등)는 마커 하나로 묶는다
 })
 const emit = defineEmits(['stop-click', 'station-click', 'incident-click', 'toilet-click'])
+
+// 노선·경로 실선 공통 모양: 색 선(굵기 7, 80%) 아래에 조금 더 굵은 흰 선(테두리)을 깔아 도로와 구분되게 한다
+const LINE = { weight: 7, opacity: 0.8 }
+const CASING = { color: '#fff', weight: 10, opacity: 0.9 }
+/** 방향 화살표(RouteFlowLayer)를 흘릴 선: 노선 형상 + 버스·지하철 구간 (도보 점선 제외) */
+const flowLines = computed(() => [
+  ...(props.path.length >= 2 ? [props.path] : []),
+  ...props.legs.filter((l) => l.mode !== 'WALK' && l.points?.length >= 2).map((l) => l.points),
+])
 
 // TMAP 객체 보관소 — 그룹별로 전부 지우고 다시 그린다 (개수가 적어 단순한 쪽이 안전)
 const layers = { me: [], path: [], label: [], incidents: [], legs: [] }
@@ -126,8 +136,10 @@ function drawPath() {
   clear('label')
   if (!props.map) return
   if (props.path.length) {
-    const p = createPolyline(props.map, props.path, { color: props.pathColor, weight: 6, opacity: 0.6 })
-    if (p) layers.path.push(p)
+    for (const o of [CASING, { color: props.pathColor, ...LINE }]) {
+      const p = createPolyline(props.map, props.path, o)
+      if (p) layers.path.push(p)
+    }
   }
   if (props.routeLabel) {
     const html = `<div class="mk-anchor-center"><span class="route-lbl">${esc(props.routeLabel.text)}</span></div>`
@@ -156,10 +168,16 @@ function drawIncidents() {
 function drawLegs() {
   clear('legs')
   if (!props.map) return
+  // 흰 테두리를 먼저 전부 깔고 그 위에 색 선을 그린다 — 한 구간의 테두리가 옆 구간의 색 선을 덮지 않게
+  for (const leg of props.legs) {
+    if (!leg.points?.length || leg.mode === 'WALK') continue
+    const c = createPolyline(props.map, leg.points, CASING)
+    if (c) layers.legs.push(c)
+  }
   for (const leg of props.legs) {
     if (!leg.points?.length) continue
     const walk = leg.mode === 'WALK'
-    const l = createPolyline(props.map, leg.points, { color: walk ? '#66769A' : leg.color || '#4472B8', weight: walk ? 4 : leg.weight || 8, opacity: walk ? 0.9 : leg.opacity ?? 1, dash: walk, arrows: !!leg.arrows })
+    const l = createPolyline(props.map, leg.points, walk ? { color: '#66769A', weight: 4, opacity: 0.9, dash: true } : { color: leg.color || '#4472B8', ...LINE })
     if (l) layers.legs.push(l)
   }
   for (const p of props.pinPoint || []) {
@@ -250,6 +268,6 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- 렌더링은 전부 TMAP 객체로 하므로 DOM 은 비워 둔다 -->
-  <span hidden></span>
+  <!-- 렌더링은 전부 TMAP 객체로 하므로 DOM 은 비워 둔다. 방향 화살표만 캔버스 레이어가 그린다 -->
+  <RouteFlowLayer :map="map" :container="container" :lines="flowLines" />
 </template>
